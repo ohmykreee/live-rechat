@@ -116,25 +116,8 @@ func (c *Consumer) Consume(message domain.Message) {
 		if !ruleMatches(rule, message) {
 			continue
 		}
-		packet, err := packMessage(rule.address, rule.value)
-		if err == nil {
-			c.mu.Lock()
-			if c.conn != nil && c.enabled {
-				_, err = c.conn.Write(packet)
-				if err == nil {
-					c.status.Sent++
-					c.status.LastSentAt = time.Now()
-					c.status.LastError = ""
-				}
-			}
-			c.mu.Unlock()
-		}
-		if err != nil {
+		if err := c.trigger(rule); err != nil && !errors.Is(err, errNotRunning) {
 			c.recordError(err)
-			break
-		}
-		if rule.ResetAfterMS > 0 {
-			c.scheduleReset(rule)
 		}
 		break
 	}
@@ -149,7 +132,9 @@ func (c *Consumer) Snapshot() Status {
 	return c.status
 }
 
-// Test sends one configured rule value without needing a live event.
+// Test sends one configured rule value without needing a live event. It
+// follows the rule's reset setting, so a test looks exactly like a real
+// trigger on the VRChat side.
 func (c *Consumer) Test(ruleID string) error {
 	c.mu.RLock()
 	var selected *compiledRule
@@ -164,20 +149,40 @@ func (c *Consumer) Test(ruleID string) error {
 	if selected == nil {
 		return errors.New("OSC 规则不存在")
 	}
-	packet, err := packMessage(selected.address, selected.value)
+	return c.trigger(*selected)
+}
+
+// trigger sends the rule value and schedules the reset value when the rule
+// asks for it. Both live events and manual tests go through here.
+func (c *Consumer) trigger(rule compiledRule) error {
+	if err := c.sendValue(rule, rule.value); err != nil {
+		return err
+	}
+	if rule.ResetAfterMS > 0 {
+		c.scheduleReset(rule)
+	}
+	return nil
+}
+
+var errNotRunning = errors.New("VRChat 互动未开启")
+
+// sendValue writes one value for the rule and updates the send status.
+func (c *Consumer) sendValue(rule compiledRule, value any) error {
+	packet, err := packMessage(rule.address, value)
 	if err != nil {
 		return err
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.conn == nil || !c.enabled {
-		return errors.New("VRChat 互动未开启")
+		return errNotRunning
 	}
 	if _, err := c.conn.Write(packet); err != nil {
 		return fmt.Errorf("OSC 发送失败：%w", err)
 	}
 	c.status.Sent++
 	c.status.LastSentAt = time.Now()
+	c.status.LastError = ""
 	return nil
 }
 

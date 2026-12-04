@@ -153,6 +153,79 @@ func TestConsumerSendsIntAndFloat(t *testing.T) {
 	}
 }
 
+func TestTestSendFollowsReset(t *testing.T) {
+	receiver, port := startReceiver(t)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	consumer := New(config.OSCConfig{
+		Enabled: true, Host: "127.0.0.1", Port: port,
+		AddressPrefix: "/avatar/parameters/",
+		Rules:         []config.OSCRule{boolRule("gift", "GiftTrigger", 0, 0)},
+	}, logger)
+	defer consumer.Stop()
+
+	start := time.Now()
+	if err := consumer.Test("gift"); err != nil {
+		t.Fatal(err)
+	}
+	trigger, ok := receive(t, receiver, time.Second)
+	if !ok || trigger.Address != "/avatar/parameters/GiftTrigger" {
+		t.Fatalf("unexpected test message %+v", trigger)
+	}
+	if len(trigger.Args) != 1 || trigger.Args[0] != int32(1) {
+		t.Fatalf("unexpected test args %+v", trigger.Args)
+	}
+
+	reset, ok := receive(t, receiver, time.Second)
+	if !ok {
+		t.Fatal("test send must schedule the rule reset value")
+	}
+	if reset.Address != "/avatar/parameters/GiftTrigger" {
+		t.Fatalf("unexpected reset address %q", reset.Address)
+	}
+	if len(reset.Args) != 1 || reset.Args[0] != int32(0) {
+		t.Fatalf("unexpected reset args %+v", reset.Args)
+	}
+	if elapsed := time.Since(start); elapsed < 40*time.Millisecond {
+		t.Fatalf("reset came after %v, want the configured %dms", elapsed, 60)
+	}
+}
+
+func TestRepeatedTestKeepsOneReset(t *testing.T) {
+	receiver, port := startReceiver(t)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	rule := boolRule("gift", "GiftTrigger", 0, 0)
+	rule.ResetAfterMS = 150
+	consumer := New(config.OSCConfig{
+		Enabled: true, Host: "127.0.0.1", Port: port,
+		AddressPrefix: "/avatar/parameters/",
+		Rules:         []config.OSCRule{rule},
+	}, logger)
+	defer consumer.Stop()
+
+	if err := consumer.Test("gift"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := receive(t, receiver, time.Second); !ok {
+		t.Fatal("expected first test message")
+	}
+	if err := consumer.Test("gift"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := receive(t, receiver, time.Second); !ok {
+		t.Fatal("expected second test message")
+	}
+	reset, ok := receive(t, receiver, time.Second)
+	if !ok {
+		t.Fatal("expected one reset after the last test")
+	}
+	if len(reset.Args) != 1 || reset.Args[0] != int32(0) {
+		t.Fatalf("unexpected reset args %+v", reset.Args)
+	}
+	if extra, ok := receive(t, receiver, 250*time.Millisecond); ok {
+		t.Fatalf("stale reset timer should be dropped, got %+v", extra)
+	}
+}
+
 func TestRuleAmountMetadataFallback(t *testing.T) {
 	receiver, port := startReceiver(t)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))

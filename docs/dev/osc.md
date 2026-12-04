@@ -29,6 +29,8 @@ OSC 地址：`<address_prefix><param>`，默认前缀 `/avatar/parameters/`。
 
 `reset_after_ms > 0` 时，触发后发送恢复值。恢复值默认按类型为 `false`、`0` 或 `0.0`，可通过 `reset_value` 覆盖。每条规则有代次计数，重新触发会让旧的恢复定时器失效。
 
+手动“发送测试”与真实事件走同一条发送路径：同样按 `reset_after_ms` 发送恢复值，连续点击只保留最后一次的恢复定时器。
+
 ## 热更新
 
 `osc.Apply` 校验并编译规则；目标地址或端口变化时重建 UDP 套接字。配置校验也会同步检查参数格式、值类型、金额上下界、恢复值和内容正则，避免保存一条永远无法触发的规则。
@@ -48,6 +50,7 @@ node scripts/osc-mock.mjs --listen 127.0.0.1:9000
 `internal/consumer/osc/osc_test.go` 使用本机 UDP 接收器验证：
 
 - bool 触发与恢复；
+- 手动测试发送同样按规则恢复；
 - int / float 值；
 - 金额范围和平台过滤；
 - metadata 金额回退；
