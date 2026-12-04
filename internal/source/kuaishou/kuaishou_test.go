@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -319,5 +320,107 @@ func TestMergeRoomInfoFromPlayList(t *testing.T) {
 	}
 	if info.DisplayName != "主播" || info.WatchingCount != "12" {
 		t.Fatalf("unexpected author info: %+v", info)
+	}
+}
+
+func TestMobileEIDPattern(t *testing.T) {
+	cases := map[string]string{
+		"https://livev.m.chenzhongtech.com/fw/live/nvshen721?cc=share": "nvshen721",
+		"https://livev.m.chenzhongtech.com/fw/photo/abc_123?x=1":       "abc_123",
+		"https://live.kuaishou.com/u/nvshen721":                        "",
+	}
+	for input, want := range cases {
+		match := mobileEIDPattern.FindStringSubmatch(input)
+		got := ""
+		if len(match) > 1 {
+			got = match[1]
+		}
+		if got != want {
+			t.Fatalf("%s: got %q want %q", input, got, want)
+		}
+	}
+}
+
+func TestFetchMobileByUser(t *testing.T) {
+	original := mobileByUserEndpoint
+	t.Cleanup(func() { mobileByUserEndpoint = original })
+
+	var compressed bytes.Buffer
+	writer := gzip.NewWriter(&compressed)
+	_, _ = writer.Write([]byte(`{"result":1,"token":"mobile-token","liveStream":{"liveStreamId":"stream-mobile"},"webSocketAddresses":["wss://example.test/group5"]}`))
+	_ = writer.Close()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			t.Fatalf("unexpected method %s", r.Method)
+		}
+		w.Header().Set("Content-Encoding", "gzip")
+		_, _ = w.Write(compressed.Bytes())
+	}))
+	defer server.Close()
+	mobileByUserEndpoint = server.URL
+
+	s := testSource()
+	result, err := s.fetchMobileByUser(context.Background(), server.Client(), "eid", "https://live.kuaishou.com/u/eid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Token != "mobile-token" || result.LiveStream.LiveStreamID != "stream-mobile" || len(result.WebSocketAddresses) != 1 {
+		t.Fatalf("unexpected mobile response: %+v", result)
+	}
+}
+
+func TestFetchMobileRoomInfoFallback(t *testing.T) {
+	originalPage := mobilePageBase
+	originalByUser := mobileByUserEndpoint
+	t.Cleanup(func() {
+		mobilePageBase = originalPage
+		mobileByUserEndpoint = originalByUser
+	})
+
+	var byUser bytes.Buffer
+	writer := gzip.NewWriter(&byUser)
+	_, _ = writer.Write([]byte(`{"result":1,"token":"mobile-token","liveStream":{"liveStreamId":"stream-mobile"},"webSocketAddresses":["wss://example.test/group5"],"author":{"name":"移动端主播"}}`))
+	_ = writer.Close()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/u/principal" {
+			http.Redirect(w, r, "/fw/live/eid-mobile?from=share", http.StatusFound)
+			return
+		}
+		if r.URL.Path == "/byUser" {
+			w.Header().Set("Content-Encoding", "gzip")
+			_, _ = w.Write(byUser.Bytes())
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+	mobilePageBase = server.URL + "/u/"
+	mobileByUserEndpoint = server.URL + "/byUser"
+
+	s := testSource()
+	info, err := s.fetchMobileRoomInfo(context.Background(), server.Client(), "principal", server.URL+"/u/principal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.LiveStreamID != "stream-mobile" || info.Token != "mobile-token" || !info.Mobile {
+		t.Fatalf("unexpected mobile room info: %+v", info)
+	}
+	if info.DisplayName != "移动端主播" {
+		t.Fatalf("unexpected display name: %q", info.DisplayName)
+	}
+}
+
+func TestFetchMobileByUserRiskControl(t *testing.T) {
+	original := mobileByUserEndpoint
+	t.Cleanup(func() { mobileByUserEndpoint = original })
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"result":2,"error_msg":"操作太快了，请稍微休息一下"}`))
+	}))
+	defer server.Close()
+	mobileByUserEndpoint = server.URL
+	s := testSource()
+	_, err := s.fetchMobileByUser(context.Background(), server.Client(), "eid", "")
+	if !errors.Is(err, errKuaishouRiskControl) {
+		t.Fatalf("expected risk-control error, got %v", err)
 	}
 }

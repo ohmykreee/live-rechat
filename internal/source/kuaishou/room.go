@@ -26,6 +26,7 @@ type roomInfo struct {
 	Avatar        string
 	PageURL       string
 	WatchingCount string
+	Mobile        bool
 }
 
 func (s *Source) httpClient() *http.Client {
@@ -105,14 +106,34 @@ func (s *Source) resolveRoom(ctx context.Context, client *http.Client) (roomInfo
 			mergeRoomInfo(&info, pageData)
 		}
 	}
+	var riskErr error
 	if info.LiveStreamID != "" && (info.Token == "" || len(info.WebSocketURLs) == 0) {
 		wsData, wsErr := s.fetchWebSocketInfo(ctx, client, info.LiveStreamID, pageURL)
 		if errors.Is(wsErr, errKuaishouRiskControl) {
-			return info, wsErr
-		}
-		if wsErr == nil {
+			riskErr = wsErr
+		} else if wsErr == nil {
 			mergeRoomInfo(&info, wsData)
 		}
+	}
+	if info.LiveStreamID == "" || info.Token == "" || len(info.WebSocketURLs) == 0 {
+		mobileInfo, mobileErr := s.fetchMobileRoomInfo(ctx, client, principal, pageURL)
+		if mobileErr == nil {
+			info.LiveStreamID = firstNonEmpty(mobileInfo.LiveStreamID, info.LiveStreamID)
+			info.Token = mobileInfo.Token
+			info.WebSocketURLs = mobileInfo.WebSocketURLs
+			info.DisplayName = firstNonEmpty(mobileInfo.DisplayName, info.DisplayName)
+			info.PageURL = firstNonEmpty(mobileInfo.PageURL, info.PageURL)
+			info.Mobile = true
+			s.logger.Info("快手桌面接口不可用，已切换到移动端接口", "principal", principal, "stream", info.LiveStreamID)
+		} else {
+			s.logger.Debug("快手移动端兜底失败", "error", mobileErr)
+			if errors.Is(mobileErr, errKuaishouRiskControl) {
+				riskErr = mobileErr
+			}
+		}
+	}
+	if riskErr != nil && (info.LiveStreamID == "" || info.Token == "" || len(info.WebSocketURLs) == 0) {
+		return info, riskErr
 	}
 	if info.LiveStreamID == "" {
 		if err != nil {
