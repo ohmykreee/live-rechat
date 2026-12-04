@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import Activity from '@lucide/svelte/icons/activity';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import ExternalLink from '@lucide/svelte/icons/external-link';
@@ -157,10 +156,10 @@
     <div class="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
       <div class="flex min-w-0 items-center gap-2.5">
         <div class="flex size-8 shrink-0 items-center justify-center rounded-md border bg-card">
-          <Activity class="size-4 text-primary" />
+          <img src="/favicon.svg" alt="" class="size-5" />
         </div>
         <div class="flex min-w-0 items-baseline gap-2">
-          <span class="text-sm font-semibold tracking-tight">live-rechat</span>
+          <span class="text-sm font-semibold tracking-tight">{t('app.name')}</span>
           <span class="hidden text-xs text-muted-foreground sm:inline">{t('app.controlCenter')}</span>
         </div>
       </div>
@@ -215,7 +214,7 @@
       {/if}
 
       <Tabs bind:value={activeTab} onValueChange={selectTab} class="gap-5">
-        <TabsList class="w-full justify-start overflow-x-auto sm:w-fit">
+        <TabsList class="w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none] sm:w-fit [&::-webkit-scrollbar]:hidden">
           <TabsTrigger value="platforms" class="flex-none gap-2 px-3">
             <RadioTower class="size-3.5" />
             {t('tab.platforms')}

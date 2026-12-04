@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"math"
 	"net"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,9 +31,10 @@ type Consumer struct {
 
 type compiledRule struct {
 	config.OSCRule
-	value      any
-	resetValue any
-	address    string
+	value        any
+	resetValue   any
+	address      string
+	contentRegex *regexp.Regexp
 }
 
 type Status struct {
@@ -236,7 +238,23 @@ func compileRules(cfg config.OSCConfig) ([]compiledRule, error) {
 				return nil, fmt.Errorf("OSC 规则“%s”的恢复值：%w", rule.Name, err)
 			}
 		}
-		out = append(out, compiledRule{OSCRule: rule, value: value, resetValue: reset, address: address})
+		pattern := strings.TrimSpace(rule.ContentRegex)
+		if rule.Kind != string(domain.KindMessage) && rule.Kind != string(domain.KindPaidTop) {
+			pattern = ""
+		}
+		if pattern == "" && rule.Kind == string(domain.KindMessage) {
+			return nil, fmt.Errorf("OSC 规则“%s”的普通弹幕需要填写正则表达式", rule.Name)
+		}
+		var contentRegex *regexp.Regexp
+		if pattern != "" {
+			contentRegex, err = regexp.Compile(pattern)
+			if err != nil {
+				return nil, fmt.Errorf("OSC 规则“%s”的正则表达式无效：%w", rule.Name, err)
+			}
+		}
+		out = append(out, compiledRule{
+			OSCRule: rule, value: value, resetValue: reset, address: address, contentRegex: contentRegex,
+		})
 	}
 	return out, nil
 }
@@ -284,15 +302,36 @@ func zeroValue(valueType string) any {
 	}
 }
 
+func scopeMatches(scope []string, value string) bool {
+	if len(scope) == 0 {
+		return true
+	}
+	for _, item := range scope {
+		if item == value {
+			return true
+		}
+	}
+	return false
+}
+
 func ruleMatches(rule compiledRule, message domain.Message) bool {
 	if !rule.Enabled {
 		return false
 	}
-	if rule.Platform != "" && rule.Platform != "*" && rule.Platform != message.Platform {
+	if !scopeMatches(rule.Platforms, message.Platform) {
 		return false
 	}
 	if rule.Kind != "" && rule.Kind != "*" && rule.Kind != string(message.Kind) {
 		return false
+	}
+	if rule.contentRegex != nil {
+		text := message.Content
+		if text == "" {
+			text = message.Text
+		}
+		if !rule.contentRegex.MatchString(text) {
+			return false
+		}
 	}
 	if rule.MappingID != "" {
 		if message.Mapping == nil || message.Mapping.ID != rule.MappingID {

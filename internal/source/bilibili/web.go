@@ -103,6 +103,10 @@ func (s *Source) runWeb(ctx context.Context, rt source.Runtime) error {
 			"b_nut":  strconv.FormatInt(time.Now().Unix(), 10),
 		}))
 	}
+	catalogCtx, cancelCatalog := context.WithTimeout(ctx, 12*time.Second)
+	s.loadGiftCatalog(catalogCtx, client, roomID, rt)
+	cancelCatalog()
+
 	info, err := fetchDanmuInfo(ctx, client, roomID, headers)
 	if err != nil {
 		s.logger.Warn("B站网页弹幕服务器信息获取失败", "error", err)

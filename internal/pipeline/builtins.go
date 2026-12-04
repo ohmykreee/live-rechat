@@ -18,11 +18,13 @@ type builtin struct {
 	template string
 }
 
-// SeedBuiltins installs only stable, low-churn mappings. Gifts are deliberately
-// not seeded: new gift IDs become mappings on first sight using the platform's
-// own descriptor, so a catalog update is never required.
+// SeedBuiltins installs stable mappings. Gift mappings are added from the
+// platform catalog when a source connects, and still fall back to creating a
+// mapping on first sight.
 func SeedBuiltins(ctx context.Context, repo *store.Store, logger *slog.Logger) error {
 	entries := []builtin{
+		{"seed_bili_message", domain.PlatformBilibili, domain.KindMessage, "chat", "哔哩哔哩 · 弹幕", "#7DCBFF", "{content}"},
+		{"seed_ks_message", domain.PlatformKuaishou, domain.KindMessage, "chat", "快手 · 弹幕", "#FFC857", "{content}"},
 		{"seed_bili_paid_sc", domain.PlatformBilibili, domain.KindPaidTop, "super_chat", "哔哩哔哩 · 付费置顶 · 醒目留言", "#FF8A5B", "{user} 的醒目留言（{currency} {amount}）：{content}"},
 		{"seed_bili_int_follow", domain.PlatformBilibili, domain.KindInteraction, "follow", "哔哩哔哩 · 互动 · 关注主播", "#6EE7B7", "{user} 关注了主播"},
 		{"seed_bili_int_share", domain.PlatformBilibili, domain.KindInteraction, "share", "哔哩哔哩 · 互动 · 分享直播间", "#93C5FD", "{user} 分享了直播间"},

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"ohmykreee/live-rechat/internal/domain"
@@ -14,7 +15,11 @@ func (e *Engine) resolveMapping(event domain.Event) (*domain.Mapping, bool) {
 	if !event.Kind.RequiresMapping() {
 		return nil, false
 	}
-	key := mappingCacheKey(event.Platform, event.Kind, event.SourceID)
+	sourceID := strings.TrimSpace(event.SourceID)
+	if event.Kind == domain.KindMessage && sourceID == "" {
+		sourceID = "chat"
+	}
+	key := mappingCacheKey(event.Platform, event.Kind, sourceID)
 	e.cacheMu.Lock()
 	if cached, ok := e.mappingCache[key]; ok {
 		e.cacheMu.Unlock()
@@ -27,14 +32,14 @@ func (e *Engine) resolveMapping(event domain.Event) (*domain.Mapping, bool) {
 	mapping, _, err := e.store.EnsureMapping(ctx, store.MappingInput{
 		Platform:   event.Platform,
 		Kind:       event.Kind,
-		SourceKey:  event.SourceID,
+		SourceKey:  sourceID,
 		Descriptor: event.Descriptor,
 		Item:       event.Item,
 		Action:     event.Action,
 		Role:       event.Role,
 	}, nil)
 	if err != nil {
-		e.logger.Error("无法读取或创建映射", "platform", event.Platform, "kind", event.Kind, "source", event.SourceID, "error", err)
+		e.logger.Error("无法读取或创建映射", "platform", event.Platform, "kind", event.Kind, "source", sourceID, "error", err)
 		return nil, false
 	}
 	e.cacheMu.Lock()
@@ -153,6 +158,40 @@ func (e *Engine) Recent(limit int) []domain.Message {
 		messages = messages[len(messages)-limit:]
 	}
 	return messages
+}
+
+// SeedGiftCatalog creates missing gift mappings from a platform catalog.
+// Existing mappings and their IDs are kept.
+func (e *Engine) SeedGiftCatalog(ctx context.Context, platform string, items []domain.GiftItem) error {
+	var firstErr error
+	created := 0
+	for _, item := range items {
+		name := strings.TrimSpace(item.Name)
+		sourceID := strings.TrimSpace(item.SourceID)
+		if name == "" || sourceID == "" {
+			continue
+		}
+		_, inserted, err := e.store.EnsureMapping(ctx, store.MappingInput{
+			Platform:   platform,
+			Kind:       domain.KindGift,
+			SourceKey:  sourceID,
+			Descriptor: name,
+			Item:       name,
+			Action:     "赠送礼物",
+		}, nil)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		if inserted {
+			created++
+		}
+	}
+	e.InvalidateMappingCache()
+	e.logger.Info("礼物列表已写入消息样式", "platform", platform, "count", len(items), "created", created)
+	return firstErr
 }
 
 func (e *Engine) InvalidateMappingCache() {

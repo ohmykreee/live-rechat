@@ -8,6 +8,7 @@ import type {
   OSCRule,
   StateResponse
 } from './types';
+import { t } from './i18n';
 
 export class ApiError extends Error {
   code: string;
@@ -43,7 +44,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     const body = payload as ApiErrorBody | null;
     throw new ApiError(
-      body?.error?.message || `请求失败（${response.status}）`,
+      body?.error?.message || t('api.requestFailed', { status: response.status }),
       body?.error?.code || 'request_failed',
       response.status
     );
@@ -90,6 +91,10 @@ export const api = {
     request<{ ok: boolean }>('/api/consumers/osc/test', {
       method: 'POST',
       body: JSON.stringify({ rule_id: rule.id })
+    }),
+  refreshGiftCatalog: () =>
+    request<{ ok: boolean; platforms: string[] }>('/api/gifts/refresh', {
+      method: 'POST'
     }),
   login: (platform: 'bilibili' | 'kuaishou') =>
     request<{ ok: boolean }>('/api/browser/login', {

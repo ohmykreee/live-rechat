@@ -12,6 +12,7 @@
 *.dll
 *.so
 *.dylib
+*.syso
 
 # Frontend
 web/node_modules/
@@ -19,8 +20,15 @@ web/.vite/
 web/.svelte-kit/
 node_modules/
 
+# Vite build output; keep only the embed placeholder.
+/web/dist/*
+!/web/dist/.gitkeep
+
+# Old generated frontend location.
+/internal/webui/dist/
+
 # Test and local scratch files
-.tmp-*/
+.tmp-*
 coverage/
 *.out
 *.log
@@ -30,6 +38,9 @@ coverage/
 Thumbs.db
 .idea/
 .vscode/
+
+# Generated icon preview (app.ico is a build input)
+/assets/icon.png
 
 # Secrets
 .env

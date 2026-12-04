@@ -43,6 +43,10 @@ func (s *Source) runOfficial(ctx context.Context, rt source.Runtime) error {
 	if err != nil {
 		return err
 	}
+	catalogCtx, cancelCatalog := context.WithTimeout(ctx, 12*time.Second)
+	s.loadGiftCatalog(catalogCtx, client, info.Data.AnchorInfo.RoomID, rt)
+	cancelCatalog()
+
 	if info.Data.WebsocketInfo.AuthBody == "" || len(info.Data.WebsocketInfo.WSSLink) == 0 {
 		return errors.New("B站没有返回可用的官方直播间连接，请确认主播身份码有效并已开播")
 	}

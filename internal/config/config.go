@@ -42,10 +42,8 @@ type AppConfig struct {
 }
 
 type ServerConfig struct {
-	Host     string `toml:"host" json:"host"`
-	Port     int    `toml:"port" json:"port"`
-	AutoOpen bool   `toml:"auto_open" json:"auto_open"`
-	OpenPath string `toml:"open_path" json:"open_path"`
+	Host string `toml:"host" json:"host"`
+	Port int    `toml:"port" json:"port"`
 }
 
 type StorageConfig struct {
@@ -116,19 +114,20 @@ type OSCConfig struct {
 }
 
 type OSCRule struct {
-	ID           string  `toml:"id" json:"id"`
-	Name         string  `toml:"name" json:"name"`
-	Enabled      bool    `toml:"enabled" json:"enabled"`
-	Platform     string  `toml:"platform" json:"platform"`
-	Kind         string  `toml:"kind" json:"kind"`
-	MappingID    string  `toml:"mapping_id" json:"mapping_id"`
-	Param        string  `toml:"param" json:"param"`
-	ValueType    string  `toml:"value_type" json:"value_type"` // bool | int | float
-	Value        string  `toml:"value" json:"value"`
-	MinAmount    float64 `toml:"min_amount" json:"min_amount"`
-	MaxAmount    float64 `toml:"max_amount" json:"max_amount"`
-	ResetAfterMS int     `toml:"reset_after_ms" json:"reset_after_ms"`
-	ResetValue   string  `toml:"reset_value" json:"reset_value"`
+	ID           string   `toml:"id" json:"id"`
+	Name         string   `toml:"name" json:"name"`
+	Enabled      bool     `toml:"enabled" json:"enabled"`
+	Platforms    []string `toml:"platforms,omitempty" json:"platforms"`
+	Kind         string   `toml:"kind,omitempty" json:"kind"`
+	ContentRegex string   `toml:"content_regex,omitempty" json:"content_regex"`
+	MappingID    string   `toml:"mapping_id" json:"mapping_id"`
+	Param        string   `toml:"param" json:"param"`
+	ValueType    string   `toml:"value_type" json:"value_type"` // bool | int | float
+	Value        string   `toml:"value" json:"value"`
+	MinAmount    float64  `toml:"min_amount" json:"min_amount"`
+	MaxAmount    float64  `toml:"max_amount" json:"max_amount"`
+	ResetAfterMS int      `toml:"reset_after_ms" json:"reset_after_ms"`
+	ResetValue   string   `toml:"reset_value" json:"reset_value"`
 }
 
 type BrowserConfig struct {
@@ -161,7 +160,6 @@ type Overrides struct {
 	Port         int
 	PortSet      bool
 	Debug        *bool
-	AutoOpen     *bool
 	Browser      string
 }
 
@@ -170,10 +168,8 @@ func Default() Config {
 		SchemaVersion: 1,
 		App:           AppConfig{LogLevel: "info"},
 		Server: ServerConfig{
-			Host:     "127.0.0.1",
-			Port:     DefaultPort,
-			AutoOpen: true,
-			OpenPath: "/",
+			Host: "127.0.0.1",
+			Port: DefaultPort,
 		},
 		Storage: StorageConfig{},
 		Sources: SourcesConfig{
@@ -375,12 +371,6 @@ func applyEnvironment(cfg *Config, rt *Runtime) {
 			rt.Overrides = append(rt.Overrides, "app.debug（环境变量）")
 		}
 	}
-	if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_AUTO_OPEN")); v != "" {
-		if b, err := strconv.ParseBool(v); err == nil {
-			cfg.Server.AutoOpen = b
-			rt.Overrides = append(rt.Overrides, "server.auto_open（环境变量）")
-		}
-	}
 	if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_BROWSER")); v != "" {
 		cfg.Browser.Executable = v
 		rt.Overrides = append(rt.Overrides, "browser.executable（环境变量）")
@@ -400,14 +390,25 @@ func applyOverrides(cfg *Config, overrides Overrides, rt *Runtime) {
 		cfg.App.Debug = *overrides.Debug
 		rt.Overrides = append(rt.Overrides, "app.debug（命令行）")
 	}
-	if overrides.AutoOpen != nil {
-		cfg.Server.AutoOpen = *overrides.AutoOpen
-		rt.Overrides = append(rt.Overrides, "server.auto_open（命令行）")
-	}
 	if overrides.Browser != "" {
 		cfg.Browser.Executable = overrides.Browser
 		rt.Overrides = append(rt.Overrides, "browser.executable（命令行）")
 	}
+}
+
+// normalizePlatforms trims and deduplicates the selected platforms.
+func normalizePlatforms(values []string) []string {
+	seen := make(map[string]bool, len(values))
+	out := make([]string, 0, len(values))
+	for _, raw := range values {
+		value := strings.TrimSpace(raw)
+		if value == "" || seen[value] {
+			continue
+		}
+		seen[value] = true
+		out = append(out, value)
+	}
+	return out
 }
 
 func normalize(cfg *Config) {
@@ -422,9 +423,6 @@ func normalize(cfg *Config) {
 	}
 	if cfg.Server.Port == 0 {
 		cfg.Server.Port = DefaultPort
-	}
-	if cfg.Server.OpenPath == "" {
-		cfg.Server.OpenPath = "/"
 	}
 	if cfg.Sources.Bilibili.Method == "" {
 		cfg.Sources.Bilibili.Method = "web"
@@ -498,12 +496,8 @@ func normalize(cfg *Config) {
 		if rule.ID == "" {
 			rule.ID = fmt.Sprintf("rule-%d", i+1)
 		}
-		if rule.Platform == "" {
-			rule.Platform = "*"
-		}
-		if rule.Kind == "" {
-			rule.Kind = "*"
-		}
+		rule.Platforms = normalizePlatforms(rule.Platforms)
+		rule.Kind = strings.TrimSpace(rule.Kind)
 		if rule.ValueType == "" {
 			rule.ValueType = "bool"
 		}
@@ -647,20 +641,28 @@ func (c Config) Validate() error {
 		if rule.ResetAfterMS < 0 {
 			problems = append(problems, fmt.Sprintf("OSC 规则“%s”的恢复时间不能为负数", label))
 		}
-		if rule.Platform != "" && rule.Platform != "*" {
+		for _, platform := range rule.Platforms {
 			valid := false
 			for _, p := range domain.AllPlatforms {
-				if p == rule.Platform {
+				if p == platform {
 					valid = true
 					break
 				}
 			}
 			if !valid {
 				problems = append(problems, fmt.Sprintf("OSC 规则“%s”的平台无效", label))
+				break
 			}
 		}
-		if rule.Kind != "" && rule.Kind != "*" && !domain.Kind(rule.Kind).Valid() {
+		if rule.Kind != "" && !domain.Kind(rule.Kind).Valid() {
 			problems = append(problems, fmt.Sprintf("OSC 规则“%s”的消息类型无效", label))
+		}
+		if strings.TrimSpace(rule.ContentRegex) != "" {
+			if _, err := regexp.Compile(rule.ContentRegex); err != nil {
+				problems = append(problems, fmt.Sprintf("OSC 规则“%s”的正则表达式无效", label))
+			}
+		} else if rule.Kind == string(domain.KindMessage) {
+			problems = append(problems, fmt.Sprintf("OSC 规则“%s”的普通弹幕需要填写正则表达式", label))
 		}
 	}
 	if len(problems) > 0 {

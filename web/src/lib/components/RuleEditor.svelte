@@ -36,8 +36,8 @@
 
   const availableMappings = $derived(
     mappings.filter((mapping) => {
-      if (rule.platform !== '*' && mapping.platform !== rule.platform) return false;
-      if (rule.kind !== '*' && mapping.kind !== rule.kind) return false;
+      if (rule.platforms.length > 0 && !rule.platforms.includes(mapping.platform)) return false;
+      if (rule.kind && mapping.kind !== rule.kind) return false;
       return true;
     })
   );
@@ -47,6 +47,21 @@
     if (!availableMappings.some((mapping) => mapping.id === rule.mapping_id)) {
       rule.mapping_id = '';
     }
+  }
+
+  function togglePlatform(value: string): void {
+    rule.platforms = rule.platforms.includes(value)
+      ? rule.platforms.filter((item) => item !== value)
+      : [...rule.platforms, value];
+    clearUnavailableMapping();
+  }
+
+  function selectKind(value: string): void {
+    rule.kind = value;
+    if (value !== 'message' && value !== 'paid_top') {
+      rule.content_regex = '';
+    }
+    clearUnavailableMapping();
   }
 
   function mappingLabel(): string {
@@ -89,38 +104,52 @@
           <Input id="rule-name" bind:value={rule.name} placeholder={t('consumers.osc.ruleNamePlaceholder')} />
         </div>
 
-        <div class="space-y-2">
-          <Label for="rule-platform">{t('consumers.osc.rulePlatform')}</Label>
-          <Select
-            type="single"
-            bind:value={rule.platform}
-            onValueChange={() => clearUnavailableMapping()}
-          >
-            <SelectTrigger id="rule-platform">
-              <SelectValue placeholder={t('consumers.osc.platformAny')}>{rule.platform === '*' ? t('consumers.osc.platformAny') : t(`platform.${rule.platform}`)}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="*" label={t('consumers.osc.platformAny')}>{t('consumers.osc.platformAny')}</SelectItem>
-              {#each PLATFORMS as platform}
-                <SelectItem value={platform} label={t(`platform.${platform}`)}>{t(`platform.${platform}`)}</SelectItem>
-              {/each}
-            </SelectContent>
-          </Select>
+        <div class="space-y-2 sm:col-span-2">
+          <div class="flex flex-wrap items-center justify-between gap-1">
+            <Label>{t('consumers.osc.rulePlatform')}</Label>
+            <span class="text-[11px] text-muted-foreground">{t('consumers.osc.scopeMultiHint')}</span>
+          </div>
+          <div class="flex flex-wrap gap-1.5" role="group" aria-label={t('consumers.osc.rulePlatform')}>
+            {#each PLATFORMS as platform}
+              <Button
+                type="button"
+                size="sm"
+                variant={rule.platforms.includes(platform) ? 'default' : 'outline'}
+                class="h-7 rounded-full px-3 text-xs"
+                aria-pressed={rule.platforms.includes(platform)}
+                onclick={() => togglePlatform(platform)}
+              >
+                {t(`platform.${platform}`)}
+              </Button>
+            {/each}
+          </div>
+          {#if rule.platforms.length === 0}
+            <p class="text-xs text-destructive">{t('consumers.osc.platformRequired')}</p>
+          {/if}
         </div>
 
-        <div class="space-y-2">
-          <Label for="rule-kind">{t('consumers.osc.ruleKind')}</Label>
-          <Select type="single" bind:value={rule.kind} onValueChange={() => clearUnavailableMapping()}>
-            <SelectTrigger id="rule-kind">
-              <SelectValue placeholder={t('consumers.osc.kindAny')}>{rule.kind === '*' ? t('consumers.osc.kindAny') : t(`kind.${rule.kind}`)}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="*" label={t('consumers.osc.kindAny')}>{t('consumers.osc.kindAny')}</SelectItem>
-              {#each KINDS as kind}
-                <SelectItem value={kind} label={t(`kind.${kind}`)}>{t(`kind.${kind}`)}</SelectItem>
-              {/each}
-            </SelectContent>
-          </Select>
+        <div class="space-y-2 sm:col-span-2">
+          <div class="flex flex-wrap items-center justify-between gap-1">
+            <Label>{t('consumers.osc.ruleKind')}</Label>
+            <span class="text-[11px] text-muted-foreground">{t('consumers.osc.kindSingleHint')}</span>
+          </div>
+          <div class="flex flex-wrap gap-1.5" role="group" aria-label={t('consumers.osc.ruleKind')}>
+            {#each KINDS as kind}
+              <Button
+                type="button"
+                size="sm"
+                variant={rule.kind === kind ? 'default' : 'outline'}
+                class="h-7 rounded-full px-3 text-xs"
+                aria-pressed={rule.kind === kind}
+                onclick={() => selectKind(kind)}
+              >
+                {t(`kind.${kind}`)}
+              </Button>
+            {/each}
+          </div>
+          {#if !rule.kind}
+            <p class="text-xs text-destructive">{t('consumers.osc.kindRequired')}</p>
+          {/if}
         </div>
 
         <div class="space-y-2 sm:col-span-2">
@@ -144,6 +173,21 @@
             {availableMappings.length === 0 ? t('consumers.osc.noMappings') : t('consumers.osc.ruleMappingHint')}
           </p>
         </div>
+
+        {#if rule.kind === 'message' || rule.kind === 'paid_top'}
+          <div class="space-y-2 sm:col-span-2">
+            <Label for="rule-regex">{t('consumers.osc.contentRegex')}</Label>
+            <Input
+              id="rule-regex"
+              bind:value={rule.content_regex}
+              class="font-mono"
+              placeholder={t('consumers.osc.contentRegexPlaceholder')}
+            />
+            <p class="text-xs text-muted-foreground">
+              {rule.kind === 'message' ? t('consumers.osc.messageRegexHint') : t('consumers.osc.paidTopRegexHint')}
+            </p>
+          </div>
+        {/if}
       </div>
 
       <div class="h-px bg-border"></div>
@@ -203,7 +247,24 @@
 
         <div class="space-y-2">
           <Label for="rule-reset-value">{t('consumers.osc.resetValue')}</Label>
-          <Input id="rule-reset-value" bind:value={rule.reset_value} placeholder={t('consumers.osc.resetValueHint')} />
+          {#if rule.value_type === 'bool'}
+            <Select type="single" bind:value={rule.reset_value}>
+              <SelectTrigger id="rule-reset-value" class="w-full">
+                <SelectValue>{rule.reset_value === 'true' ? 'true' : 'false'}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="true" label="true">true</SelectItem>
+                <SelectItem value="false" label="false">false</SelectItem>
+              </SelectContent>
+            </Select>
+          {:else}
+            <Input
+              id="rule-reset-value"
+              bind:value={rule.reset_value}
+              inputmode={rule.value_type === 'int' ? 'numeric' : 'decimal'}
+              placeholder={rule.value_type === 'int' ? t('consumers.osc.valueHintInt') : t('consumers.osc.valueHintFloat')}
+            />
+          {/if}
         </div>
 
         <div class="space-y-2 sm:col-span-2">
@@ -229,7 +290,11 @@
         </Button>
       {/if}
       <Button variant="outline" size="sm" onclick={onCancel}>{t('common.cancel')}</Button>
-      <Button size="sm" onclick={onSave}>{t('common.save')}</Button>
+      <Button
+        size="sm"
+        disabled={rule.platforms.length === 0 || !rule.kind || (rule.kind === 'message' && !rule.content_regex.trim())}
+        onclick={onSave}
+      >{t('common.save')}</Button>
     </DialogFooter>
   </DialogContent>
 </Dialog>

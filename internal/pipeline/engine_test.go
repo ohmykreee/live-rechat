@@ -114,8 +114,8 @@ func TestEngineMappingAndMetadata(t *testing.T) {
 	messages, _ := sink.snapshot()
 	for _, message := range messages {
 		if message.Content == "普通弹幕" {
-			if message.Mapping != nil {
-				t.Fatal("plain message should not have a mapping")
+			if message.Mapping == nil || !strings.Contains(message.Mapping.Name, "弹幕") {
+				t.Fatalf("plain message should have a chat mapping: %+v", message.Mapping)
 			}
 			continue
 		}
@@ -192,5 +192,47 @@ func TestEngineMappingPersists(t *testing.T) {
 	}
 	if first[0].Mapping.ID != second[1].Mapping.ID || first[0].Mapping.Name != second[1].Mapping.Name {
 		t.Fatalf("mapping should be stable: %+v vs %+v", first[0].Mapping, second[1].Mapping)
+	}
+}
+
+func TestSeedGiftCatalogKeepsMappingID(t *testing.T) {
+	engine, sink := newTestEngine(t)
+	ctx := context.Background()
+	items := []domain.GiftItem{{
+		Platform: domain.PlatformBilibili, SourceID: "99", Name: "火箭", Price: 100, Currency: "CNY",
+	}}
+	if err := engine.SeedGiftCatalog(ctx, domain.PlatformBilibili, items); err != nil {
+		t.Fatal(err)
+	}
+	first, _, err := engine.store.EnsureMapping(ctx, store.MappingInput{
+		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "99", Descriptor: "火箭",
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.SeedGiftCatalog(ctx, domain.PlatformBilibili, items); err != nil {
+		t.Fatal(err)
+	}
+	second, _, err := engine.store.EnsureMapping(ctx, store.MappingInput{
+		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "99", Descriptor: "火箭",
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.ID != second.ID {
+		t.Fatalf("catalog refresh changed mapping id: %s != %s", first.ID, second.ID)
+	}
+	engine.Emit(domain.Event{
+		Platform: domain.PlatformBilibili, Source: "test", Kind: domain.KindGift,
+		SourceID: "99", Descriptor: "火箭", Item: "火箭", Action: "赠送礼物",
+		User: domain.User{ID: "1", Name: "观众"}, OccurredAt: time.Now(),
+	})
+	waitFor(t, func() bool {
+		messages, _ := sink.snapshot()
+		return len(messages) == 1
+	})
+	messages, _ := sink.snapshot()
+	if messages[0].Mapping == nil || messages[0].Mapping.ID != first.ID {
+		t.Fatalf("gift did not reuse catalog mapping: %+v", messages[0].Mapping)
 	}
 }

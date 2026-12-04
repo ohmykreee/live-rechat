@@ -216,9 +216,7 @@ func (e *Engine) process(event domain.Event) {
 		return
 	}
 	mapping, _ := e.resolveMapping(event)
-	if event.Kind == domain.KindMessage {
-		mapping = nil
-	} else if mapping == nil {
+	if mapping == nil {
 		mapping = e.ephemeralMapping(event)
 	}
 	seq := e.seq.Add(1)
@@ -283,14 +281,16 @@ func (e *Engine) buildMessage(seq uint64, event domain.Event, mapping *domain.Ma
 		RawSourceID: event.SourceID,
 		Color:       platformColor(event.Platform),
 	}
+	if mapping != nil {
+		message.Mapping = mapping
+		message.Color = mapping.Color
+	}
 	if event.Kind == domain.KindMessage {
 		message.Text = event.Content
 		if strings.TrimSpace(message.Text) == "" {
 			message.Text = "（空消息）"
 		}
 	} else if mapping != nil {
-		message.Mapping = mapping
-		message.Color = mapping.Color
 		message.Text = domain.RenderText(mapping.TextTemplate, event)
 	} else {
 		message.Text = event.Content

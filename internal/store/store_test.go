@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"ohmykreee/live-rechat/internal/domain"
 )
@@ -122,3 +123,64 @@ func TestSeedBuiltinIsIdempotent(t *testing.T) {
 }
 
 func sqlErrNoRowsForTest() error { return nil }
+
+func TestGiftCatalogPersistence(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	items := []domain.GiftItem{
+		{Platform: domain.PlatformBilibili, SourceID: "1", Name: "辣条", Price: 0.1, Currency: "CNY", IconURL: "https://example.test/latiao.png"},
+		{Platform: domain.PlatformBilibili, SourceID: "2", Name: "火箭", Price: 100, Currency: "CNY"},
+	}
+	if err := s.SaveGiftCatalog(ctx, domain.PlatformBilibili, items); err != nil {
+		t.Fatal(err)
+	}
+	got, fetchedAt, err := s.GiftCatalog(ctx, domain.PlatformBilibili)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || fetchedAt.IsZero() {
+		t.Fatalf("unexpected catalog: %#v at %v", got, fetchedAt)
+	}
+	needs, err := s.GiftCatalogNeedsRefresh(ctx, domain.PlatformBilibili, 24*time.Hour)
+	if err != nil || !needs {
+		t.Fatalf("catalog without gift mappings should need refresh: needs=%v err=%v", needs, err)
+	}
+	if _, _, err := s.EnsureMapping(ctx, MappingInput{
+		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "1", Descriptor: "辣条",
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	needs, err = s.GiftCatalogNeedsRefresh(ctx, domain.PlatformBilibili, 24*time.Hour)
+	if err != nil || needs {
+		t.Fatalf("fresh catalog with a gift mapping should not refresh: needs=%v err=%v", needs, err)
+	}
+	if err := s.InvalidateGiftCatalog(ctx, domain.PlatformBilibili); err != nil {
+		t.Fatal(err)
+	}
+	needs, err = s.GiftCatalogNeedsRefresh(ctx, domain.PlatformBilibili, 24*time.Hour)
+	if err != nil || !needs {
+		t.Fatalf("invalidated catalog should need refresh: needs=%v err=%v", needs, err)
+	}
+}
+
+func TestGiftCatalogKeepsRemovedGifts(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	items := []domain.GiftItem{
+		{Platform: domain.PlatformBilibili, SourceID: "1", Name: "常驻礼物"},
+		{Platform: domain.PlatformBilibili, SourceID: "2", Name: "限时礼物"},
+	}
+	if err := s.SaveGiftCatalog(ctx, domain.PlatformBilibili, items); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveGiftCatalog(ctx, domain.PlatformBilibili, items[:1]); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := s.GiftCatalog(ctx, domain.PlatformBilibili)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("removed gift should be retained: %#v", got)
+	}
+}

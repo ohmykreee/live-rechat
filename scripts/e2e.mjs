@@ -85,8 +85,7 @@ async function main() {
   const child = spawn(executable, [
     '--config', path.join(workDir, 'config.toml'),
     '--data-dir', path.join(workDir, 'data'),
-    '--port', String(port),
-    '--no-open'
+    '--port', String(port)
   ], { cwd: root, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   child.stdout.on('data', (chunk) => logs.push(chunk.toString()));
   child.stderr.on('data', (chunk) => logs.push(chunk.toString()));
@@ -107,6 +106,7 @@ async function main() {
     });
 
     await page.goto(baseURL, { waitUntil: 'networkidle' });
+    if ((await page.title()) !== 'ReChat') fail(`页面标题应为 ReChat，实际为 ${await page.title()}`);
     await page.getByRole('heading', { name: '直播平台', level: 1 }).waitFor();
 
     const tabLabels = ['直播平台', '消息样式', '显示与互动', '设置'];
@@ -133,6 +133,19 @@ async function main() {
     await page.getByRole('tab', { name: '显示与互动' }).click();
     await page.getByRole('tab', { name: 'VRChat 互动' }).click();
     await page.getByText('触发规则', { exact: true }).waitFor();
+    await page.getByRole('button', { name: '添加规则' }).click();
+    const ruleDialog = page.getByRole('dialog');
+    await ruleDialog.waitFor();
+    await ruleDialog.getByRole('group', { name: '消息类型' }).getByRole('button', { name: '弹幕', exact: true }).click();
+    await ruleDialog.getByLabel('内容正则').waitFor();
+    await ruleDialog.getByRole('group', { name: '平台' }).getByRole('button', { name: '哔哩哔哩' }).click();
+    await ruleDialog.getByRole('group', { name: '平台' }).getByRole('button', { name: '快手' }).click();
+    await ruleDialog.getByText('请至少选择一个平台。').waitFor();
+    if (!(await ruleDialog.getByRole('button', { name: '保存', exact: true }).isDisabled())) {
+      fail('未选择平台时不应允许保存 OSC 规则。');
+    }
+    await page.keyboard.press('Escape');
+    await ruleDialog.waitFor({ state: 'hidden' });
     const outputText = await page.locator('body').innerText();
     if (outputText.includes('模拟接收器') || outputText.includes('osc-mock')) {
       fail('VRChat 互动页不应出现模拟接收器提示。');
@@ -160,7 +173,9 @@ async function main() {
 
     await page.getByRole('tab', { name: '设置' }).click();
     await page.getByRole('heading', { name: '设置', level: 1 }).waitFor();
-    await page.getByText('系统诊断').waitFor();
+    await page.getByText('礼物列表', { exact: true }).first().waitFor();
+    await page.getByRole('tab', { name: '系统诊断' }).click();
+    await page.getByText('系统诊断').last().waitFor();
     if (screenshots) await page.screenshot({ path: path.join(screenshotDir, 'config-settings.png'), fullPage: true });
 
     if (browserErrors.length > 0) {

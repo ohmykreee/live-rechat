@@ -25,8 +25,8 @@ Go 入口在 `main.go`，装配代码在 `internal/app`，HTTP 路由在 `intern
 `pipeline.Engine` 在单 goroutine 中顺序处理事件：
 
 1. 输入事件先进入短时间重排窗口（`middleware.reorder_window_ms`，默认 30ms），窗口内按 `OccurredAt` 排序，同时到达时按进入顺序。
-2. 普通消息不读取样式。其余事件以 `(platform, kind, source_id)` 查询/创建持久化消息样式。
-3. 样式包含唯一名称、`#RRGGBB` 颜色和显示模板。未知礼物的名称会持久化随机后缀；不会内置完整礼物表。
+2. 所有事件（含普通弹幕）以 `(platform, kind, source_id)` 查询/创建持久化消息样式。普通弹幕使用 `chat` 键和内置样式。
+3. 样式包含唯一名称、`#RRGGBB` 颜色和显示模板。礼物目录从平台接口获取并预建样式；下架礼物保留，已存在的 ID 不因刷新改变。
 4. 渲染显示文字，合并金额/数量/平台信息到 `metadata`，生成 `domain.Message`。
 5. 进场和身份事件更新在场名单；带 `metadata.presence_snapshot=true` 的事件只更新在场，不产生消息。
 6. 保留最近 `history_size` 条完整消息，然后把消息按顺序推给已注册的消费层。
@@ -68,6 +68,7 @@ Go 入口在 `main.go`，装配代码在 `internal/app`，HTTP 路由在 `intern
 - `POST /api/consumers/osc/test`
 - `POST /api/demo/event`：后端调试入口，Web 界面不暴露。
 - `POST /api/browser/login`
+- `POST /api/gifts/refresh`：手动刷新已开启平台的礼物目录，会重连对应平台。
 - `GET /ws`：网页弹幕实时快照与增量消息。
 
 除只读接口外，服务会拒绝跨站请求来源。默认只监听 loopback；非 loopback 监听没有认证。

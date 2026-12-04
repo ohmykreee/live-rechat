@@ -1,9 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import Activity from '@lucide/svelte/icons/activity';
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';
+  import FolderOpen from '@lucide/svelte/icons/folder-open';
+  import Gift from '@lucide/svelte/icons/gift';
+  import Globe from '@lucide/svelte/icons/globe';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+  import Settings2 from '@lucide/svelte/icons/settings-2';
   import { api } from '$lib/api';
   import { formatDuration, t } from '$lib/i18n';
   import type { AppConfig, Diagnostics, RuntimeInfo, StateResponse } from '$lib/types';
@@ -13,9 +18,9 @@
   import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
   import { Input } from '$lib/components/ui/input';
   import { Label } from '$lib/components/ui/label';
-  import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '$lib/components/ui/select';
   import { Separator } from '$lib/components/ui/separator';
   import { Switch } from '$lib/components/ui/switch';
+  import { Tabs, TabsContent, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
 
   type Props = {
     config: AppConfig;
@@ -26,11 +31,13 @@
 
   let { config, runtime, liveState, notify }: Props = $props();
 
+  let sectionTab = $state('general');
   let diagnostics = $state<Diagnostics | null>(null);
   let loadingDiagnostics = $state(false);
   let diagnosticError = $state('');
   let copied = $state(false);
   let copyTimer: number | undefined;
+  let refreshingGifts = $state(false);
   const loginTimeoutSeconds = $derived(Math.max(10, Math.round(config.browser.login_timeout_ms / 1000)));
 
   const paths = $derived({
@@ -72,6 +79,20 @@
     return t('settings.diagnostics.bytesKB', { value: Math.max(0, bytes / 1024).toFixed(1) });
   }
 
+  async function refreshGifts(): Promise<void> {
+    if (refreshingGifts) return;
+    refreshingGifts = true;
+    try {
+      await api.refreshGiftCatalog();
+      notify('success', t('settings.giftsRefreshed'));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      notify('error', t('settings.giftsRefreshFailed', { message }));
+    } finally {
+      refreshingGifts = false;
+    }
+  }
+
   async function copyDiagnostics(): Promise<void> {
     if (!diagnostics) return;
     try {
@@ -91,8 +112,27 @@
   });
 </script>
 
-<div class="space-y-5">
-  <div class="grid gap-5 lg:grid-cols-2">
+<Tabs bind:value={sectionTab} class="gap-4">
+  <TabsList variant="line" class="w-full justify-start overflow-x-auto overflow-y-hidden border-b pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <TabsTrigger value="general" class="flex-none gap-2 px-3">
+      <Settings2 class="size-3.5" />
+      {t('settings.generalTitle')}
+    </TabsTrigger>
+    <TabsTrigger value="browser" class="flex-none gap-2 px-3">
+      <Globe class="size-3.5" />
+      {t('settings.browserTitle')}
+    </TabsTrigger>
+    <TabsTrigger value="paths" class="flex-none gap-2 px-3">
+      <FolderOpen class="size-3.5" />
+      {t('settings.pathsTitle')}
+    </TabsTrigger>
+    <TabsTrigger value="diagnostics" class="flex-none gap-2 px-3">
+      <Activity class="size-3.5" />
+      {t('settings.diagnosticsTitle')}
+    </TabsTrigger>
+  </TabsList>
+
+  <TabsContent value="general">
     <Card>
       <CardHeader>
         <CardTitle>{t('settings.generalTitle')}</CardTitle>
@@ -124,30 +164,25 @@
 
         <Separator />
 
-        <div class="flex items-center justify-between gap-4">
+        <div class="flex items-start justify-between gap-4">
           <div>
-            <p class="text-sm font-medium">{t('settings.autoOpen')}</p>
-            <p class="mt-0.5 text-xs text-muted-foreground">{t('settings.autoOpenHint')}</p>
+            <p class="text-sm font-medium">{t('settings.gifts')}</p>
+            <p class="mt-0.5 text-xs text-muted-foreground">{t('settings.giftsHint')}</p>
           </div>
-          <Switch bind:checked={config.server.auto_open} aria-label={t('settings.autoOpen')} />
-        </div>
-
-        <div class="space-y-2">
-          <Label for="open-path">{t('settings.openPath')}</Label>
-          <Select type="single" bind:value={config.server.open_path}>
-            <SelectTrigger class="w-full">
-              <SelectValue>{config.server.open_path === '/overlay' ? t('settings.openPathOverlay') : t('settings.openPathConsole')}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="/" label={t('settings.openPathConsole')}>{t('settings.openPathConsole')}</SelectItem>
-              <SelectItem value="/overlay" label={t('settings.openPathOverlay')}>{t('settings.openPathOverlay')}</SelectItem>
-            </SelectContent>
-          </Select>
-          <p class="text-xs text-muted-foreground">{t('settings.openPathHint')}</p>
+          <Button variant="outline" size="sm" disabled={refreshingGifts} onclick={() => void refreshGifts()}>
+            {#if refreshingGifts}
+              <LoaderCircle class="size-3.5 animate-spin" />
+            {:else}
+              <Gift class="size-3.5" />
+            {/if}
+            {refreshingGifts ? t('settings.giftsRefreshing') : t('settings.refreshGifts')}
+          </Button>
         </div>
       </CardContent>
     </Card>
+  </TabsContent>
 
+  <TabsContent value="browser">
     <Card>
       <CardHeader>
         <CardTitle>{t('settings.browserTitle')}</CardTitle>
@@ -161,48 +196,62 @@
         </div>
         <div class="space-y-2">
           <Label for="browser-timeout">{t('settings.loginTimeout')}</Label>
-          <div class="flex items-center gap-2">
-            <Input
-              id="browser-timeout"
-              type="number"
-              min="10"
-              step="1"
-              value={loginTimeoutSeconds}
-              oninput={(event) => (config.browser.login_timeout_ms = Math.max(10, Number(event.currentTarget.value) || 10) * 1000)}
-            />
-            <span class="shrink-0 text-xs text-muted-foreground">{t('common.unitSeconds')}</span>
-          </div>
+          <Input
+            id="browser-timeout"
+            type="number"
+            min="10"
+            step="1"
+            value={loginTimeoutSeconds}
+            oninput={(event) => (config.browser.login_timeout_ms = Math.max(10, Number(event.currentTarget.value) || 10) * 1000)}
+          />
           <p class="text-xs text-muted-foreground">{t('settings.loginTimeoutHint')}</p>
         </div>
       </CardContent>
     </Card>
-  </div>
+  </TabsContent>
 
+  <TabsContent value="paths">
   <Card>
     <CardHeader>
       <CardTitle>{t('settings.pathsTitle')}</CardTitle>
       <CardDescription>{t('settings.pathsHint')}</CardDescription>
     </CardHeader>
-    <CardContent class="space-y-2">
-      {#each [
-        { label: t('settings.configPath'), value: paths.config },
-        { label: t('settings.dataDir'), value: paths.data },
-        { label: t('settings.databasePath'), value: paths.database },
-        { label: t('settings.executablePath'), value: paths.executable }
-      ] as item}
-        <div class="flex flex-col gap-1 rounded-lg border bg-muted/30 px-3 py-2 sm:flex-row sm:items-center sm:gap-4">
-          <span class="w-24 shrink-0 text-xs text-muted-foreground">{item.label}</span>
-          <code class="min-w-0 break-all font-mono text-xs">{item.value}</code>
-        </div>
-      {/each}
+    <CardContent class="space-y-3">
+      <div class="overflow-hidden rounded-lg border">
+        <table class="w-full text-sm">
+          <thead class="bg-muted/40 text-xs text-muted-foreground">
+            <tr>
+              <th class="w-28 px-3 py-2 text-left font-medium">{t('settings.pathsFile')}</th>
+              <th class="px-3 py-2 text-left font-medium">{t('settings.pathsLocation')}</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y">
+            {#each [
+              { label: t('settings.configPath'), value: paths.config },
+              { label: t('settings.dataDir'), value: paths.data },
+              { label: t('settings.databasePath'), value: paths.database },
+              { label: t('settings.executablePath'), value: paths.executable }
+            ] as item}
+              <tr>
+                <td class="px-3 py-2.5 align-top text-xs text-muted-foreground">{item.label}</td>
+                <td class="min-w-0 px-3 py-2.5 align-top">
+                  <code class="break-all font-mono text-xs">{item.value}</code>
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
       {#if overrides.length > 0}
-        <p class="pt-1 text-xs text-muted-foreground">{t('settings.runtimeOverrideHint', { items: overrides.join('、') })}</p>
+        <p class="text-xs text-muted-foreground">{t('settings.runtimeOverrideHint', { items: overrides.join('、') })}</p>
       {:else}
-        <p class="pt-1 text-xs text-muted-foreground">{t('settings.diagnostics.noOverrides')}</p>
+        <p class="text-xs text-muted-foreground">{t('settings.diagnostics.noOverrides')}</p>
       {/if}
     </CardContent>
   </Card>
+  </TabsContent>
 
+  <TabsContent value="diagnostics">
   <Card>
     <CardHeader>
       <div>
@@ -284,4 +333,5 @@
       {/if}
     </CardContent>
   </Card>
-</div>
+  </TabsContent>
+</Tabs>

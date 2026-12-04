@@ -26,6 +26,16 @@ try {
     }
     $pnpm = $pnpmCommand.Source
 
+    $icon = Join-Path $root "assets/app.ico"
+    if (-not (Test-Path $icon)) {
+        throw "未找到应用图标 assets/app.ico。"
+    }
+    Write-Host "生成 Windows 图标资源..."
+    foreach ($arch in @("amd64", "arm64")) {
+        & $go tool rsrc -arch $arch -ico $icon -o (Join-Path $root "rsrc_windows_$arch.syso")
+        if ($LASTEXITCODE -ne 0) { throw "Windows 图标资源生成失败（$arch）。" }
+    }
+
     if (-not $SkipWeb) {
         Write-Host "构建网页界面..."
         Push-Location (Join-Path $root "web")
@@ -57,10 +67,16 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "程序构建失败。" }
 
     $exampleConfig = Join-Path $root "config.example.toml"
-    $targetConfig = Join-Path $out "config.toml"
-    if ((Test-Path $exampleConfig) -and (-not (Test-Path $targetConfig))) {
-        Copy-Item $exampleConfig $targetConfig
+    if (-not (Test-Path $exampleConfig)) {
+        throw "未找到 config.example.toml。"
     }
+    $targetConfig = Join-Path $out "config.toml"
+    Copy-Item $exampleConfig $targetConfig -Force
+    $dataDir = Join-Path $out "data"
+    if (Test-Path $dataDir) {
+        Remove-Item -LiteralPath $dataDir -Recurse -Force
+    }
+    Get-ChildItem -LiteralPath $out -File -Filter "*.db*" | Remove-Item -Force
     Copy-Item (Join-Path $root "README.md") (Join-Path $out "README.md") -Force
 
     Write-Host ""

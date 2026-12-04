@@ -46,6 +46,16 @@
   let deleteBusy = $state(false);
 
   const page = $derived(Math.floor(offset / limit) + 1);
+  const debugIdentity = $derived(
+    editing
+      ? [
+          `id: ${editing.id}`,
+          `source_key: ${editing.source_key}`,
+          `platform: ${editing.platform}`,
+          `kind: ${editing.kind}`
+        ].join('\n')
+      : ''
+  );
   const shownFrom = $derived(total === 0 ? 0 : offset + 1);
   const shownTo = $derived(Math.min(offset + mappings.length, total));
 
@@ -302,6 +312,15 @@
         <Input id="mapping-template" bind:value={editTemplate} placeholder={t('middleware.mappingTemplatePlaceholder')} />
         <p class="text-xs text-muted-foreground">{t('middleware.mappingTemplateHint')}</p>
       </div>
+      {#if editing}
+        <div class="space-y-1.5 border-t pt-4">
+          <div class="flex flex-wrap items-center justify-between gap-1">
+            <p class="text-xs font-medium">{t('middleware.mappingDebugTitle')}</p>
+            <p class="text-[11px] text-muted-foreground">{t('middleware.mappingDebugHint')}</p>
+          </div>
+          <pre class="select-all overflow-x-auto rounded-lg border bg-muted/50 px-3 py-2.5 font-mono text-[11px] leading-relaxed text-muted-foreground"><code>{debugIdentity}</code></pre>
+        </div>
+      {/if}
     </div>
     <DialogFooter>
       <Button variant="outline" size="sm" onclick={() => (editOpen = false)}>{t('common.cancel')}</Button>

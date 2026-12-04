@@ -4,6 +4,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sort"
@@ -40,6 +41,9 @@ type App struct {
 	started bool
 	startAt time.Time
 	stopMu  sync.Mutex
+
+	catalogMu      sync.Mutex
+	catalogRefresh map[string]bool
 }
 
 func New(cfg config.Config, rt config.Runtime, logger *slog.Logger) (*App, error) {
@@ -58,12 +62,16 @@ func New(cfg config.Config, rt config.Runtime, logger *slog.Logger) (*App, error
 	oscConsumer := osc.New(cfg.Consumers.OSC, logger)
 	engine.AddSink("web", web)
 	engine.AddSink("osc", oscConsumer)
-	manager := source.NewManager(engine.Emit, logger, nil)
 	a := &App{
 		cfg: cfg, runtime: rt, logger: logger,
-		repo: repo, engine: engine, web: web, osc: oscConsumer, sources: manager,
-		startAt: time.Now(),
+		repo: repo, engine: engine, web: web, osc: oscConsumer,
+		startAt: time.Now(), catalogRefresh: map[string]bool{},
 	}
+	a.sources = source.NewManager(engine.Emit, source.CatalogHooks{
+		Cached:       a.cachedGiftCatalog,
+		NeedsRefresh: a.takeGiftCatalogRefresh,
+		Save:         a.saveGiftCatalog,
+	}, logger, nil)
 	return a, nil
 }
 
@@ -78,6 +86,7 @@ func (a *App) Start(parent context.Context) {
 	cfg := a.cfg
 	a.mu.Unlock()
 	a.engine.Start(a.ctx)
+	a.prepareGiftCatalogRefresh(cfg)
 	a.sources.Apply(a.sourceSpecs(cfg))
 	a.logger.Info("三层已启动", "web_consumer", cfg.Consumers.Web.Enabled, "osc_consumer", cfg.Consumers.OSC.Enabled)
 }
@@ -102,6 +111,97 @@ func (a *App) Stop() {
 	if err := a.repo.Close(); err != nil {
 		a.logger.Warn("关闭数据库失败", "error", err)
 	}
+}
+
+// giftCatalogMaxAge controls the startup-only automatic refresh.
+const giftCatalogMaxAge = 24 * time.Hour
+
+func catalogPlatforms(cfg config.Config) []string {
+	out := []string{}
+	if cfg.Sources.Bilibili.Enabled {
+		out = append(out, domain.PlatformBilibili)
+	}
+	if cfg.Sources.Kuaishou.Enabled && cfg.Sources.Kuaishou.Method == "web" {
+		out = append(out, domain.PlatformKuaishou)
+	}
+	return out
+}
+
+func (a *App) prepareGiftCatalogRefresh(cfg config.Config) {
+	for _, platform := range catalogPlatforms(cfg) {
+		needs, err := a.repo.GiftCatalogNeedsRefresh(a.ctx, platform, giftCatalogMaxAge)
+		if err != nil {
+			a.logger.Warn("无法检查礼物列表时间，将尝试获取", "platform", platform, "error", err)
+			needs = true
+		}
+		a.catalogMu.Lock()
+		a.catalogRefresh[platform] = needs
+		a.catalogMu.Unlock()
+	}
+}
+
+func (a *App) takeGiftCatalogRefresh(platform string) bool {
+	a.catalogMu.Lock()
+	defer a.catalogMu.Unlock()
+	needs := a.catalogRefresh[platform]
+	delete(a.catalogRefresh, platform)
+	return needs
+}
+
+func (a *App) cachedGiftCatalog(platform string) []domain.GiftItem {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	items, _, err := a.repo.GiftCatalog(ctx, platform)
+	if err != nil {
+		a.logger.Warn("无法读取礼物列表缓存", "platform", platform, "error", err)
+		return nil
+	}
+	return items
+}
+
+func (a *App) saveGiftCatalog(platform string, items []domain.GiftItem) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := a.repo.SaveGiftCatalog(ctx, platform, items); err != nil {
+		return err
+	}
+	if err := a.engine.SeedGiftCatalog(ctx, platform, items); err != nil {
+		_ = a.repo.InvalidateGiftCatalog(ctx, platform)
+		return err
+	}
+	return nil
+}
+
+// RefreshGiftCatalog forces a manual catalog fetch by reconnecting the enabled
+// platforms. Automatic refresh only runs once at process startup.
+func (a *App) RefreshGiftCatalog(ctx context.Context) ([]string, error) {
+	a.mu.RLock()
+	cfg := a.cfg
+	a.mu.RUnlock()
+	specs := a.sourceSpecs(cfg)
+	wanted := map[string]bool{}
+	for _, platform := range catalogPlatforms(cfg) {
+		wanted[platform] = true
+	}
+	var refreshed []string
+	for _, spec := range specs {
+		if !wanted[spec.ID] {
+			continue
+		}
+		if err := a.repo.InvalidateGiftCatalog(ctx, spec.ID); err != nil {
+			return refreshed, err
+		}
+		a.catalogMu.Lock()
+		a.catalogRefresh[spec.ID] = true
+		a.catalogMu.Unlock()
+		a.sources.Restart(spec.ID)
+		refreshed = append(refreshed, spec.ID)
+	}
+	if len(refreshed) == 0 {
+		return nil, errors.New("请先开启并保存一个支持礼物列表的直播平台")
+	}
+	a.sources.Apply(specs)
+	return refreshed, nil
 }
 
 // UpdateConfig validates, persists, then applies live-settable options.

@@ -5,8 +5,12 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
+
+	"ohmykreee/live-rechat/internal/domain"
+	"ohmykreee/live-rechat/internal/source"
 )
 
 type giftInfo struct {
@@ -36,10 +40,33 @@ func (g *giftCatalog) count() int {
 	return len(g.items)
 }
 
-func (s *Source) loadGiftCatalog(ctx context.Context, client *http.Client) {
+func (g *giftCatalog) set(items []domain.GiftItem) {
+	next := make(map[uint64]giftInfo, len(items))
+	for _, item := range items {
+		raw := strings.TrimPrefix(strings.TrimSpace(item.SourceID), "gift:")
+		id, err := strconv.ParseUint(raw, 10, 64)
+		if err != nil || id == 0 || strings.TrimSpace(item.Name) == "" {
+			continue
+		}
+		next[id] = giftInfo{ID: id, Name: item.Name, UnitPrice: int(item.Price * 10), IconURL: item.IconURL}
+	}
+	g.mu.Lock()
+	g.items = next
+	g.loaded = true
+	g.mu.Unlock()
+}
+
+func (s *Source) loadGiftCatalog(ctx context.Context, client *http.Client, rt source.Runtime) {
 	catalog := &s.gifts
+	if cached := rt.CachedGiftCatalog(domain.PlatformKuaishou); len(cached) > 0 {
+		catalog.set(cached)
+	}
+	if !rt.NeedsGiftCatalog(domain.PlatformKuaishou) {
+		return
+	}
+
 	catalog.mu.Lock()
-	if catalog.loaded || catalog.loading {
+	if catalog.loading {
 		catalog.mu.Unlock()
 		return
 	}
@@ -49,16 +76,37 @@ func (s *Source) loadGiftCatalog(ctx context.Context, client *http.Client) {
 	items, err := fetchGiftCatalog(ctx, client, s)
 	catalog.mu.Lock()
 	catalog.loading = false
-	if err == nil {
-		catalog.items = items
-		catalog.loaded = true
-	}
 	catalog.mu.Unlock()
 	if err != nil {
 		s.logger.Warn("快手礼物列表加载失败，未知礼物将使用临时名称", "error", err)
 		return
 	}
-	s.logger.Debug("快手礼物列表已加载", "count", len(items))
+	if len(items) == 0 {
+		s.logger.Warn("快手礼物列表为空，未知礼物将使用临时名称")
+		return
+	}
+	converted := catalogItems(items)
+	catalog.set(converted)
+	if err := rt.SaveGiftCatalog(domain.PlatformKuaishou, converted); err != nil {
+		s.logger.Warn("快手礼物列表保存失败", "error", err)
+	}
+	s.logger.Info("快手礼物列表已更新", "count", len(items))
+}
+
+func catalogItems(items map[uint64]giftInfo) []domain.GiftItem {
+	out := make([]domain.GiftItem, 0, len(items))
+	for _, item := range items {
+		out = append(out, domain.GiftItem{
+			Platform: domain.PlatformKuaishou,
+			SourceID: "gift:" + strconv.FormatUint(item.ID, 10),
+			Name:     item.Name,
+			Price:    float64(item.UnitPrice) / 10,
+			Currency: "CNY",
+			IconURL:  item.IconURL,
+			Metadata: map[string]any{"gift_id": item.ID, "unit_price": item.UnitPrice},
+		})
+	}
+	return out
 }
 
 func fetchGiftCatalog(ctx context.Context, client *http.Client, s *Source) (map[uint64]giftInfo, error) {

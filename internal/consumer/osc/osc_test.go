@@ -38,7 +38,7 @@ func receive(t *testing.T, conn *net.UDPConn, timeout time.Duration) (oscMessage
 
 func boolRule(id, param string, min, max float64) config.OSCRule {
 	return config.OSCRule{
-		ID: id, Name: id, Enabled: true, Platform: "bilibili", Kind: "gift",
+		ID: id, Name: id, Enabled: true, Platforms: []string{"bilibili"}, Kind: "gift",
 		Param: param, ValueType: "bool", Value: "true", MinAmount: min, MaxAmount: max,
 		ResetAfterMS: 60, ResetValue: "false",
 	}
@@ -98,8 +98,8 @@ func TestConsumerSendsIntAndFloat(t *testing.T) {
 		Enabled: true, Host: "127.0.0.1", Port: port,
 		AddressPrefix: "/avatar/parameters",
 		Rules: []config.OSCRule{
-			{ID: "int", Name: "int", Enabled: true, Platform: "*", Kind: "*", Param: "IntValue", ValueType: "int", Value: "3"},
-			{ID: "float", Name: "float", Enabled: true, Platform: "*", Kind: "*", Param: "FloatValue", ValueType: "float", Value: "0.75"},
+			{ID: "int", Name: "int", Enabled: true, Param: "IntValue", ValueType: "int", Value: "3"},
+			{ID: "float", Name: "float", Enabled: true, Param: "FloatValue", ValueType: "float", Value: "0.75"},
 		},
 	}, logger)
 	defer consumer.Stop()
@@ -158,5 +158,78 @@ func TestInvalidRules(t *testing.T) {
 		Rules: []config.OSCRule{{ID: "bad", Name: "bad", ValueType: "int", Value: "nope"}},
 	}); err == nil {
 		t.Fatal("expected invalid int value error")
+	}
+}
+
+func TestRuleMatchesMultipleScopes(t *testing.T) {
+	rule := compiledRule{OSCRule: config.OSCRule{
+		Enabled:   true,
+		Platforms: []string{"bilibili", "kuaishou"},
+		Kind:      "gift",
+	}}
+	cases := []struct {
+		name    string
+		message domain.Message
+		want    bool
+	}{
+		{"bilibili gift", domain.Message{Platform: "bilibili", Kind: domain.KindGift}, true},
+		{"kuaishou membership", domain.Message{Platform: "kuaishou", Kind: domain.KindMembership}, false},
+		{"kuaishou message", domain.Message{Platform: "kuaishou", Kind: domain.KindMessage}, false},
+		{"demo gift", domain.Message{Platform: "demo", Kind: domain.KindGift}, false},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			if got := ruleMatches(rule, test.message); got != test.want {
+				t.Fatalf("ruleMatches() = %v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
+func TestContentRegexMatching(t *testing.T) {
+	rules, err := compileRules(config.OSCConfig{
+		AddressPrefix: "/avatar/parameters/",
+		Rules: []config.OSCRule{
+			{
+				ID: "chat", Name: "chat", Enabled: true, Platforms: []string{"bilibili"},
+				Kind: "message", ContentRegex: "抽奖|上车", Param: "ChatTrigger",
+				ValueType: "bool", Value: "true",
+			},
+			{
+				ID: "sc", Name: "sc", Enabled: true, Platforms: []string{"bilibili"},
+				Kind: "paid_top", Param: "SuperChat", ValueType: "bool", Value: "true",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name    string
+		message domain.Message
+		want    int
+	}{
+		{"chat match", domain.Message{Platform: "bilibili", Kind: domain.KindMessage, Content: "我要上车"}, 1},
+		{"chat miss", domain.Message{Platform: "bilibili", Kind: domain.KindMessage, Content: "普通弹幕"}, 0},
+		{"paid top any", domain.Message{Platform: "bilibili", Kind: domain.KindPaidTop, Content: "任意内容"}, 1},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			matched := 0
+			for _, rule := range rules {
+				if ruleMatches(rule, test.message) {
+					matched++
+				}
+			}
+			if matched != test.want {
+				t.Fatalf("matched = %d, want %d", matched, test.want)
+			}
+		})
+	}
+	if _, err := compileRules(config.OSCConfig{
+		AddressPrefix: "/avatar/parameters/",
+		Rules:         []config.OSCRule{{ID: "bad", Name: "bad", Enabled: true, Kind: "paid_top", ContentRegex: "(", Param: "Bad", ValueType: "bool", Value: "true"}},
+	}); err == nil {
+		t.Fatal("invalid regex should fail compilation")
 	}
 }

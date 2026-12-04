@@ -183,6 +183,15 @@ func (s *Server) handleOSCTest(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "sent": 1})
 }
 
+func (s *Server) handleRefreshGiftCatalog(w http.ResponseWriter, r *http.Request) {
+	platforms, err := s.app.RefreshGiftCatalog(r.Context())
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "gift_refresh_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "platforms": platforms})
+}
+
 func (s *Server) handleDemoEvent(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Index *int `json:"index"`

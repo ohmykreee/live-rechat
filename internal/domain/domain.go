@@ -32,8 +32,10 @@ var AllKinds = []Kind{
 	KindEnter,
 }
 
-// RequiresMapping reports whether the event type must resolve to a persisted mapping.
-func (k Kind) RequiresMapping() bool { return k != KindMessage }
+// RequiresMapping reports whether the event type must resolve to a persisted
+// mapping. Every visible event family has an editable style, including plain
+// chat.
+func (k Kind) RequiresMapping() bool { return k.Valid() }
 
 // Valid reports whether k is a supported unified event family.
 func (k Kind) Valid() bool {
@@ -54,6 +56,18 @@ const (
 
 // AllPlatforms is the ordered list used by the UI and filters.
 var AllPlatforms = []string{PlatformBilibili, PlatformKuaishou, PlatformDemo}
+
+// GiftItem is one platform gift catalog entry. SourceID must match the gift
+// event source id so catalog entries and event mappings share the same row.
+type GiftItem struct {
+	Platform string         `json:"platform"`
+	SourceID string         `json:"source_id"`
+	Name     string         `json:"name"`
+	Price    float64        `json:"price"`
+	Currency string         `json:"currency,omitempty"`
+	IconURL  string         `json:"icon_url,omitempty"`
+	Metadata map[string]any `json:"metadata,omitempty"`
+}
 
 // User is the normalized sender identity.
 type User struct {

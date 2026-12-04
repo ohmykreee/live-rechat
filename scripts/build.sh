@@ -19,6 +19,15 @@ if ! command -v pnpm >/dev/null 2>&1; then
   exit 1
 fi
 
+ICON="$ROOT/assets/app.ico"
+if [[ ! -f "$ICON" ]]; then
+  echo "未找到应用图标 assets/app.ico。" >&2
+  exit 1
+fi
+echo "生成 Windows 图标资源..."
+"$GO" tool rsrc -arch amd64 -ico "$ICON" -o "$ROOT/rsrc_windows_amd64.syso"
+"$GO" tool rsrc -arch arm64 -ico "$ICON" -o "$ROOT/rsrc_windows_arm64.syso"
+
 if [[ "${SKIP_WEB:-0}" != "1" ]]; then
   echo "构建网页界面..."
   (cd web && pnpm install --frozen-lockfile && pnpm build)
@@ -36,8 +45,12 @@ LDFLAGS="-s -w -X ohmykreee/live-rechat/internal/version.Version=$VERSION -X ohm
 echo "构建 live-rechat..."
 "$GO" build -trimpath -ldflags "$LDFLAGS" -o "$OUT/live-rechat" .
 cp "$ROOT/README.md" "$OUT/README.md"
-if [[ ! -f "$OUT/config.toml" ]]; then
-  cp "$ROOT/config.example.toml" "$OUT/config.toml"
+if [[ ! -f "$ROOT/config.example.toml" ]]; then
+  echo "未找到 config.example.toml。" >&2
+  exit 1
 fi
+cp "$ROOT/config.example.toml" "$OUT/config.toml"
+rm -rf "$OUT/data"
+rm -f "$OUT"/*.db "$OUT"/*.db-wal "$OUT"/*.db-shm
 echo
 echo "构建完成：$OUT"

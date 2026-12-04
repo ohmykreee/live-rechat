@@ -177,3 +177,33 @@ func TestWithCookie(t *testing.T) {
 		t.Fatalf("unexpected cookie %q", got)
 	}
 }
+
+func TestParseGiftCatalog(t *testing.T) {
+	raw := []byte(`{
+		"code": 0,
+		"data": {
+			"gift_config": {
+				"base_config": {
+					"list": [
+						{"id": 31036, "name": "小花花", "price": 100, "coin_type": "gold", "img_basic": "https://example.test/flower.png"},
+						{"id": 1, "name": "免费礼物", "price": 0, "coin_type": "silver"},
+						{"id": 0, "name": "无效"}
+					]
+				}
+			}
+		}
+	}`)
+	items, err := parseGiftCatalog(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 2 {
+		t.Fatalf("unexpected items: %#v", items)
+	}
+	if items[0].SourceID != "31036" || items[0].Name != "小花花" || items[0].Price != 0.1 {
+		t.Fatalf("unexpected gift: %+v", items[0])
+	}
+	if items[1].Price != 0 {
+		t.Fatalf("silver gift should be free: %+v", items[1])
+	}
+}

@@ -38,6 +38,21 @@ CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS gift_catalog (
+    platform   TEXT NOT NULL,
+    source_key TEXT NOT NULL,
+    name       TEXT NOT NULL,
+    price      REAL NOT NULL DEFAULT 0,
+    currency   TEXT NOT NULL DEFAULT 'CNY',
+    icon_url   TEXT NOT NULL DEFAULT '',
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY (platform, source_key)
+);
+CREATE TABLE IF NOT EXISTS gift_catalog_sync (
+    platform   TEXT PRIMARY KEY,
+    fetched_at TEXT NOT NULL,
+    item_count INTEGER NOT NULL DEFAULT 0
+);
 `
 
 // Store owns the mapping database.
@@ -437,6 +452,113 @@ func PaletteColor(parts ...string) string {
 		h ^= 0x9e3779b9
 	}
 	return palette[int(h)%len(palette)]
+}
+
+// SaveGiftCatalog upserts the platform gift catalog and its fetch time.
+// Existing rows and mapping IDs are preserved.
+func (s *Store) SaveGiftCatalog(ctx context.Context, platform string, items []domain.GiftItem) error {
+	now := time.Now().UTC()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("无法保存礼物列表：%w", err)
+	}
+	defer tx.Rollback()
+	for _, item := range items {
+		sourceKey := strings.TrimSpace(item.SourceID)
+		name := strings.TrimSpace(item.Name)
+		if sourceKey == "" || name == "" {
+			continue
+		}
+		currency := strings.TrimSpace(item.Currency)
+		if currency == "" {
+			currency = "CNY"
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO gift_catalog (platform, source_key, name, price, currency, icon_url, fetched_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(platform, source_key) DO UPDATE SET
+				name = excluded.name,
+				price = excluded.price,
+				currency = excluded.currency,
+				icon_url = excluded.icon_url,
+				fetched_at = excluded.fetched_at`,
+			platform, sourceKey, name, item.Price, currency, item.IconURL, formatTime(now)); err != nil {
+			return fmt.Errorf("无法保存礼物列表：%w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO gift_catalog_sync (platform, fetched_at, item_count) VALUES (?, ?, ?)
+		ON CONFLICT(platform) DO UPDATE SET fetched_at = excluded.fetched_at, item_count = excluded.item_count`,
+		platform, formatTime(now), len(items)); err != nil {
+		return fmt.Errorf("无法保存礼物列表时间：%w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("无法保存礼物列表：%w", err)
+	}
+	return nil
+}
+
+// GiftCatalog returns the cached catalog and last successful fetch time.
+func (s *Store) GiftCatalog(ctx context.Context, platform string) ([]domain.GiftItem, time.Time, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT source_key, name, price, currency, icon_url FROM gift_catalog
+		WHERE platform = ? ORDER BY source_key`, platform)
+	if err != nil {
+		return nil, time.Time{}, fmt.Errorf("无法读取礼物列表：%w", err)
+	}
+	defer rows.Close()
+	items := make([]domain.GiftItem, 0, 128)
+	for rows.Next() {
+		item := domain.GiftItem{Platform: platform}
+		if err := rows.Scan(&item.SourceID, &item.Name, &item.Price, &item.Currency, &item.IconURL); err != nil {
+			return nil, time.Time{}, fmt.Errorf("无法读取礼物列表：%w", err)
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, time.Time{}, err
+	}
+	var fetchedAt string
+	err = s.db.QueryRowContext(ctx, `SELECT fetched_at FROM gift_catalog_sync WHERE platform = ?`, platform).Scan(&fetchedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return items, time.Time{}, nil
+	}
+	if err != nil {
+		return nil, time.Time{}, fmt.Errorf("无法读取礼物列表时间：%w", err)
+	}
+	at, _ := parseTime(fetchedAt)
+	return items, at, nil
+}
+
+// GiftCatalogNeedsRefresh reports whether the catalog is missing, too old, or
+// has no persisted gift mappings.
+func (s *Store) GiftCatalogNeedsRefresh(ctx context.Context, platform string, maxAge time.Duration) (bool, error) {
+	var fetchedAt string
+	err := s.db.QueryRowContext(ctx, `SELECT fetched_at FROM gift_catalog_sync WHERE platform = ?`, platform).Scan(&fetchedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return true, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("无法读取礼物列表时间：%w", err)
+	}
+	at, err := parseTime(fetchedAt)
+	if err != nil || at.IsZero() || maxAge > 0 && time.Since(at) > maxAge {
+		return true, nil
+	}
+	var count int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM mappings WHERE platform = ? AND kind = 'gift'`, platform).Scan(&count); err != nil {
+		return false, fmt.Errorf("无法读取礼物样式：%w", err)
+	}
+	return count == 0, nil
+}
+
+// InvalidateGiftCatalog forces the next catalog check to fetch again. Cached
+// items and mapping IDs are kept.
+func (s *Store) InvalidateGiftCatalog(ctx context.Context, platform string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM gift_catalog_sync WHERE platform = ?`, platform); err != nil {
+		return fmt.Errorf("无法标记礼物列表需要刷新：%w", err)
+	}
+	return nil
 }
 
 // PlatformName is safe generated metadata, not UI copy.

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="ReChat">
+  <rect x="48" y="80" width="416" height="288" rx="88" fill="#34D399"/>
+  <path d="M152 344h92l-96 86c-6 5-16 1-16-7v-59c0-11 9-20 20-20z" fill="#34D399"/>
+  <rect x="120" y="184" width="96" height="18" rx="9" fill="#0B3B2E" opacity=".28"/>
+  <rect x="120" y="226" width="64" height="18" rx="9" fill="#0B3B2E" opacity=".2"/>
+  <circle cx="300" cy="216" r="48" fill="#FFFFFF"/>
+  <circle cx="398" cy="216" r="48" fill="#FFFFFF"/>
+  <circle cx="280" cy="220" r="20" fill="#0B0F0E"/>
+  <circle cx="418" cy="220" r="20" fill="#0B0F0E"/>
+</svg>

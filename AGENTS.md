@@ -19,8 +19,8 @@ internal/consumer/web/        网页弹幕消费层与 /ws
 internal/consumer/osc/        VRChat 头像参数触发
 internal/server/              HTTP API、静态页面、内嵌界面
 internal/browser/             浏览器启动与登录信息读取
-internal/webui/               构建后内嵌到 Go 二进制的前端产物
-web/                          Svelte 5 前端源码
+web/                          Svelte 5 前端源码；web/dist 为 Vite 构建产物
+assets/                       应用图标源文件、PNG/ICO 与 Windows 资源
 docs/dev/                     按领域拆分的开发文档
 ```
 
@@ -35,7 +35,7 @@ go vet ./...
 pnpm --dir web check
 pnpm --dir web build
 
-# 完整构建（前端 + Windows 可执行文件）
+# 完整构建（前端 + Windows 可执行文件；会重置 dist/config.toml 与 dist/data）
 .\scripts/build.ps1
 
 # 浏览器测试（首次先安装 Chromium；先完成构建）
@@ -48,7 +48,7 @@ node scripts/osc-mock.mjs --listen 127.0.0.1:9000
 
 缺少开发工具时优先使用 vfox 安装。当前开发环境已验证 Go 1.27、Node.js 26、pnpm 12、TypeScript 6。
 
-`.gitattributes` 将所有文本文件固定为 LF；不要提交 CRLF 文本。构建产物、配置、数据目录和本地登录信息由 `.gitignore` 排除。
+`.gitattributes` 将所有文本文件固定为 LF；不要提交 CRLF 文本。根目录 `dist/`、配置、数据目录、本地登录信息、构建时生成的 `*.syso` 和 `web/dist` 构建产物都由 `.gitignore` 排除；`web/dist` 只保留 `.gitkeep`，让 `go:embed` 在未构建前端时也能编译。
 
 ## 分层约束
 
@@ -56,8 +56,8 @@ node scripts/osc-mock.mjs --listen 127.0.0.1:9000
 - 中间层负责时间排序、创建或读取消息样式、生成展示文字、维护在场名单和历史；消费层不得自行判断平台原始协议。
 - 消费层只消费 `domain.Message`。网页与 OSC 可独立开关；任一消费层出错不得阻塞其他层。
 - 平台同一时间只能有一种连接方式。哔哩哔哩为 `web|official`，快手为 `web|relay`。
-- 普通弹幕与普通消息不需要样式；付费置顶、礼物、轻量互动、身份变化、进场与在场必须拥有持久化样式。
-- 不内置礼物清单。礼物描述来自平台返回值或礼物目录；找不到时生成稳定保存的未知名称。仅对不会频繁变化的互动和身份类型写入内置样式。
+- 普通弹幕也有持久化内置样式；付费置顶、礼物、轻量互动、身份变化、进场与在场同样必须拥有持久化样式。
+- 不内置礼物清单。礼物目录从平台公开接口获取并写入消息样式；获取失败或首次出现的礼物仍会生成稳定保存的名称。限时礼物下架后保留映射，不删除、不更换 ID。
 - 每个事件必须携带可用的 `metadata`；金额、数量、平台专有信息放这里。消费层按需读取，缺失时不得报错。
 - 配置写入 TOML；消息样式写入本地数据库。修改样式只影响之后的消息。
 - 配置接口使用被控端现有配置结构，不另建重复结构。环境变量和命令行覆盖顺序不可反转。
@@ -67,7 +67,8 @@ node scripts/osc-mock.mjs --listen 127.0.0.1:9000
 
 - Svelte 5 runes + TypeScript 6 + Vite + Tailwind CSS 4。
 - 组件直接使用 shadcn-svelte 生成并维护的组件：Button、Card、Dialog、Input、Label、Select、Separator、Switch、Tabs、Badge。不要手写另一套按钮或卡片视觉。
-- 图标全部使用 `@lucide/svelte`。不要提交手绘 SVG 图标；`web/public/favicon.svg` 仅允许使用 Lucide 图标路径。
+- 界面图标全部使用 `@lucide/svelte`。不要提交手绘 SVG 图标。
+- 平台品牌标识使用 `simple-icons` 的 `siBilibili` / `siKuaishou`。应用图标与应用图标源文件为 `assets/icon.svg`，网页 favicon 由它复制，Windows 可执行文件使用 `assets/app.ico`。
 - 使用 shadcn 的 Mira / Mist / Emerald 主题为基线，主色为克制的绿色。不要加入发光、玻璃拟态、彩色渐变卡片等额外装饰。
 - 四个一级标签面向用户，不暴露架构术语：直播平台、消息样式、显示与互动、设置。
 - “直播平台”内部用哔哩哔哩 / 快手小标签；“显示与互动”内部用网页弹幕 / VRChat 互动小标签。
@@ -124,8 +125,8 @@ node scripts/osc-mock.mjs --listen 127.0.0.1:9000
 - [ ] `pnpm --dir web check` 无错误。
 - [ ] `pnpm --dir web build` 成功；Go 构建会嵌入最新前端。
 - [ ] 所有新增用户文字在 i18n 文件中，无组件内中文字符串。
-- [ ] 新图标来自 Lucide，未手绘。
+- [ ] 界面新图标来自 Lucide；平台标识来自 simple-icons；应用图标来自 `assets/icon.svg`。
 - [ ] 配置文件、示例配置、API 类型与文档同步。
 - [ ] 未把演示数据或模拟接收器重新加入 Web 界面。
 - [ ] 文本文件为 LF 行尾。
-- [ ] 未提交登录信息、数据库、配置或构建产物。
+- [ ] 未提交登录信息、数据库、本地配置、构建产物或 `*.syso`；`web/dist` 只提交 `.gitkeep`。

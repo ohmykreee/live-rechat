@@ -3,8 +3,10 @@ package main
 
 import (
 	"context"
+	"embed"
 	"flag"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -20,6 +22,9 @@ import (
 	"ohmykreee/live-rechat/internal/version"
 )
 
+//go:embed all:web/dist
+var webAssets embed.FS
+
 func main() {
 	if len(os.Args) > 1 && (os.Args[1] == "version" || os.Args[1] == "--version" || os.Args[1] == "-v") {
 		printVersion()
@@ -32,7 +37,7 @@ func main() {
 		host       = flag.String("host", "", "网页监听地址")
 		port       = flag.Int("port", 0, "网页监听端口")
 		debug      = flag.Bool("debug", false, "输出调试日志")
-		noOpen     = flag.Bool("no-open", false, "启动后不自动打开浏览器")
+		open       = flag.Bool("open", false, "启动后打开控制台")
 		browserExe = flag.String("browser", "", "浏览器可执行文件路径")
 	)
 	flag.Usage = usage
@@ -54,9 +59,6 @@ func main() {
 		case "debug":
 			value := *debug
 			overrides.Debug = &value
-		case "no-open":
-			value := !*noOpen
-			overrides.AutoOpen = &value
 		}
 	})
 
@@ -84,18 +86,20 @@ func main() {
 		waitForKey()
 		os.Exit(1)
 	}
-	httpServer := server.New(application, logger)
+	webDist, err := fs.Sub(webAssets, "web/dist")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "启动失败：无法读取网页界面：%v\n", err)
+		waitForKey()
+		os.Exit(1)
+	}
+	httpServer := server.New(application, logger, webDist)
 	baseURL, err := httpServer.Listen()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "启动失败：%v\n", err)
 		waitForKey()
 		os.Exit(1)
 	}
-	openPath := cfg.Server.OpenPath
-	if openPath == "" {
-		openPath = "/"
-	}
-	consoleURL := strings.TrimRight(baseURL, "/") + openPath
+	consoleURL := strings.TrimRight(baseURL, "/") + "/"
 	overlayURL := strings.TrimRight(baseURL, "/") + "/overlay"
 
 	printBanner(cfg, rt, consoleURL, overlayURL)
@@ -107,7 +111,7 @@ func main() {
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- httpServer.Serve() }()
 
-	if cfg.Server.AutoOpen {
+	if *open {
 		controller := browser.New(logger)
 		if err := controller.OpenURL(consoleURL, cfg.Browser.Executable, ""); err != nil {
 			logger.Warn("无法自动打开浏览器，请手动访问控制台地址", "error", err)
@@ -164,11 +168,11 @@ func usage() {
 	fmt.Fprintln(os.Stderr)
 	fmt.Fprintln(os.Stderr, "环境变量：LIVE_RECHAT_CONFIG、LIVE_RECHAT_DATA_DIR、LIVE_RECHAT_DB_PATH、")
 	fmt.Fprintln(os.Stderr, "          LIVE_RECHAT_HOST、LIVE_RECHAT_PORT、LIVE_RECHAT_DEBUG、")
-	fmt.Fprintln(os.Stderr, "          LIVE_RECHAT_AUTO_OPEN、LIVE_RECHAT_BROWSER")
+	fmt.Fprintln(os.Stderr, "          LIVE_RECHAT_BROWSER")
 	fmt.Fprintln(os.Stderr)
 	fmt.Fprintln(os.Stderr, "示例：")
 	fmt.Fprintln(os.Stderr, "  live-rechat --port 8420")
-	fmt.Fprintln(os.Stderr, "  live-rechat --config config.toml --data-dir data --no-open")
+	fmt.Fprintln(os.Stderr, "  live-rechat --config config.toml --data-dir data --open")
 }
 
 func waitForKey() {

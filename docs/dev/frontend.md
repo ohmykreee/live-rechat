@@ -4,9 +4,12 @@
 
 - Svelte 5 runes，TypeScript 6，Vite 8，Tailwind CSS 4。
 - shadcn-svelte 组件由 CLI 生成，配置文件 `web/components.json`。不要手改生成风格后再叠加一套自定义组件。
-- 图标统一 `@lucide/svelte/icons/<name>`。
+- 界面图标统一 `@lucide/svelte/icons/<name>`。
+- 只有哔哩哔哩、快手平台标识使用 `simple-icons` 的品牌图形；应用图标来自 `assets/icon.svg`，由 `scripts/make-icon.mjs` 生成 PNG/ICO。
 - 主题以 shadcn Mira / Mist / Emerald 预设为基线，主色使用克制的绿色。禁止发光、玻璃拟态和装饰性渐变卡片。
-- `pnpm --dir web build` 输出到 `internal/webui/dist`，随后 Go 构建把结果嵌入二进制。
+- 网页标题与控制台中的应用名称显示为 ReChat。
+- `pnpm --dir web build` 输出到 `web/dist`；根包通过 `go:embed` 把该目录打进二进制，前端源码不进入 Go 包。
+- `web/dist` 的构建产物被忽略，只提交 `.gitkeep` 作为 `go:embed` 占位；Vite 构建结束时会自动补回。发布前必须运行构建脚本，否则二进制没有可用界面。
 
 ## 页面
 
@@ -67,7 +70,7 @@
 
 ```bash
 pnpm --dir web exec playwright install chromium
-.\scriptsuild.ps1
+.\scripts\build.ps1
 node scripts/e2e.mjs --screenshots
 ```
 

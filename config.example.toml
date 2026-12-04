@@ -12,8 +12,6 @@ log_level = "info"
 # 默认仅本机可访问。改为 0.0.0.0 可让局域网设备访问，但不提供登录保护。
 host = "127.0.0.1"
 port = 8420
-auto_open = true
-open_path = "/"
 
 [storage]
 # 留空时使用 config.toml 同目录下的 data 文件夹和 live-rechat.db。
@@ -85,7 +83,8 @@ address_prefix = "/avatar/parameters/"
 id = "rule-gift-trigger"
 name = "礼物触发"
 enabled = false
-platform = "*"
+# 至少选择一项；同时选中哔哩哔哩和快手表示全部平台。
+platforms = ["bilibili", "kuaishou"]
 kind = "gift"
 mapping_id = ""
 param = "GiftTrigger"

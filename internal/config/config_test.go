@@ -45,6 +45,14 @@ func TestValidation(t *testing.T) {
 			c.Consumers.OSC.Enabled = true
 			c.Consumers.OSC.Rules = []OSCRule{{ID: "x", Name: "x", Param: "Gift", ValueType: "bool", Value: "true", MinAmount: 9, MaxAmount: 2}}
 		}, "最低金额"},
+		{"osc message regex required", func(c *Config) {
+			c.Consumers.OSC.Enabled = true
+			c.Consumers.OSC.Rules = []OSCRule{{ID: "x", Name: "x", Kind: "message", Param: "Chat", ValueType: "bool", Value: "true"}}
+		}, "普通弹幕需要填写正则"},
+		{"osc invalid regex", func(c *Config) {
+			c.Consumers.OSC.Enabled = true
+			c.Consumers.OSC.Rules = []OSCRule{{ID: "x", Name: "x", Kind: "paid_top", ContentRegex: "(", Param: "SC", ValueType: "bool", Value: "true"}}
+		}, "正则表达式无效"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -62,13 +70,11 @@ func TestSaveAndLoad(t *testing.T) {
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "config.toml")
 	dataDir := filepath.Join(dir, "custom-data")
-	autoOpen := false
 	cfg, rt, err := Load(Overrides{
 		ConfigPath: configPath,
 		DataDir:    dataDir,
 		PortSet:    true,
 		Port:       19001,
-		AutoOpen:   &autoOpen,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -78,9 +84,6 @@ func TestSaveAndLoad(t *testing.T) {
 	}
 	if cfg.Server.Port != 19001 {
 		t.Fatalf("CLI port override not applied: %d", cfg.Server.Port)
-	}
-	if cfg.Server.AutoOpen {
-		t.Fatal("CLI auto-open override not applied")
 	}
 	if rt.DataDir != dataDir {
 		t.Fatalf("unexpected data dir %q", rt.DataDir)
@@ -170,5 +173,29 @@ func TestExampleConfig(t *testing.T) {
 	}
 	if cfg.Server.Port != DefaultPort {
 		t.Fatalf("unexpected example port %d", cfg.Server.Port)
+	}
+}
+
+func TestOSCScopesRoundTrip(t *testing.T) {
+	cfg := Default()
+	cfg.Consumers.OSC.Rules = []OSCRule{{
+		ID: "multi", Name: "multi", Param: "Gift", ValueType: "bool", Value: "true",
+		Platforms: []string{"bilibili", "kuaishou"}, Kind: "gift",
+	}}
+	normalize(&cfg)
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	var loaded Config
+	if _, err := toml.DecodeFile(path, &loaded); err != nil {
+		t.Fatal(err)
+	}
+	rule := loaded.Consumers.OSC.Rules[0]
+	if len(rule.Platforms) != 2 || rule.Platforms[0] != "bilibili" || rule.Platforms[1] != "kuaishou" {
+		t.Fatalf("unexpected platforms after round trip: %#v", rule.Platforms)
+	}
+	if rule.Kind != "gift" {
+		t.Fatalf("unexpected kind after round trip: %q", rule.Kind)
 	}
 }

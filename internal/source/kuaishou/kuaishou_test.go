@@ -23,11 +23,20 @@ type fakeRuntime struct {
 	events    []domain.Event
 	connected string
 	warnings  []string
+	gifts     []domain.GiftItem
 }
 
 func (f *fakeRuntime) Emit(event domain.Event) { f.events = append(f.events, event) }
 func (f *fakeRuntime) Connected(detail string) { f.connected = detail }
 func (f *fakeRuntime) Warn(detail string)      { f.warnings = append(f.warnings, detail) }
+func (f *fakeRuntime) CachedGiftCatalog(string) []domain.GiftItem {
+	return f.gifts
+}
+func (f *fakeRuntime) NeedsGiftCatalog(string) bool { return false }
+func (f *fakeRuntime) SaveGiftCatalog(_ string, items []domain.GiftItem) error {
+	f.gifts = items
+	return nil
+}
 
 var _ source.Runtime = (*fakeRuntime)(nil)
 

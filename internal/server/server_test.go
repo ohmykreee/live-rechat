@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -26,7 +27,6 @@ func newTestServer(t *testing.T) (*httptest.Server, *app.App) {
 	dir := t.TempDir()
 	cfg := config.Default()
 	cfg.Server.Port = 18420
-	cfg.Server.AutoOpen = false
 	cfg.Sources.Demo.IntervalSeconds = 60
 	runtime := config.Runtime{
 		ConfigPath:   filepath.Join(dir, "config.toml"),
@@ -44,7 +44,9 @@ func newTestServer(t *testing.T) (*httptest.Server, *app.App) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	application.Start(ctx)
-	s := New(application, logger)
+	s := New(application, logger, fstest.MapFS{
+		"index.html": &fstest.MapFile{Data: []byte("<!doctype html><title>test</title>")},
+	})
 	testServer := httptest.NewServer(s.handler)
 	t.Cleanup(func() {
 		testServer.Close()

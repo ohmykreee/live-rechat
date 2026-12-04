@@ -17,7 +17,6 @@ import (
 
 	"ohmykreee/live-rechat/internal/app"
 	"ohmykreee/live-rechat/internal/config"
-	"ohmykreee/live-rechat/internal/webui"
 )
 
 type Server struct {
@@ -30,14 +29,16 @@ type Server struct {
 	demoIndex atomic.Uint64
 }
 
-func New(application *app.App, logger *slog.Logger) *Server {
+// New builds the HTTP server. assets must be rooted at the built web UI
+// directory (index.html, assets/, favicon.svg).
+func New(application *app.App, logger *slog.Logger, assets fs.FS) *Server {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	s := &Server{
 		app:    application,
 		logger: logger,
-		assets: webui.Dist(),
+		assets: assets,
 	}
 	s.handler = s.routes()
 	return s
@@ -57,6 +58,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /api/consumers/osc/test", s.handleOSCTest)
 	mux.HandleFunc("POST /api/demo/event", s.handleDemoEvent)
 	mux.HandleFunc("POST /api/browser/login", s.handleBrowserLogin)
+	mux.HandleFunc("POST /api/gifts/refresh", s.handleRefreshGiftCatalog)
 	mux.HandleFunc("GET /ws", s.handleWebSocket)
 	mux.HandleFunc("GET /overlay/", s.serveIndex)
 	mux.HandleFunc("GET /overlay", s.serveIndex)

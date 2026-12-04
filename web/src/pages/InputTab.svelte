@@ -1,10 +1,9 @@
 <script lang="ts">
+  import ExternalLink from '@lucide/svelte/icons/external-link';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import LogIn from '@lucide/svelte/icons/log-in';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import TvMinimalPlay from '@lucide/svelte/icons/tv-minimal-play';
-  import Video from '@lucide/svelte/icons/video';
   import { api } from '$lib/api';
   import { t } from '$lib/i18n';
   import type { AppConfig, SourceStatus, StateResponse } from '$lib/types';
@@ -16,6 +15,7 @@
   import { Label } from '$lib/components/ui/label';
   import { Switch } from '$lib/components/ui/switch';
   import { Tabs, TabsContent, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
+  import PlatformIcon from '$lib/components/platform-icon.svelte';
   import SourceStatusBadge from '$lib/components/source-status-badge.svelte';
 
   type Props = {
@@ -63,11 +63,11 @@
   <Tabs bind:value={platformTab} class="gap-4">
     <TabsList variant="line" class="w-full justify-start border-b pb-0">
       <TabsTrigger value="bilibili" class="flex-none gap-2 px-3">
-        <TvMinimalPlay class="size-3.5" />
+        <PlatformIcon platform="bilibili" />
         {t('platform.bilibili')}
       </TabsTrigger>
       <TabsTrigger value="kuaishou" class="flex-none gap-2 px-3">
-        <Video class="size-3.5" />
+        <PlatformIcon platform="kuaishou" />
         {t('platform.kuaishou')}
       </TabsTrigger>
     </TabsList>
@@ -102,15 +102,21 @@
               {/if}
               <Badge variant="secondary">{t(`method.bilibili.${config.sources.bilibili.method}`)}</Badge>
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!config.sources.bilibili.enabled || restarting === 'bilibili'}
-              onclick={() => void restart('bilibili')}
-            >
-              {#if restarting === 'bilibili'}<LoaderCircle class="size-3.5 animate-spin" />{:else}<RefreshCw class="size-3.5" />{/if}
-              {t('common.restartSource')}
-            </Button>
+            <div class="flex items-center gap-2">
+              <Button variant="outline" size="sm" disabled={loginPending !== ''} onclick={() => void onLogin('bilibili')}>
+                {#if loginPending === 'bilibili'}<LoaderCircle class="size-3.5 animate-spin" />{:else}<LogIn class="size-3.5" />{/if}
+                {t('common.login')}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!config.sources.bilibili.enabled || restarting === 'bilibili'}
+                onclick={() => void restart('bilibili')}
+              >
+                {#if restarting === 'bilibili'}<LoaderCircle class="size-3.5 animate-spin" />{:else}<RefreshCw class="size-3.5" />{/if}
+                {t('common.restartSource')}
+              </Button>
+            </div>
           </div>
 
           <div class="space-y-2">
@@ -151,6 +157,7 @@
               <div class="space-y-2">
                 <Label for="bili-appid">{t('input.bilibili.appId')}</Label>
                 <Input id="bili-appid" bind:value={config.sources.bilibili.app_id} />
+                <p class="text-xs text-muted-foreground">{t('input.bilibili.appIdHint')}</p>
               </div>
               <div class="space-y-2">
                 <Label for="bili-sign">{t('input.bilibili.signUrl')}</Label>
@@ -159,21 +166,19 @@
             </div>
             <div class="flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
               <TriangleAlert class="mt-0.5 size-4 shrink-0" />
-              <span>{t('input.bilibili.officialWarning')} {t('input.bilibili.signUrlHint')}</span>
+              <div class="space-y-1">
+                <p>{t('input.bilibili.officialWarning')} {t('input.bilibili.signUrlHint')}</p>
+                <p>
+                  {t('input.bilibili.appIdCreditPrefix')}<a
+                    class="inline-flex items-center gap-0.5 font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground"
+                    href="https://github.com/copyliu/bililive_dm"
+                    target="_blank"
+                    rel="noreferrer"
+                  >{t('input.bilibili.appIdCreditProject')}<ExternalLink class="size-3" /></a>{t('input.bilibili.appIdCreditSuffix')}
+                </p>
+              </div>
             </div>
           {/if}
-
-          <div class="space-y-2">
-            <Label for="bili-cookie">{t('input.bilibili.cookie')}</Label>
-            <div class="flex flex-col gap-2 sm:flex-row">
-              <Input id="bili-cookie" type="password" autocomplete="off" bind:value={config.sources.bilibili.cookie} placeholder={t('input.bilibili.cookieHint')} />
-              <Button variant="outline" class="shrink-0" disabled={loginPending !== ''} onclick={() => void onLogin('bilibili')}>
-                {#if loginPending === 'bilibili'}<LoaderCircle class="size-3.5 animate-spin" />{:else}<LogIn class="size-3.5" />{/if}
-                {t('input.bilibili.login')}
-              </Button>
-            </div>
-            <p class="text-xs text-muted-foreground">{t('input.bilibili.cookieHint')} {t('common.loginTip')}</p>
-          </div>
 
           <p class="border-t pt-3 text-xs text-muted-foreground">{t('input.bilibili.scope')}</p>
         </CardContent>
@@ -210,15 +215,21 @@
               {/if}
               <Badge variant="secondary">{t(`method.kuaishou.${config.sources.kuaishou.method}`)}</Badge>
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!config.sources.kuaishou.enabled || restarting === 'kuaishou'}
-              onclick={() => void restart('kuaishou')}
-            >
-              {#if restarting === 'kuaishou'}<LoaderCircle class="size-3.5 animate-spin" />{:else}<RefreshCw class="size-3.5" />{/if}
-              {t('common.restartSource')}
-            </Button>
+            <div class="flex items-center gap-2">
+              <Button variant="outline" size="sm" disabled={loginPending !== ''} onclick={() => void onLogin('kuaishou')}>
+                {#if loginPending === 'kuaishou'}<LoaderCircle class="size-3.5 animate-spin" />{:else}<LogIn class="size-3.5" />{/if}
+                {t('common.login')}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!config.sources.kuaishou.enabled || restarting === 'kuaishou'}
+                onclick={() => void restart('kuaishou')}
+              >
+                {#if restarting === 'kuaishou'}<LoaderCircle class="size-3.5 animate-spin" />{:else}<RefreshCw class="size-3.5" />{/if}
+                {t('common.restartSource')}
+              </Button>
+            </div>
           </div>
 
           <div class="space-y-2">
@@ -262,18 +273,6 @@
             </div>
             <p class="text-xs text-muted-foreground">{t('input.kuaishou.relayUrlHint')} {t('input.kuaishou.relayTokenHint')}</p>
           {/if}
-
-          <div class="space-y-2">
-            <Label for="ks-cookie">{t('input.kuaishou.cookie')}</Label>
-            <div class="flex flex-col gap-2 sm:flex-row">
-              <Input id="ks-cookie" type="password" autocomplete="off" bind:value={config.sources.kuaishou.cookie} placeholder={t('input.kuaishou.cookieHint')} />
-              <Button variant="outline" class="shrink-0" disabled={loginPending !== ''} onclick={() => void onLogin('kuaishou')}>
-                {#if loginPending === 'kuaishou'}<LoaderCircle class="size-3.5 animate-spin" />{:else}<LogIn class="size-3.5" />{/if}
-                {t('input.kuaishou.login')}
-              </Button>
-            </div>
-            <p class="text-xs text-muted-foreground">{t('input.kuaishou.cookieHint')} {t('common.loginTip')}</p>
-          </div>
 
           <p class="border-t pt-3 text-xs text-muted-foreground">{t('input.kuaishou.scope')}</p>
         </CardContent>

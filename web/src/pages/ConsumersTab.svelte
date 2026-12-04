@@ -1,7 +1,10 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import ExternalLink from '@lucide/svelte/icons/external-link';
+  import { onDestroy, onMount } from 'svelte';
+  import Check from '@lucide/svelte/icons/check';
+  import Copy from '@lucide/svelte/icons/copy';
+  import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+  import MessagesSquare from '@lucide/svelte/icons/messages-square';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
   import Send from '@lucide/svelte/icons/send';
@@ -33,6 +36,8 @@
   let sectionTab = $state('web');
   let mappings = $state<Mapping[]>([]);
   let testingRule = $state('');
+  let linkCopied = $state(false);
+  let linkCopyTimer: number | undefined;
   let ruleOpen = $state(false);
   let editingRule = $state(false);
   let draft = $state<OSCRule>(blankRule());
@@ -52,8 +57,9 @@
       id: nextRuleID(),
       name: t('consumers.osc.defaultRuleName'),
       enabled: true,
-      platform: '*',
+      platforms: [...PLATFORMS],
       kind: 'gift',
+      content_regex: '',
       mapping_id: '',
       param: 'LiveGift',
       value_type: 'bool',
@@ -72,9 +78,30 @@
   }
 
   function openEditRule(rule: OSCRule): void {
-    draft = { ...rule };
+    draft = {
+      ...rule,
+      platforms: rule.platforms.length > 0 ? [...rule.platforms] : [...PLATFORMS],
+      kind: rule.kind || 'gift',
+      content_regex: rule.content_regex ?? '',
+      reset_value: rule.reset_value || (rule.value_type === 'bool' ? 'false' : '0')
+    };
     editingRule = true;
     ruleOpen = true;
+  }
+
+  function copyRule(rule: OSCRule): void {
+    const copy: OSCRule = {
+      ...rule,
+      id: nextRuleID(),
+      name: t('consumers.osc.ruleCopyName', { name: rule.name || rule.param }),
+      platforms: [...rule.platforms],
+      content_regex: rule.content_regex ?? ''
+    };
+    config.consumers.osc.rules = [...config.consumers.osc.rules, copy];
+    draft = copy;
+    editingRule = true;
+    ruleOpen = true;
+    notify('info', t('consumers.osc.ruleCopied'));
   }
 
   function validValue(type: string, value: string): boolean {
@@ -90,6 +117,16 @@
   function validateRule(rule: OSCRule): string | null {
     const param = rule.param.trim();
     if (!param) return t('validation.param');
+    if (rule.platforms.length === 0) return t('consumers.osc.platformRequired');
+    if (!rule.kind) return t('consumers.osc.kindRequired');
+    if (rule.kind === 'message' && !rule.content_regex.trim()) return t('consumers.osc.regexRequired');
+    if (rule.content_regex.trim()) {
+      try {
+        new RegExp(rule.content_regex);
+      } catch {
+        return t('consumers.osc.regexInvalid');
+      }
+    }
     if (!/^[A-Za-z0-9_.]+$/.test(param) || param.length > 64) return t('validation.paramName');
     if (!validValue(rule.value_type, rule.value)) return t('consumers.osc.invalidValue');
     if (rule.reset_value.trim() && !validValue(rule.value_type, rule.reset_value)) return t('consumers.osc.invalidValue');
@@ -135,6 +172,20 @@
     notify('info', t('consumers.osc.ruleDeleted'));
   }
 
+  const overlayURL = $derived(`${window.location.origin}/overlay`);
+
+  async function copyOverlayLink(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(overlayURL);
+      linkCopied = true;
+      notify('success', t('consumers.web.linkCopySuccess'));
+      window.clearTimeout(linkCopyTimer);
+      linkCopyTimer = window.setTimeout(() => (linkCopied = false), 2000);
+    } catch {
+      notify('error', t('consumers.web.linkCopyFailed'));
+    }
+  }
+
   async function testRule(rule: OSCRule): Promise<void> {
     if (dirty) {
       notify('error', t('consumers.osc.testNeedsSave'));
@@ -166,9 +217,14 @@
     return mappings.find((mapping) => mapping.id === id);
   }
 
+  function scopeLabel(values: string[], allValues: readonly string[], allLabel: string): string {
+    if (values.length === 0 || allValues.every((value) => values.includes(value))) return allLabel;
+    return values.map((value) => t(`platform.${value}`)).join('、');
+  }
+
   function ruleFilter(rule: OSCRule): string {
-    const platform = rule.platform === '*' ? t('consumers.osc.platformAny') : t(`platform.${rule.platform}`);
-    const kind = rule.kind === '*' ? t('consumers.osc.kindAny') : t(`kind.${rule.kind}`);
+    const platform = scopeLabel(rule.platforms, PLATFORMS, t('consumers.osc.platformAny'));
+    const kind = rule.kind ? t(`kind.${rule.kind}`) : t('consumers.osc.kindAny');
     return `${platform} · ${kind}`;
   }
 
@@ -194,13 +250,21 @@
       mappings = [];
     }
   });
+
+  onDestroy(() => window.clearTimeout(linkCopyTimer));
 </script>
 
 <div class="space-y-5">
   <Tabs bind:value={sectionTab} class="gap-4">
     <TabsList variant="line" class="w-full justify-start border-b pb-0">
-      <TabsTrigger value="web" class="flex-none px-3">{t('consumers.web.title')}</TabsTrigger>
-      <TabsTrigger value="vrchat" class="flex-none px-3">{t('consumers.osc.title')}</TabsTrigger>
+      <TabsTrigger value="web" class="flex-none gap-2 px-3">
+        <MessagesSquare class="size-3.5" />
+        {t('consumers.web.title')}
+      </TabsTrigger>
+      <TabsTrigger value="vrchat" class="flex-none gap-2 px-3">
+        <Gamepad2 class="size-3.5" />
+        {t('consumers.osc.title')}
+      </TabsTrigger>
     </TabsList>
 
     <TabsContent value="web">
@@ -241,13 +305,14 @@
               </div>
             </div>
             <div class="flex flex-col justify-between gap-3 rounded-lg border p-3">
-              <div>
-                <p class="text-sm font-medium">{t('consumers.web.preview')}</p>
-                <p class="mt-1 text-xs text-muted-foreground">{t('consumers.web.openHint')}</p>
+              <div class="min-w-0 space-y-1.5">
+                <p class="text-sm font-medium">{t('consumers.web.linkTitle')}</p>
+                <p class="text-xs text-muted-foreground">{t('consumers.web.linkHint')}</p>
+                <code class="block break-all font-mono text-[11px] text-muted-foreground">{overlayURL}</code>
               </div>
-              <Button variant="outline" size="sm" onclick={() => window.open('/overlay', '_blank', 'noopener')}>
-                <ExternalLink class="size-3.5" />
-                {t('consumers.web.preview')}
+              <Button variant="outline" size="sm" onclick={() => void copyOverlayLink()}>
+                {#if linkCopied}<Check class="size-3.5" />{:else}<Copy class="size-3.5" />{/if}
+                {linkCopied ? t('consumers.web.linkCopied') : t('consumers.web.copyLink')}
               </Button>
             </div>
           </div>
@@ -366,6 +431,10 @@
                           <span>{ruleFilter(rule)}</span>
                           <span>·</span>
                           <span>{amountLabel(rule)}</span>
+                          {#if rule.content_regex}
+                            <span>·</span>
+                            <span class="max-w-48 truncate font-mono" title={rule.content_regex}>/{rule.content_regex}/</span>
+                          {/if}
                           {#if rule.reset_after_ms > 0}
                             <span>·</span>
                             <span>{t('consumers.osc.resetValueShort', { ms: rule.reset_after_ms })}</span>
@@ -391,6 +460,14 @@
                             <Send class="size-3.5" />
                           {/if}
                           {t('consumers.osc.ruleTest')}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          onclick={() => copyRule(rule)}
+                          aria-label={t('consumers.osc.copyRuleAria', { name: rule.name })}
+                        >
+                          <Copy class="size-3.5" />
                         </Button>
                         <Button
                           variant="ghost"

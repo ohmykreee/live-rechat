@@ -18,13 +18,13 @@ import (
 
 func (s *Source) runWeb(ctx context.Context, rt source.Runtime) error {
 	client := s.httpClient()
+	giftCtx, cancelGifts := context.WithTimeout(ctx, 30*time.Second)
+	s.loadGiftCatalog(giftCtx, client, rt)
+	cancelGifts()
 	info, err := s.resolveRoom(ctx, client)
 	if err != nil {
 		return err
 	}
-	giftCtx, cancelGifts := context.WithTimeout(ctx, 30*time.Second)
-	s.loadGiftCatalog(giftCtx, client)
-	cancelGifts()
 
 	wsURL := ""
 	for _, candidate := range info.WebSocketURLs {

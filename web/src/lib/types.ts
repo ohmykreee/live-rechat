@@ -5,7 +5,7 @@ export type OSCRuleValueType = 'bool' | 'int' | 'float';
 export interface AppConfig {
   schema_version: number;
   app: { debug: boolean; log_level: string };
-  server: { host: string; port: number; auto_open: boolean; open_path: string };
+  server: { host: string; port: number };
   storage: { data_dir: string; database_path: string };
   sources: {
     bilibili: {
@@ -64,8 +64,9 @@ export interface OSCRule {
   id: string;
   name: string;
   enabled: boolean;
-  platform: string;
+  platforms: string[];
   kind: string;
+  content_regex: string;
   mapping_id: string;
   param: string;
   value_type: OSCRuleValueType;

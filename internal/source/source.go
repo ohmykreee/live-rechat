@@ -19,6 +19,20 @@ type Runtime interface {
 	Connected(detail string)
 	// Warn records a recoverable limitation without dropping the connection.
 	Warn(detail string)
+	// CachedGiftCatalog returns the persisted platform gift list for this run.
+	CachedGiftCatalog(platform string) []domain.GiftItem
+	// NeedsGiftCatalog reports whether this connection should fetch a catalog.
+	// Automatic refreshes are consumed once at process startup.
+	NeedsGiftCatalog(platform string) bool
+	// SaveGiftCatalog persists a fetched catalog and creates missing mappings.
+	SaveGiftCatalog(platform string, items []domain.GiftItem) error
+}
+
+// CatalogHooks connects input sources to the local gift catalog store.
+type CatalogHooks struct {
+	Cached       func(platform string) []domain.GiftItem
+	NeedsRefresh func(platform string) bool
+	Save         func(platform string, items []domain.GiftItem) error
 }
 
 // Source connects to one platform using exactly one method. Run blocks until
@@ -58,6 +72,7 @@ type EmitFunc func(domain.Event)
 type Manager struct {
 	mu      sync.Mutex
 	emit    EmitFunc
+	catalog CatalogHooks
 	logger  *slog.Logger
 	entries map[string]*entry
 	updated func()
@@ -74,9 +89,10 @@ type entry struct {
 }
 
 // NewManager creates a supervisor. emit is called from source goroutines.
-func NewManager(emit EmitFunc, logger *slog.Logger, updated func()) *Manager {
+func NewManager(emit EmitFunc, catalog CatalogHooks, logger *slog.Logger, updated func()) *Manager {
 	return &Manager{
 		emit:    emit,
+		catalog: catalog,
 		logger:  logger,
 		entries: map[string]*entry{},
 		updated: updated,
@@ -342,6 +358,24 @@ func (r managerRuntime) Warn(detail string) {
 	}
 	r.manager.mu.Unlock()
 	r.manager.changed()
+}
+
+func (r managerRuntime) CachedGiftCatalog(platform string) []domain.GiftItem {
+	if r.manager.catalog.Cached == nil {
+		return nil
+	}
+	return r.manager.catalog.Cached(platform)
+}
+
+func (r managerRuntime) NeedsGiftCatalog(platform string) bool {
+	return r.manager.catalog.NeedsRefresh != nil && r.manager.catalog.NeedsRefresh(platform)
+}
+
+func (r managerRuntime) SaveGiftCatalog(platform string, items []domain.GiftItem) error {
+	if r.manager.catalog.Save == nil {
+		return errors.New("礼物列表存储未配置")
+	}
+	return r.manager.catalog.Save(platform, items)
 }
 
 // ErrNotConfigured is returned by factories when a required field is absent.
