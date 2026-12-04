@@ -109,7 +109,7 @@ func TestHealthConfigAndDiagnostics(t *testing.T) {
 
 	var diagnostics map[string]any
 	getJSON(t, ts.URL+"/api/diagnostics", &diagnostics)
-	if diagnostics["version"] == "" {
+	if diagnostics["version"] == "" || diagnostics["version_display"] == "" || diagnostics["channel"] == "" {
 		t.Fatalf("unexpected diagnostics: %+v", diagnostics)
 	}
 	if _, hasCookie := diagnostics["config"].(map[string]any)["sources"].(map[string]any)["bilibili"].(map[string]any)["cookie"].(string); !hasCookie {

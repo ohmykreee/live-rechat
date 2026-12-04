@@ -61,6 +61,12 @@ Go 入口在 `main.go`，装配代码在 `internal/app`，HTTP 路由在 `intern
 - 配置启动后会被规范化并写入 TOML；首次运行生成默认文件。
 - 配置的 JSON 字段必须与 TOML 标签同步维护，前端类型在 `web/src/lib/types.ts`。
 
+## 构建与版本
+
+- 版本元数据在 `internal/version`，构建脚本用链接参数写入：`scripts/build.ps1` 与 `scripts/build.sh` 通过 `-X ohmykreee/live-rechat/internal/version.<字段>` 覆盖 `Version`、`Channel`、`Commit`、`BuildTime`。直接 `go build` 时保留包内默认值。
+- `Channel` 由当前提交是否带版本标签决定：`git describe --tags --exact-match HEAD` 成功记为 `release`，版本号取标签去掉 `v` 前缀；失败记为 `nightly`，版本号取脚本参数 `-Version`。
+- 展示文字由 `version.Display()` 统一生成：正式版为 `v0.1.0`，nightly 为 `nightly v0.1.0`。诊断接口的 `version_display` 与 `live-rechat version` 使用它；`version` 字段仍是不带前缀的版本号，Webhook 的 `User-Agent` 也用它。
+
 ## HTTP API
 
 - `GET /api/health`

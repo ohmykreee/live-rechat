@@ -150,7 +150,7 @@ func main() {
 }
 
 func printVersion() {
-	fmt.Printf("live-rechat %s\n", version.Version)
+	fmt.Printf("live-rechat %s\n", version.Display())
 	fmt.Printf("提交：%s\n", version.Commit)
 	fmt.Printf("构建时间：%s\n", version.BuildTime)
 	fmt.Printf("运行环境：%s\n", version.GoVersion())

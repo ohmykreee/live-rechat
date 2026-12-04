@@ -33,7 +33,7 @@
 .\scripts\build.ps1
 ```
 
-构建结果在 `dist/`；每次构建都会把 `dist/config.toml` 和 `dist/data` 重置为初始状态。也可以直接参考 [AGENTS.md](AGENTS.md) 中的常用命令。
+构建结果在 `dist/`；每次构建都会把 `dist/config.toml` 和 `dist/data` 重置为初始状态。当前提交带版本标签时构建为正式版，版本信息显示为标签号（如 `v0.1.0`）；没有标签时构建为 nightly，显示为 `nightly v0.1.0`。也可以直接参考 [AGENTS.md](AGENTS.md) 中的常用命令。
 
 ## 配置页
 

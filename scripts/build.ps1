@@ -56,12 +56,27 @@ try {
     } catch {
         $commit = "dev"
     }
+    # 当前提交带版本标签时是正式版，标签即版本号；没有标签时按 nightly 构建。
+    $channel = "nightly"
+    $tag = ""
+    try {
+        $gitTag = & git describe --tags --exact-match HEAD 2>$null
+        if ($LASTEXITCODE -eq 0 -and $gitTag) { $tag = $gitTag.Trim() }
+    } catch {
+        $tag = ""
+    }
+    if ($tag) {
+        $channel = "release"
+        $Version = $tag -replace '^[vV]', ''
+    }
     $buildTime = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
 
     $out = Join-Path $root "dist"
     New-Item -ItemType Directory -Force -Path $out | Out-Null
-    $ldflags = "-s -w -X ohmykreee/live-rechat/internal/version.Version=$Version -X ohmykreee/live-rechat/internal/version.Commit=$commit -X ohmykreee/live-rechat/internal/version.BuildTime=$buildTime"
+    $ldflags = "-s -w -X ohmykreee/live-rechat/internal/version.Version=$Version -X ohmykreee/live-rechat/internal/version.Channel=$channel -X ohmykreee/live-rechat/internal/version.Commit=$commit -X ohmykreee/live-rechat/internal/version.BuildTime=$buildTime"
 
+    $versionLabel = if ($channel -eq "nightly") { "nightly v$Version" } else { "v$Version" }
+    Write-Host "版本 $versionLabel（提交 $commit）"
     Write-Host "构建 live-rechat.exe..."
     & $go build -trimpath -ldflags $ldflags -o (Join-Path $out "live-rechat.exe") .
     if ($LASTEXITCODE -ne 0) { throw "程序构建失败。" }

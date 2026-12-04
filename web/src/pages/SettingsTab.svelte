@@ -464,7 +464,7 @@
       {#if diagnostics}
         <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {#each [
-            { label: t('settings.diagnostics.version'), value: diagnostics.version },
+            { label: t('settings.diagnostics.version'), value: diagnostics.version_display },
             { label: t('settings.diagnostics.commit'), value: diagnostics.commit },
             { label: t('settings.diagnostics.go'), value: diagnostics.go_version },
             { label: t('settings.diagnostics.system'), value: `${diagnostics.os} / ${diagnostics.arch}` },

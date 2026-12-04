@@ -37,11 +37,22 @@ COMMIT="dev"
 if git rev-parse --short HEAD >/dev/null 2>&1; then
   COMMIT="$(git rev-parse --short HEAD)"
 fi
+# 当前提交带版本标签时是正式版，标签即版本号；没有标签时按 nightly 构建。
+CHANNEL="nightly"
+if TAG="$(git describe --tags --exact-match HEAD 2>/dev/null)" && [[ -n "$TAG" ]]; then
+  CHANNEL="release"
+  VERSION="${TAG#[vV]}"
+fi
 BUILT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 OUT="$ROOT/dist"
 mkdir -p "$OUT"
-LDFLAGS="-s -w -X ohmykreee/live-rechat/internal/version.Version=$VERSION -X ohmykreee/live-rechat/internal/version.Commit=$COMMIT -X ohmykreee/live-rechat/internal/version.BuildTime=$BUILT"
+LDFLAGS="-s -w -X ohmykreee/live-rechat/internal/version.Version=$VERSION -X ohmykreee/live-rechat/internal/version.Channel=$CHANNEL -X ohmykreee/live-rechat/internal/version.Commit=$COMMIT -X ohmykreee/live-rechat/internal/version.BuildTime=$BUILT"
 
+LABEL="v$VERSION"
+if [[ "$CHANNEL" == "nightly" ]]; then
+  LABEL="nightly v$VERSION"
+fi
+echo "版本 $LABEL（提交 $COMMIT）"
 echo "构建 live-rechat..."
 "$GO" build -trimpath -ldflags "$LDFLAGS" -o "$OUT/live-rechat" .
 cp "$ROOT/README.md" "$OUT/README.md"

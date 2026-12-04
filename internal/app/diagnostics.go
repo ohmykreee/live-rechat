@@ -17,6 +17,8 @@ import (
 
 type Diagnostics struct {
 	Version         string             `json:"version"`
+	VersionDisplay  string             `json:"version_display"`
+	Channel         string             `json:"channel"`
 	Commit          string             `json:"commit"`
 	BuildTime       string             `json:"build_time"`
 	GoVersion       string             `json:"go_version"`
@@ -64,7 +66,8 @@ func (a *App) Diagnostics() Diagnostics {
 		}
 	}
 	return Diagnostics{
-		Version: version.Version, Commit: version.Commit, BuildTime: version.BuildTime,
+		Version: version.Version, VersionDisplay: version.Display(), Channel: version.Channel,
+		Commit: version.Commit, BuildTime: version.BuildTime,
 		GoVersion: runtime.Version(), OS: runtime.GOOS, Arch: runtime.GOARCH,
 		UptimeSeconds: int64(a.Uptime().Seconds()), StartedAt: a.StartedAt(),
 		ConfigPath: rt.ConfigPath, DataDir: rt.DataDir, DatabasePath: rt.DatabasePath,

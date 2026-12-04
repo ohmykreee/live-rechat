@@ -303,6 +303,8 @@ export interface MappingListResponse {
 
 export interface Diagnostics {
   version: string;
+  version_display: string;
+  channel: string;
   commit: string;
   build_time: string;
   go_version: string;
