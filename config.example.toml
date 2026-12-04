@@ -6,6 +6,8 @@ schema_version = 1
 
 [app]
 debug = false
+# auto 跟随浏览器；light / dark 固定主题。
+theme = "auto"
 log_level = "info"
 # stdout：仅控制台；file：控制台和日志文件。
 log_output = "file"
@@ -56,6 +58,8 @@ present_limit = 50
 
 [consumers.web]
 enabled = true
+# auto 跟随打开弹幕层时的浏览器设置；light / dark 固定主题。
+theme = "auto"
 max_messages = 60
 show_present = true
 font_size = 18
@@ -77,6 +81,23 @@ gift = true
 interaction = false
 membership = true
 enter = true
+
+[consumers.web.highlight]
+# 关闭时保持现有的单列弹幕流；开启后右侧增加醒目消息区。
+enabled = false
+# 右侧醒目区保留最近多少条。
+history = 5
+# 示例：礼物同时出现在右侧醒目区。默认关闭，可在设置页添加或修改。
+[[consumers.web.highlight.rules]]
+id = "highlight-gift"
+name = "礼物"
+enabled = false
+platforms = ["bilibili", "kuaishou"]
+kind = "gift"
+mapping_id = ""
+content_regex = ""
+min_amount = 0
+max_amount = 0
 
 [consumers.osc]
 enabled = false

@@ -11,6 +11,7 @@
   import { formatDuration, t } from '$lib/i18n';
   import type { AppConfig, Diagnostics, RuntimeInfo, StateResponse } from '$lib/types';
   import SourceStatusBadge from '$lib/components/source-status-badge.svelte';
+  import ThemeSelect from '$lib/components/ThemeSelect.svelte';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
@@ -122,12 +123,10 @@
         <CardDescription>{t('settings.generalHint')}</CardDescription>
       </CardHeader>
       <CardContent class="space-y-4">
-        <div class="flex items-center justify-between gap-4 rounded-lg border p-3">
-          <div>
-            <p class="text-sm font-medium">{t('settings.debug')}</p>
-            <p class="mt-0.5 text-xs text-muted-foreground">{t('settings.debugHint')}</p>
-          </div>
-          <Switch bind:checked={config.app.debug} aria-label={t('settings.debug')} />
+        <div class="space-y-2">
+          <p class="text-sm font-medium">{t('settings.themeTitle')}</p>
+          <p class="text-xs text-muted-foreground">{t('settings.themeHint')}</p>
+          <ThemeSelect bind:value={config.app.theme} label={t('settings.themeTitle')} />
         </div>
 
         <Separator />
@@ -161,6 +160,13 @@
               <p class="text-xs text-muted-foreground">{t('settings.logMaxHint')}</p>
             </div>
           {/if}
+          <div class="flex items-center gap-4">
+            <div>
+              <p class="text-sm font-medium">{t('settings.debug')}</p>
+              <p class="mt-0.5 text-xs text-muted-foreground">{t('settings.debugHint')}</p>
+            </div>
+            <Switch bind:checked={config.app.debug} aria-label={t('settings.debug')} />
+          </div>
         </div>
 
         <Separator />

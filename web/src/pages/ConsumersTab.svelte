@@ -1,8 +1,11 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
+  import { flip } from 'svelte/animate';
+  import { fade } from 'svelte/transition';
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';
   import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
+  import GripVertical from '@lucide/svelte/icons/grip-vertical';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import MessagesSquare from '@lucide/svelte/icons/messages-square';
   import Pencil from '@lucide/svelte/icons/pencil';
@@ -11,13 +14,17 @@
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import { api } from '$lib/api';
   import { t } from '$lib/i18n';
-  import type { AppConfig, Kind, Mapping, OSCRule, Platform, StateResponse } from '$lib/types';
+  import type { MatchRuleFields } from '$lib/match-rule';
+  import { contentRegexApplies, validateMatchFields } from '$lib/match-rule';
+  import type { AppConfig, Kind, Mapping, OSCRule, Platform, StateResponse, WebHighlightRule } from '$lib/types';
   import { KINDS, PLATFORMS } from '$lib/types';
-  import { cn } from '$lib/utils';
+  import { cn, moveItemToIndex } from '$lib/utils';
+  import HighlightRuleEditor from '$lib/components/HighlightRuleEditor.svelte';
+  import ThemeSelect from '$lib/components/ThemeSelect.svelte';
   import RuleEditor from '$lib/components/RuleEditor.svelte';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
-  import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
+  import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
   import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '$lib/components/ui/dialog';
   import { Input } from '$lib/components/ui/input';
   import { Label } from '$lib/components/ui/label';
@@ -43,8 +50,20 @@
   let draft = $state<OSCRule>(blankRule());
   let deleteOpen = $state(false);
   let deleteTarget = $state<OSCRule | null>(null);
+  let highlightOpen = $state(false);
+  let editingHighlight = $state(false);
+  let highlightDraft = $state<WebHighlightRule>(blankHighlightRule());
+  let highlightDeleteOpen = $state(false);
+  let highlightDeleteTarget = $state<WebHighlightRule | null>(null);
+  let draggingRuleId = $state('');
+  let dragTargetIndex = $state(-1);
+  let dragScope = $state<'osc' | 'highlight'>('osc');
+  let oscRulesEl = $state<HTMLDivElement | undefined>(undefined);
+  let highlightRulesEl = $state<HTMLDivElement | undefined>(undefined);
+  let dragGhost: HTMLImageElement | undefined;
 
   const rules = $derived(config.consumers.osc.rules);
+  const highlightRules = $derived(config.consumers.web.highlight.rules);
   const oscStatus = $derived(liveState?.osc);
 
   function nextRuleID(): string {
@@ -114,24 +133,37 @@
     return Number.isFinite(Number(value));
   }
 
+  function matchErrorText(error: Exclude<ReturnType<typeof validateMatchFields>, null>, prefix: 'osc' | 'highlight'): string {
+    if (prefix === 'highlight') {
+      const keys = {
+        platform: 'consumers.web.highlightPlatformRequired',
+        kind: 'consumers.web.highlightKindRequired',
+        regexRequired: 'consumers.web.highlightRegexRequired',
+        regexInvalid: 'consumers.web.highlightRegexInvalid',
+        amountNegative: 'consumers.web.highlightAmountInvalid',
+        amountFlow: 'consumers.web.highlightAmountInvalid'
+      };
+      return t(keys[error]);
+    }
+    const keys = {
+      platform: 'consumers.osc.platformRequired',
+      kind: 'consumers.osc.kindRequired',
+      regexRequired: 'consumers.osc.regexRequired',
+      regexInvalid: 'consumers.osc.regexInvalid',
+      amountNegative: 'validation.amount',
+      amountFlow: 'validation.amountFlow'
+    };
+    return t(keys[error]);
+  }
+
   function validateRule(rule: OSCRule): string | null {
     const param = rule.param.trim();
     if (!param) return t('validation.param');
-    if (rule.platforms.length === 0) return t('consumers.osc.platformRequired');
-    if (!rule.kind) return t('consumers.osc.kindRequired');
-    if (rule.kind === 'message' && !rule.content_regex.trim()) return t('consumers.osc.regexRequired');
-    if (rule.content_regex.trim()) {
-      try {
-        new RegExp(rule.content_regex);
-      } catch {
-        return t('consumers.osc.regexInvalid');
-      }
-    }
+    const matchError = validateMatchFields(rule);
+    if (matchError) return matchErrorText(matchError, 'osc');
     if (!/^[A-Za-z0-9_.]+$/.test(param) || param.length > 64) return t('validation.paramName');
     if (!validValue(rule.value_type, rule.value)) return t('consumers.osc.invalidValue');
     if (rule.reset_value.trim() && !validValue(rule.value_type, rule.reset_value)) return t('consumers.osc.invalidValue');
-    if (rule.min_amount < 0 || rule.max_amount < 0) return t('validation.amount');
-    if (rule.max_amount > 0 && rule.min_amount > rule.max_amount) return t('validation.amountFlow');
     if (rule.reset_after_ms < 0) return t('validation.number', { field: t('consumers.osc.resetAfter') });
     return null;
   }
@@ -170,6 +202,205 @@
     deleteOpen = false;
     deleteTarget = null;
     notify('info', t('consumers.osc.ruleDeleted'));
+  }
+
+  function startRuleDrag(event: DragEvent, id: string, scope: 'osc' | 'highlight'): void {
+    draggingRuleId = id;
+    dragScope = scope;
+    dragTargetIndex = -1;
+    if (event.dataTransfer) {
+      dragGhost ??= new Image();
+      dragGhost.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+      event.dataTransfer.setDragImage(dragGhost, 0, 0);
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', id);
+    }
+  }
+
+  function endRuleDrag(): void {
+    draggingRuleId = '';
+    dragTargetIndex = -1;
+  }
+
+  function activeDragRulesEl(): HTMLDivElement | undefined {
+    return dragScope === 'osc' ? oscRulesEl : highlightRulesEl;
+  }
+
+  function activeDragRuleCount(): number {
+    return dragScope === 'osc' ? config.consumers.osc.rules.length : config.consumers.web.highlight.rules.length;
+  }
+
+  function updateDragTarget(clientX: number, clientY: number): void {
+    const list = activeDragRulesEl();
+    const count = activeDragRuleCount();
+    if (!list || count === 0) return;
+    const rect = list.getBoundingClientRect();
+    const inside =
+      clientX >= rect.left &&
+      clientX <= rect.right &&
+      clientY >= rect.top &&
+      clientY <= rect.bottom;
+    if (!inside) {
+      dragTargetIndex = clientY < rect.top + rect.height / 2 ? 0 : count;
+      return;
+    }
+    const cards = Array.from(list.querySelectorAll<HTMLElement>('[role="listitem"]'));
+    let target = count;
+    for (let index = 0; index < cards.length; index += 1) {
+      const card = cards[index].getBoundingClientRect();
+      if (clientY < card.top + card.height / 2) {
+        target = index;
+        break;
+      }
+    }
+    dragTargetIndex = target;
+  }
+
+  function onRuleListDragOver(event: DragEvent): void {
+    if (!draggingRuleId) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+    updateDragTarget(event.clientX, event.clientY);
+  }
+
+  function onWindowDragOver(event: DragEvent): void {
+    if (!draggingRuleId) return;
+    const list = activeDragRulesEl();
+    if (list && event.target instanceof Node && list.contains(event.target)) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+    updateDragTarget(event.clientX, event.clientY);
+  }
+
+  function dropActiveRule(): void {
+    if (dragScope === 'osc') dropOSCRule();
+    else dropHighlightRule();
+  }
+
+  function onWindowDrop(event: DragEvent): void {
+    if (!draggingRuleId) return;
+    const list = activeDragRulesEl();
+    if (list && event.target instanceof Node && list.contains(event.target)) return;
+    event.preventDefault();
+    updateDragTarget(event.clientX, event.clientY);
+    dropActiveRule();
+  }
+
+  function dropOSCRule(): void {
+    if (!draggingRuleId || dragTargetIndex < 0) return;
+    config.consumers.osc.rules = moveItemToIndex(config.consumers.osc.rules, draggingRuleId, dragTargetIndex);
+    endRuleDrag();
+  }
+
+  function dropHighlightRule(): void {
+    if (!draggingRuleId || dragTargetIndex < 0) return;
+    config.consumers.web.highlight.rules = moveItemToIndex(
+      config.consumers.web.highlight.rules,
+      draggingRuleId,
+      dragTargetIndex
+    );
+    endRuleDrag();
+  }
+
+  function nextHighlightID(): string {
+    const suffix = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID().slice(0, 8) : String(Date.now());
+    return `highlight-${suffix}`;
+  }
+
+  function blankHighlightRule(): WebHighlightRule {
+    return {
+      id: nextHighlightID(),
+      name: t('consumers.web.highlightTitle'),
+      enabled: true,
+      platforms: [...PLATFORMS],
+      kind: 'gift',
+      mapping_id: '',
+      content_regex: '',
+      min_amount: 0,
+      max_amount: 0
+    };
+  }
+
+  function openNewHighlight(): void {
+    highlightDraft = blankHighlightRule();
+    editingHighlight = false;
+    highlightOpen = true;
+  }
+
+  function openEditHighlight(rule: WebHighlightRule): void {
+    highlightDraft = {
+      ...rule,
+      platforms: rule.platforms.length > 0 ? [...rule.platforms] : [...PLATFORMS],
+      content_regex: rule.content_regex ?? ''
+    };
+    editingHighlight = true;
+    highlightOpen = true;
+  }
+
+  function validateHighlightRule(rule: WebHighlightRule): string | null {
+    const matchError = validateMatchFields(rule);
+    return matchError ? matchErrorText(matchError, 'highlight') : null;
+  }
+
+  function saveHighlight(): void {
+    const error = validateHighlightRule(highlightDraft);
+    if (error) {
+      notify('error', error);
+      return;
+    }
+    const fallbackName = highlightDraft.kind ? t(`kind.${highlightDraft.kind}`) : t('consumers.web.highlightTitle');
+    const normalized: WebHighlightRule = {
+      ...highlightDraft,
+      name: highlightDraft.name.trim() || fallbackName,
+      platforms: [...highlightDraft.platforms],
+      content_regex: contentRegexApplies(highlightDraft.kind) ? highlightDraft.content_regex : ''
+    };
+    const existing = config.consumers.web.highlight.rules.some((rule) => rule.id === normalized.id);
+    if (existing) {
+      config.consumers.web.highlight.rules = config.consumers.web.highlight.rules.map((rule) =>
+        rule.id === normalized.id ? normalized : rule
+      );
+      notify('info', t('consumers.web.highlightUpdated'));
+    } else {
+      config.consumers.web.highlight.rules = [...config.consumers.web.highlight.rules, normalized];
+      notify('info', t('consumers.web.highlightAdded'));
+    }
+    highlightOpen = false;
+  }
+
+  function copyHighlightRule(rule: WebHighlightRule): void {
+    const copy: WebHighlightRule = {
+      ...rule,
+      id: nextHighlightID(),
+      name: t('consumers.web.highlightRuleCopyName', { name: highlightRuleName(rule) }),
+      platforms: [...rule.platforms],
+      content_regex: rule.content_regex ?? ''
+    };
+    config.consumers.web.highlight.rules = [...config.consumers.web.highlight.rules, copy];
+    highlightDraft = copy;
+    editingHighlight = true;
+    highlightOpen = true;
+    notify('info', t('consumers.web.highlightRuleCopied'));
+  }
+
+  function askDeleteHighlight(rule: WebHighlightRule): void {
+    highlightDeleteTarget = { ...rule };
+    highlightDeleteOpen = true;
+    highlightOpen = false;
+  }
+
+  function confirmDeleteHighlight(): void {
+    if (!highlightDeleteTarget) return;
+    config.consumers.web.highlight.rules = config.consumers.web.highlight.rules.filter(
+      (rule) => rule.id !== highlightDeleteTarget?.id
+    );
+    highlightDeleteOpen = false;
+    highlightDeleteTarget = null;
+    notify('info', t('consumers.web.highlightDeleted'));
+  }
+
+  function highlightRuleName(rule: WebHighlightRule): string {
+    return rule.name.trim() || (rule.kind ? t(`kind.${rule.kind}`) : t('consumers.web.highlightTitle'));
   }
 
   const overlayURL = $derived(`${window.location.origin}/overlay`);
@@ -222,13 +453,13 @@
     return values.map((value) => t(`platform.${value}`)).join('、');
   }
 
-  function ruleFilter(rule: OSCRule): string {
+  function ruleFilter(rule: MatchRuleFields): string {
     const platform = scopeLabel(rule.platforms, PLATFORMS, t('consumers.osc.platformAny'));
     const kind = rule.kind ? t(`kind.${rule.kind}`) : t('consumers.osc.kindAny');
     return `${platform} · ${kind}`;
   }
 
-  function amountLabel(rule: OSCRule): string {
+  function amountLabel(rule: MatchRuleFields): string {
     if (rule.min_amount <= 0 && rule.max_amount <= 0) return t('consumers.osc.amountAny');
     if (rule.max_amount <= 0) return t('consumers.osc.amountMinOnly', { min: rule.min_amount });
     if (rule.min_amount <= 0) return t('consumers.osc.amountMaxOnly', { max: rule.max_amount });
@@ -254,6 +485,15 @@
   onDestroy(() => window.clearTimeout(linkCopyTimer));
 </script>
 
+{#snippet ruleDropPlaceholder()}
+  <div
+    class="h-14 rounded-lg border-2 border-dashed border-primary/40 bg-primary/5"
+    data-rule-drop-placeholder
+    transition:fade={{ duration: 120 }}
+    aria-hidden="true"
+  ></div>
+{/snippet}
+
 <div class="space-y-5">
   <Tabs bind:value={sectionTab} class="gap-4">
     <TabsList variant="line" class="w-full justify-start overflow-x-auto overflow-y-hidden border-b pb-[5px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -271,14 +511,22 @@
       <Card>
         <CardHeader>
           <div class="space-y-1">
-            <CardTitle>{t('consumers.web.title')}</CardTitle>
+            <div class="flex items-center gap-4">
+              <CardTitle>{t('consumers.web.title')}</CardTitle>
+              <Switch bind:checked={config.consumers.web.enabled} aria-label={t('consumers.web.enabled')} />
+            </div>
             <CardDescription>{t('consumers.web.description')}</CardDescription>
           </div>
-          <CardAction>
-            <Switch bind:checked={config.consumers.web.enabled} aria-label={t('consumers.web.enabled')} />
-          </CardAction>
         </CardHeader>
         <CardContent class="space-y-5">
+          <div class="grid gap-3 sm:grid-cols-[1fr_320px] sm:items-center">
+            <div>
+              <p class="text-sm font-medium">{t('consumers.web.themeTitle')}</p>
+              <p class="mt-0.5 text-xs text-muted-foreground">{t('consumers.web.themeHint')}</p>
+            </div>
+            <ThemeSelect bind:value={config.consumers.web.theme} label={t('consumers.web.themeTitle')} />
+          </div>
+
           <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div class="space-y-2">
               <Label for="web-max">{t('consumers.web.maxMessages')}</Label>
@@ -290,16 +538,16 @@
               <Input id="web-font" type="number" min="10" max="48" bind:value={config.consumers.web.font_size} />
               <p class="text-xs text-muted-foreground">{t('consumers.web.fontSizeHint')}</p>
             </div>
-            <div class="space-y-3 rounded-lg border p-3">
-              <div class="flex items-center justify-between gap-3">
+            <div class="flex flex-col justify-center gap-3 rounded-lg border p-3">
+              <div class="flex items-center justify-between gap-4">
                 <span class="text-sm">{t('consumers.web.showPresent')}</span>
                 <Switch bind:checked={config.consumers.web.show_present} aria-label={t('consumers.web.showPresent')} />
               </div>
-              <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center justify-between gap-4">
                 <span class="text-sm">{t('consumers.web.animation')}</span>
                 <Switch bind:checked={config.consumers.web.animation} aria-label={t('consumers.web.animation')} />
               </div>
-              <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center justify-between gap-4">
                 <span class="text-sm">{t('consumers.web.compact')}</span>
                 <Switch bind:checked={config.consumers.web.compact} aria-label={t('consumers.web.compact')} />
               </div>
@@ -347,6 +595,143 @@
               </div>
             </div>
           </div>
+
+          <div class="rounded-lg border p-4">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div class="min-w-0">
+                <p class="text-sm font-medium">{t('consumers.web.highlightTitle')}</p>
+                <p class="mt-1 max-w-2xl text-xs text-muted-foreground">{t('consumers.web.highlightDescription')}</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <Badge variant="outline">{t('consumers.web.highlightCount', { count: highlightRules.length })}</Badge>
+                <Button size="sm" variant="outline" onclick={openNewHighlight}>
+                  <Plus class="size-3.5" />
+                  {t('consumers.web.highlightAdd')}
+                </Button>
+              </div>
+            </div>
+
+            <div class="mt-4 grid gap-3 sm:grid-cols-2">
+              <div class="rounded-lg border p-3">
+                <div class="flex items-center justify-between gap-4">
+                  <div>
+                    <p class="text-sm font-medium">{t('consumers.web.highlightEnabled')}</p>
+                    <p class="mt-0.5 text-xs text-muted-foreground">{t('consumers.web.highlightEnabledHint')}</p>
+                  </div>
+                  <Switch bind:checked={config.consumers.web.highlight.enabled} aria-label={t('consumers.web.highlightEnabled')} />
+                </div>
+              </div>
+              <div class="rounded-lg border p-3">
+                <div class="flex items-center justify-between gap-4">
+                  <div>
+                    <Label for="web-highlight-history">{t('consumers.web.highlightHistory')}</Label>
+                    <p class="mt-1.5 text-xs text-muted-foreground">{t('consumers.web.highlightHistoryHint')}</p>
+                  </div>
+                  <Input id="web-highlight-history" class="h-8 w-20 shrink-0" type="number" min="1" max="50" bind:value={config.consumers.web.highlight.history} />
+                </div>
+              </div>
+            </div>
+
+            <div class="mt-4">
+              {#if highlightRules.length === 0}
+                <div class="rounded-lg border border-dashed px-6 py-8 text-center text-sm text-muted-foreground">
+                  {t('consumers.web.highlightEmpty')}
+                </div>
+              {:else}
+                <div
+                  class="space-y-2"
+                  role="list"
+                  bind:this={highlightRulesEl}
+                  ondragover={onRuleListDragOver}
+                  ondrop={(event) => {
+                    event.preventDefault();
+                    dropHighlightRule();
+                  }}
+                >
+                  {#each highlightRules as rule, index (rule.id)}
+                    <div
+                      class={cn('space-y-2', draggingRuleId === rule.id && 'h-0 overflow-hidden')}
+                      animate:flip={{ duration: 160 }}
+                    >
+                      {#if dragTargetIndex === index}{@render ruleDropPlaceholder()}{/if}
+                      <div
+                        role="listitem"
+                        class={cn(
+                          'rounded-lg border p-3',
+                          !rule.enabled && 'opacity-60'
+                        )}
+                      >
+                      <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div class="flex min-w-0 flex-1 items-start gap-2">
+                          <button
+                            type="button"
+                            class="mt-0.5 flex size-8 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground active:cursor-grabbing"
+                            draggable="true"
+                            ondragstart={(event) => startRuleDrag(event, rule.id, 'highlight')}
+                            ondragend={endRuleDrag}
+                            aria-label={t('common.dragRuleAria', { name: highlightRuleName(rule) })}
+                            title={t('common.dragRule')}
+                          >
+                            <GripVertical class="size-4" />
+                          </button>
+                          <div class="min-w-0 flex-1">
+                          <div class="flex flex-wrap items-center gap-2">
+                            <span class="text-sm font-medium">{highlightRuleName(rule)}</span>
+                            <Badge variant="outline">{rule.enabled ? t('common.enabled') : t('consumers.web.highlightRuleDisabled')}</Badge>
+                          </div>
+                          <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                            <span>{ruleFilter(rule)}</span>
+                            <span>·</span>
+                            <span>{amountLabel(rule)}</span>
+                            {#if rule.content_regex}
+                              <span>·</span>
+                              <span class="max-w-48 truncate font-mono" title={rule.content_regex}>/{rule.content_regex}/</span>
+                            {/if}
+                            {#if rule.mapping_id}
+                              <span>·</span>
+                              <span class="truncate">{t('consumers.osc.ruleMappingCount', { name: mappingByID(rule.mapping_id)?.name || rule.mapping_id })}</span>
+                            {/if}
+                          </div>
+                          </div>
+                        </div>
+                        <div class="flex shrink-0 items-center gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            onclick={() => copyHighlightRule(rule)}
+                            aria-label={t('consumers.web.highlightCopyAria', { name: highlightRuleName(rule) })}
+                          >
+                            <Copy class="size-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            onclick={() => openEditHighlight(rule)}
+                            aria-label={t('consumers.web.highlightEditAria', { name: highlightRuleName(rule) })}
+                          >
+                            <Pencil class="size-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            class="text-muted-foreground hover:text-destructive"
+                            onclick={() => askDeleteHighlight(rule)}
+                            aria-label={t('consumers.web.highlightDeleteAria', { name: highlightRuleName(rule) })}
+                          >
+                            <Trash2 class="size-3.5" />
+                          </Button>
+                        </div>
+                        </div>
+                      </div>
+                    </div>
+                  {/each}
+                  {#if dragTargetIndex === highlightRules.length}{@render ruleDropPlaceholder()}{/if}
+                </div>
+              {/if}
+            </div>
+            <p class="mt-3 text-xs text-muted-foreground">{t('consumers.web.highlightSaveHint')}</p>
+            <p class="mt-1 text-xs text-muted-foreground">{t('common.ruleOrderHint')}</p>
+          </div>
         </CardContent>
       </Card>
     </TabsContent>
@@ -355,12 +740,12 @@
       <Card>
         <CardHeader>
           <div class="space-y-1">
-            <CardTitle>{t('consumers.osc.title')}</CardTitle>
+            <div class="flex items-center gap-4">
+              <CardTitle>{t('consumers.osc.title')}</CardTitle>
+              <Switch bind:checked={config.consumers.osc.enabled} aria-label={t('consumers.osc.enabled')} />
+            </div>
             <CardDescription>{t('consumers.osc.description')}</CardDescription>
           </div>
-          <CardAction>
-            <Switch bind:checked={config.consumers.osc.enabled} aria-label={t('consumers.osc.enabled')} />
-          </CardAction>
         </CardHeader>
         <CardContent class="space-y-5">
           <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -417,11 +802,43 @@
                 {t('consumers.osc.empty')}
               </div>
             {:else}
-              <div class="space-y-2">
-                {#each rules as rule (rule.id)}
-                  <div class={cn('rounded-lg border p-3', !rule.enabled && 'opacity-60')}>
+              <div
+                class="space-y-2"
+                role="list"
+                bind:this={oscRulesEl}
+                ondragover={onRuleListDragOver}
+                ondrop={(event) => {
+                  event.preventDefault();
+                  dropOSCRule();
+                }}
+              >
+                {#each rules as rule, index (rule.id)}
+                  <div
+                    class={cn('space-y-2', draggingRuleId === rule.id && 'h-0 overflow-hidden')}
+                    animate:flip={{ duration: 160 }}
+                  >
+                    {#if dragTargetIndex === index}{@render ruleDropPlaceholder()}{/if}
+                    <div
+                      role="listitem"
+                      class={cn(
+                        'rounded-lg border p-3',
+                        !rule.enabled && 'opacity-60'
+                      )}
+                    >
                     <div class="flex flex-wrap items-start justify-between gap-3">
-                      <div class="min-w-0 flex-1">
+                      <div class="flex min-w-0 flex-1 items-start gap-2">
+                        <button
+                          type="button"
+                          class="mt-0.5 flex size-8 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground active:cursor-grabbing"
+                          draggable="true"
+                          ondragstart={(event) => startRuleDrag(event, rule.id, 'osc')}
+                          ondragend={endRuleDrag}
+                          aria-label={t('common.dragRuleAria', { name: rule.name || rule.param })}
+                          title={t('common.dragRule')}
+                        >
+                          <GripVertical class="size-4" />
+                        </button>
+                        <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-2">
                           <span class="text-sm font-medium">{rule.name || rule.param}</span>
                           <Badge variant="outline">{rule.enabled ? t('common.enabled') : t('consumers.osc.ruleDisabled')}</Badge>
@@ -445,6 +862,7 @@
                           {/if}
                         </div>
                         <p class="mt-1.5 font-mono text-xs text-muted-foreground">{oscAddress(rule)} → {rule.value}</p>
+                        </div>
                       </div>
                       <div class="flex shrink-0 items-center gap-1">
                         <Button
@@ -487,18 +905,23 @@
                           <Trash2 class="size-3.5" />
                         </Button>
                       </div>
+                      </div>
                     </div>
                   </div>
                 {/each}
+                {#if dragTargetIndex === rules.length}{@render ruleDropPlaceholder()}{/if}
               </div>
             {/if}
             <p class="text-xs text-muted-foreground">{t('consumers.osc.saveHint')}</p>
+            <p class="mt-1 text-xs text-muted-foreground">{t('common.ruleOrderHint')}</p>
           </div>
         </CardContent>
       </Card>
     </TabsContent>
   </Tabs>
 </div>
+
+<svelte:window ondragover={onWindowDragOver} ondrop={onWindowDrop} />
 
 <RuleEditor
   bind:open={ruleOpen}
@@ -511,6 +934,35 @@
     if (draft) askDeleteRule(draft);
   }}
 />
+
+<HighlightRuleEditor
+  bind:open={highlightOpen}
+  rule={highlightDraft}
+  {mappings}
+  editing={editingHighlight}
+  onSave={saveHighlight}
+  onCancel={() => (highlightOpen = false)}
+  onDelete={() => {
+    if (highlightDraft) askDeleteHighlight(highlightDraft);
+  }}
+/>
+
+<Dialog bind:open={highlightDeleteOpen}>
+  <DialogContent>
+    <DialogHeader>
+      <DialogTitle>{t('consumers.web.highlightDeleteTitle')}</DialogTitle>
+      <DialogDescription>{t('consumers.web.highlightDeleteDescription')}</DialogDescription>
+    </DialogHeader>
+    <div class="rounded-lg border bg-muted/40 px-3 py-2.5">
+      <p class="text-sm font-medium">{highlightDeleteTarget ? highlightRuleName(highlightDeleteTarget) : ''}</p>
+      <p class="mt-1 text-xs text-muted-foreground">{highlightDeleteTarget ? ruleFilter(highlightDeleteTarget) : ''}</p>
+    </div>
+    <DialogFooter>
+      <Button variant="outline" size="sm" onclick={() => (highlightDeleteOpen = false)}>{t('common.cancel')}</Button>
+      <Button variant="destructive" size="sm" onclick={confirmDeleteHighlight}>{t('common.delete')}</Button>
+    </DialogFooter>
+  </DialogContent>
+</Dialog>
 
 <Dialog bind:open={deleteOpen}>
   <DialogContent>

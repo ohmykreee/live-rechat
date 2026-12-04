@@ -16,6 +16,7 @@ import (
 
 	"ohmykreee/live-rechat/internal/config"
 	"ohmykreee/live-rechat/internal/domain"
+	"ohmykreee/live-rechat/internal/matcher"
 )
 
 type Consumer struct {
@@ -31,10 +32,10 @@ type Consumer struct {
 
 type compiledRule struct {
 	config.OSCRule
-	value        any
-	resetValue   any
-	address      string
-	contentRegex *regexp.Regexp
+	value      any
+	resetValue any
+	address    string
+	match      matcher.Rule
 }
 
 type Status struct {
@@ -109,6 +110,8 @@ func (c *Consumer) Consume(message domain.Message) {
 	}
 	rules := append([]compiledRule(nil), c.rules...)
 	c.mu.Unlock()
+	// Rules are ordered by priority. The first match owns the event: lower
+	// rules must not fire a second OSC parameter for the same message.
 	for _, rule := range rules {
 		if !ruleMatches(rule, message) {
 			continue
@@ -128,15 +131,16 @@ func (c *Consumer) Consume(message domain.Message) {
 		}
 		if err != nil {
 			c.recordError(err)
-			continue
+			break
 		}
 		if rule.ResetAfterMS > 0 {
 			c.scheduleReset(rule)
 		}
+		break
 	}
 }
 
-func (c *Consumer) PresenceChanged([]domain.Present) {}
+func (c *Consumer) PresenceChanged([]domain.Present, []domain.RoomStats) {}
 
 // Snapshot returns diagnostics.
 func (c *Consumer) Snapshot() Status {
@@ -253,7 +257,11 @@ func compileRules(cfg config.OSCConfig) ([]compiledRule, error) {
 			}
 		}
 		out = append(out, compiledRule{
-			OSCRule: rule, value: value, resetValue: reset, address: address, contentRegex: contentRegex,
+			OSCRule: rule, value: value, resetValue: reset, address: address,
+			match: matcher.Rule{
+				Platforms: rule.Platforms, Kind: rule.Kind, MappingID: rule.MappingID,
+				ContentRegex: contentRegex, MinAmount: rule.MinAmount, MaxAmount: rule.MaxAmount,
+			},
 		})
 	}
 	return out, nil
@@ -302,55 +310,11 @@ func zeroValue(valueType string) any {
 	}
 }
 
-func scopeMatches(scope []string, value string) bool {
-	if len(scope) == 0 {
-		return true
-	}
-	for _, item := range scope {
-		if item == value {
-			return true
-		}
-	}
-	return false
-}
-
 func ruleMatches(rule compiledRule, message domain.Message) bool {
 	if !rule.Enabled {
 		return false
 	}
-	if !scopeMatches(rule.Platforms, message.Platform) {
-		return false
-	}
-	if rule.Kind != "" && rule.Kind != "*" && rule.Kind != string(message.Kind) {
-		return false
-	}
-	if rule.contentRegex != nil {
-		text := message.Content
-		if text == "" {
-			text = message.Text
-		}
-		if !rule.contentRegex.MatchString(text) {
-			return false
-		}
-	}
-	if rule.MappingID != "" {
-		if message.Mapping == nil || message.Mapping.ID != rule.MappingID {
-			return false
-		}
-	}
-	amount := message.Amount
-	if amount == 0 {
-		if found, ok := domain.MetadataFloat(message.Metadata, "amount"); ok {
-			amount = found
-		}
-	}
-	if rule.MinAmount > 0 && amount < rule.MinAmount {
-		return false
-	}
-	if rule.MaxAmount > 0 && amount > rule.MaxAmount {
-		return false
-	}
-	return true
+	return rule.match.Match(message)
 }
 
 // packMessage builds an OSC 1.0 message with one argument.

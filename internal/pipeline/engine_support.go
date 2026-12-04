@@ -117,6 +117,7 @@ func safeConsume(sink Sink, message domain.Message) {
 
 func (e *Engine) publishPresence() {
 	present := e.presence.Snapshot()
+	stats := e.presence.Stats()
 	e.sinksMu.RLock()
 	sinks := make([]Sink, 0, len(e.sinks))
 	for _, sink := range e.sinks {
@@ -130,7 +131,7 @@ func (e *Engine) publishPresence() {
 					slog.Error("消费层更新在场状态时发生异常", "error", recovered)
 				}
 			}()
-			sink.PresenceChanged(present)
+			sink.PresenceChanged(present, stats)
 		}(sink)
 	}
 }

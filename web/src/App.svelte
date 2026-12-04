@@ -43,6 +43,7 @@
   let loginPending = $state<'' | 'bilibili' | 'kuaishou'>('');
   let toasts = $state<Toast[]>([]);
   let toastSeq = 0;
+  let systemDark = $state(window.matchMedia('(prefers-color-scheme: dark)').matches);
 
   const dirty = $derived(config ? JSON.stringify(config) !== original : false);
   const onlineCount = $derived(
@@ -144,10 +145,26 @@
     window.open('/overlay', '_blank', 'noopener');
   }
 
+  $effect(() => {
+    const preference = config?.app.theme ?? 'auto';
+    const dark = preference === 'dark' || (preference === 'auto' && systemDark);
+    document.documentElement.classList.toggle('dark', dark);
+    document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+  });
+
   onMount(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    systemDark = media.matches;
+    const onSchemeChange = (event: MediaQueryListEvent) => {
+      systemDark = event.matches;
+    };
+    media.addEventListener('change', onSchemeChange);
     void loadAll();
     const timer = window.setInterval(() => void pollState(), 2500);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      media.removeEventListener('change', onSchemeChange);
+    };
   });
 </script>
 

@@ -1,0 +1,92 @@
+package matcher
+
+import (
+	"regexp"
+	"testing"
+
+	"ohmykreee/live-rechat/internal/domain"
+)
+
+func TestRuleMatch(t *testing.T) {
+	mapping := &domain.Mapping{ID: "mapping-chat"}
+	cases := []struct {
+		name  string
+		rule  Rule
+		input domain.Message
+		want  bool
+	}{
+		{
+			name:  "platform and kind",
+			rule:  Rule{Platforms: []string{"bilibili"}, Kind: "gift"},
+			input: domain.Message{Platform: "bilibili", Kind: domain.KindGift},
+			want:  true,
+		},
+		{
+			name:  "platform mismatch",
+			rule:  Rule{Platforms: []string{"bilibili"}, Kind: "gift"},
+			input: domain.Message{Platform: "kuaishou", Kind: domain.KindGift},
+			want:  false,
+		},
+		{
+			name:  "empty platforms means any",
+			rule:  Rule{Kind: "gift"},
+			input: domain.Message{Platform: "demo", Kind: domain.KindGift},
+			want:  true,
+		},
+		{
+			name:  "wildcard kind",
+			rule:  Rule{Kind: "*"},
+			input: domain.Message{Platform: "bilibili", Kind: domain.KindPaidTop},
+			want:  true,
+		},
+		{
+			name:  "content fallback to text",
+			rule:  Rule{Kind: "message", ContentRegex: regexp.MustCompile("上车")},
+			input: domain.Message{Platform: "bilibili", Kind: domain.KindMessage, Text: "我要上车"},
+			want:  true,
+		},
+		{
+			name:  "content mismatch",
+			rule:  Rule{Kind: "message", ContentRegex: regexp.MustCompile("上车")},
+			input: domain.Message{Platform: "bilibili", Kind: domain.KindMessage, Content: "普通弹幕"},
+			want:  false,
+		},
+		{
+			name:  "mapping match",
+			rule:  Rule{Kind: "message", MappingID: "mapping-chat"},
+			input: domain.Message{Platform: "bilibili", Kind: domain.KindMessage, Mapping: mapping},
+			want:  true,
+		},
+		{
+			name:  "mapping missing",
+			rule:  Rule{Kind: "message", MappingID: "mapping-chat"},
+			input: domain.Message{Platform: "bilibili", Kind: domain.KindMessage},
+			want:  false,
+		},
+		{
+			name:  "amount in range",
+			rule:  Rule{Kind: "gift", MinAmount: 5, MaxAmount: 10},
+			input: domain.Message{Platform: "bilibili", Kind: domain.KindGift, Amount: 10},
+			want:  true,
+		},
+		{
+			name:  "amount falls back to metadata",
+			rule:  Rule{Kind: "gift", MinAmount: 5},
+			input: domain.Message{Platform: "bilibili", Kind: domain.KindGift, Metadata: map[string]any{"amount": float64(6)}},
+			want:  true,
+		},
+		{
+			name:  "amount below range",
+			rule:  Rule{Kind: "gift", MinAmount: 5},
+			input: domain.Message{Platform: "bilibili", Kind: domain.KindGift, Amount: 1},
+			want:  false,
+		},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			if got := test.rule.Match(test.input); got != test.want {
+				t.Fatalf("Match() = %v, want %v", got, test.want)
+			}
+		})
+	}
+}

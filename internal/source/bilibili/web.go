@@ -141,15 +141,7 @@ func (s *Source) runWeb(ctx context.Context, rt source.Runtime) error {
 		return errors.New("无法连接B站弹幕服务，请检查网络后重试")
 	}
 	defer conn.Close()
-	join, _ := json.Marshal(map[string]any{
-		"uid":      0,
-		"roomid":   roomID,
-		"protover": 3,
-		"platform": "web",
-		"type":     2,
-		"key":      info.Data.Token,
-		"buvid":    buvid3,
-	})
+	join := authPayload(s.cfg.Cookie, roomID, info.Data.Token, buvid3)
 	var writeMu sync.Mutex
 	write := func(version uint16, op int32, body []byte) error {
 		writeMu.Lock()
@@ -342,6 +334,21 @@ func pickDanmuHost(hosts []danmuHost) danmuHost {
 	return danmuHost{}
 }
 
+// authPayload builds the danmu authentication frame. The server rejects a
+// connection that carries a login cookie but authenticates as uid 0.
+func authPayload(cookie string, roomID int64, token, buvid string) []byte {
+	join, _ := json.Marshal(map[string]any{
+		"uid":      cookieUID(cookie),
+		"roomid":   roomID,
+		"protover": 3,
+		"platform": "web",
+		"type":     2,
+		"key":      token,
+		"buvid":    buvid,
+	})
+	return join
+}
+
 func cookieValue(cookie, key string) string {
 	for _, part := range strings.Split(cookie, ";") {
 		keyValue := strings.SplitN(strings.TrimSpace(part), "=", 2)
@@ -350,6 +357,20 @@ func cookieValue(cookie, key string) string {
 		}
 	}
 	return ""
+}
+
+// cookieUID reads the logged-in account ID from the cookie. It returns 0 when
+// the cookie has no usable DedeUserID.
+func cookieUID(cookie string) int64 {
+	raw := strings.TrimSpace(cookieValue(cookie, "DedeUserID"))
+	if raw == "" {
+		return 0
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id <= 0 {
+		return 0
+	}
+	return id
 }
 
 var digitsOnly = regexp.MustCompile(`\d+`)

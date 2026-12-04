@@ -35,8 +35,10 @@ Go 入口在 `main.go`，装配代码在 `internal/app`，HTTP 路由在 `intern
 
 ### 消费层
 
-- `internal/consumer/web` 是网页消费层，负责过滤、历史内存、WebSocket 快照和广播。过滤只影响网页，不影响 OSC。
+- `internal/consumer/web` 是网页消费层，负责过滤、历史内存、右侧醒目消息匹配、房间在线统计、WebSocket 快照和广播。过滤只影响网页，不影响 OSC。
 - `internal/consumer/osc` 独立消费每条消息并匹配规则。发送目标 / 规则变化通过 `Apply` 热更新；停用后关闭套接字。
+- 规则匹配的公共字段（平台、类型、样式、金额、内容正则）在 `internal/matcher` 中实现，网页醒目区与 OSC 共用同一套语义。
+- 在线人数/观看数通过 `domain.Event.Room` 进入中间层，只更新 `PresenceTracker` 的平台统计，不创建消息或样式。规则按配置顺序从上到下匹配，OSC 命中第一条后停止。
 - 消费层可单独禁用，中间层继续处理并生成历史，供重新启用后的快照使用。
 
 ## 消息样式生成

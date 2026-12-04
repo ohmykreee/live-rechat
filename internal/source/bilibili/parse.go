@@ -46,6 +46,8 @@ func (p *parser) parseRaw(raw []byte) []domain.Event {
 		return p.entryEffect(root)
 	case "LIKE_INFO_V3_CLICK":
 		return p.like(root)
+	case "ONLINE_RANK_COUNT":
+		return p.onlineStats(root)
 	default:
 		return nil
 	}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -114,13 +115,16 @@ func TestSocketMessageAndFeed(t *testing.T) {
 	s := testSource()
 	runtime := &fakeRuntime{}
 	s.emitFeed(runtime, decoded)
-	if len(runtime.events) != 2 {
-		t.Fatalf("expected chat and gift events, got %d: %+v", len(runtime.events), runtime.events)
+	if len(runtime.events) != 3 {
+		t.Fatalf("expected stats, chat and gift events, got %d: %+v", len(runtime.events), runtime.events)
 	}
-	if runtime.events[0].Kind != domain.KindMessage || runtime.events[0].Content != "主播晚上好" {
-		t.Fatalf("unexpected chat event: %+v", runtime.events[0])
+	if runtime.events[0].Room == nil || runtime.events[0].Room.Text == "" || runtime.events[0].Room.Metric != domain.RoomMetricWatching {
+		t.Fatalf("unexpected room stats: %+v", runtime.events[0])
 	}
-	giftEvent := runtime.events[1]
+	if runtime.events[1].Kind != domain.KindMessage || runtime.events[1].Content != "主播晚上好" {
+		t.Fatalf("unexpected chat event: %+v", runtime.events[1])
+	}
+	giftEvent := runtime.events[2]
 	if giftEvent.Kind != domain.KindGift || giftEvent.Count != 5 || giftEvent.Item != "穿云箭" {
 		t.Fatalf("unexpected gift event: %+v", giftEvent)
 	}
@@ -186,10 +190,13 @@ func TestWatchingListAndPresenceSnapshot(t *testing.T) {
 	s := testSource()
 	runtime := &fakeRuntime{}
 	s.emitWatching(runtime, decoded)
-	if len(runtime.events) != 1 || runtime.events[0].Kind != domain.KindEnter {
-		t.Fatalf("expected enter event, got %+v", runtime.events)
+	if len(runtime.events) != 2 || runtime.events[0].Room == nil || runtime.events[1].Kind != domain.KindEnter {
+		t.Fatalf("expected room stats and enter event, got %+v", runtime.events)
 	}
-	if snapshot, _ := runtime.events[0].Metadata["presence_snapshot"].(bool); !snapshot {
+	if runtime.events[0].Room.Text != "500" {
+		t.Fatalf("unexpected watching count: %+v", runtime.events[0].Room)
+	}
+	if snapshot, _ := runtime.events[1].Metadata["presence_snapshot"].(bool); !snapshot {
 		t.Fatal("watching list event should be marked as a presence snapshot")
 	}
 }
@@ -265,5 +272,52 @@ func TestRelaySourceConnectsAndEmits(t *testing.T) {
 	}
 	if runtime.events[0].Content != "来自转发" || runtime.events[1].Kind != domain.KindGift {
 		t.Fatalf("unexpected relay events: %+v", runtime.events)
+	}
+}
+
+func TestRequestHeadersIncludeWebweaponKww(t *testing.T) {
+	s := New(Config{Cookie: "did=web_test; kwfv1=fingerprint; userId=1"}, nil)
+	header := s.requestHeaders("https://live.kuaishou.com/u/test")
+	if got := header.Get("kww"); got != "fingerprint" {
+		t.Fatalf("expected kww fingerprint, got %q", got)
+	}
+}
+
+func TestSanitizeJSONUndefined(t *testing.T) {
+	input := `{"authToken":undefined,"text":"undefined","voidValue":void 0,"ok":1}`
+	var decoded map[string]any
+	if err := json.Unmarshal([]byte(sanitizeJSONUndefined(input)), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if decoded["authToken"] != nil || decoded["voidValue"] != nil {
+		t.Fatalf("undefined should become null: %+v", decoded)
+	}
+	if decoded["text"] != "undefined" {
+		t.Fatalf("string content should not change: %+v", decoded)
+	}
+}
+
+func TestMergeRoomInfoFromPlayList(t *testing.T) {
+	state := map[string]any{
+		"liveroom": map[string]any{
+			"playList": []any{
+				map[string]any{
+					"liveStream": map[string]any{"id": "stream-1"},
+					"author":     map[string]any{"name": "主播", "watchingCount": "12"},
+					"websocketInfo": map[string]any{
+						"token":              "token-1",
+						"webSocketAddresses": []any{"wss://example.test/ws"},
+					},
+				},
+			},
+		},
+	}
+	info := roomInfo{}
+	mergeRoomInfo(&info, state)
+	if info.LiveStreamID != "stream-1" || info.Token != "token-1" || len(info.WebSocketURLs) != 1 {
+		t.Fatalf("unexpected room info: %+v", info)
+	}
+	if info.DisplayName != "主播" || info.WatchingCount != "12" {
+		t.Fatalf("unexpected author info: %+v", info)
 	}
 }

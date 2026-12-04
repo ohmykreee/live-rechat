@@ -36,3 +36,15 @@ export function initials(name: string): string {
   if (!trimmed) return '?';
   return [...trimmed].slice(0, 2).join('');
 }
+
+export function moveItemToIndex<T extends { id: string }>(items: T[], id: string, index: number): T[] {
+  const from = items.findIndex((item) => item.id === id);
+  if (from < 0 || index < 0) return items;
+  const next = [...items];
+  const [item] = next.splice(from, 1);
+  let to = Math.min(index, items.length);
+  if (from < to) to -= 1;
+  to = Math.max(0, Math.min(to, next.length));
+  next.splice(to, 0, item);
+  return next;
+}

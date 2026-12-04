@@ -23,6 +23,13 @@ func (s *Source) runWeb(ctx context.Context, rt source.Runtime) error {
 	cancelGifts()
 	info, err := s.resolveRoom(ctx, client)
 	if err != nil {
+		if errors.Is(err, errKuaishouRiskControl) {
+			if reporter, ok := rt.(source.RiskControlReporter); ok {
+				reporter.RiskControl(err.Error())
+			} else {
+				rt.Warn(err.Error())
+			}
+		}
 		return err
 	}
 

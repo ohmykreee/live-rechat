@@ -99,6 +99,9 @@ type Event struct {
 	Count      int            `json:"count,omitempty"`
 	OccurredAt time.Time      `json:"occurred_at"`
 	Metadata   map[string]any `json:"metadata,omitempty"`
+	// Room carries non-message room information. Input layers set it for
+	// online-count updates; it must not resolve a mapping or create a message.
+	Room *RoomStats `json:"room,omitempty"`
 }
 
 // Mapping targets are the persisted, editable presentation values.
@@ -134,6 +137,22 @@ type Message struct {
 	Count       int            `json:"count,omitempty"`
 	Metadata    map[string]any `json:"metadata,omitempty"`
 	RawSourceID string         `json:"raw_source_id,omitempty"`
+}
+
+// Room metrics describe what the displayed number means on each platform.
+const (
+	RoomMetricOnline   = "online"
+	RoomMetricWatching = "watching"
+	RoomMetricHeat     = "heat"
+)
+
+// RoomStats is live room information that is not a message event.
+type RoomStats struct {
+	Platform  string    `json:"platform"`
+	Online    int       `json:"online,omitempty"`
+	Text      string    `json:"text,omitempty"`
+	Metric    string    `json:"metric,omitempty"`
+	UpdatedAt time.Time `json:"updated_at,omitempty"`
 }
 
 // Present tracks someone currently visible in the room.

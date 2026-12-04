@@ -15,6 +15,8 @@ import (
 
 const defaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
+var errKuaishouRiskControl = errors.New("快手登录状态已失效或触发平台风控，请重新登录快手，或改用转发服务")
+
 type roomInfo struct {
 	PrincipalID   string
 	LiveStreamID  string
@@ -40,8 +42,13 @@ func (s *Source) requestHeaders(referer string) http.Header {
 	}
 	header.Set("Referer", referer)
 	header.Set("Origin", "https://live.kuaishou.com")
-	if strings.TrimSpace(s.cfg.Cookie) != "" {
-		header.Set("Cookie", strings.TrimSpace(s.cfg.Cookie))
+	if cookie := strings.TrimSpace(s.cfg.Cookie); cookie != "" {
+		header.Set("Cookie", cookie)
+		// The live API expects the webweapon fingerprint as the kww header.
+		// Browsers reuse the kwfv1 cookie for this value.
+		if kww := cookieValue(cookie, "kwfv1"); kww != "" {
+			header.Set("kww", kww)
+		}
 	}
 	return header
 }
@@ -100,6 +107,9 @@ func (s *Source) resolveRoom(ctx context.Context, client *http.Client) (roomInfo
 	}
 	if info.LiveStreamID != "" && (info.Token == "" || len(info.WebSocketURLs) == 0) {
 		wsData, wsErr := s.fetchWebSocketInfo(ctx, client, info.LiveStreamID, pageURL)
+		if errors.Is(wsErr, errKuaishouRiskControl) {
+			return info, wsErr
+		}
 		if wsErr == nil {
 			mergeRoomInfo(&info, wsData)
 		}
@@ -141,8 +151,15 @@ func (s *Source) fetchLiveDetail(ctx context.Context, client *http.Client, princ
 }
 
 func (s *Source) fetchWebSocketInfo(ctx context.Context, client *http.Client, liveStreamID, pageURL string) (map[string]any, error) {
-	endpoint := "https://live.kuaishou.com/live_api/liveroom/websocketinfo?liveStreamId=" + url.QueryEscape(liveStreamID)
-	return s.fetchJSONMap(ctx, client, http.MethodGet, endpoint, pageURL)
+	endpoint := "https://live.kuaishou.com/live_api/liveroom/websocketinfo?caver=2&liveStreamId=" + url.QueryEscape(liveStreamID)
+	data, err := s.fetchJSONMap(ctx, client, http.MethodGet, endpoint, pageURL)
+	if err != nil {
+		return nil, err
+	}
+	if result, ok := data["result"].(float64); ok && result == 2 {
+		return nil, errKuaishouRiskControl
+	}
+	return data, nil
 }
 
 func (s *Source) fetchJSONMap(ctx context.Context, client *http.Client, method, endpoint, referer string) (map[string]any, error) {
@@ -175,6 +192,59 @@ func (s *Source) fetchJSONMap(ctx context.Context, client *http.Client, method, 
 	return data, nil
 }
 
+func sanitizeJSONUndefined(input string) string {
+	var out strings.Builder
+	out.Grow(len(input))
+	inString := false
+	escaped := false
+	for index := 0; index < len(input); {
+		ch := input[index]
+		if inString {
+			out.WriteByte(ch)
+			if escaped {
+				escaped = false
+			} else if ch == '\\' {
+				escaped = true
+			} else if ch == '"' {
+				inString = false
+			}
+			index++
+			continue
+		}
+		if ch == '"' {
+			inString = true
+			out.WriteByte(ch)
+			index++
+			continue
+		}
+		if strings.HasPrefix(input[index:], "undefined") && jsonTokenBoundary(input, index, len("undefined")) {
+			out.WriteString("null")
+			index += len("undefined")
+			continue
+		}
+		if strings.HasPrefix(input[index:], "void 0") && jsonTokenBoundary(input, index, len("void 0")) {
+			out.WriteString("null")
+			index += len("void 0")
+			continue
+		}
+		out.WriteByte(ch)
+		index++
+	}
+	return out.String()
+}
+
+func jsonTokenBoundary(input string, start, length int) bool {
+	if start > 0 && isJSONIdentifier(input[start-1]) {
+		return false
+	}
+	end := start + length
+	return end >= len(input) || !isJSONIdentifier(input[end])
+}
+
+func isJSONIdentifier(ch byte) bool {
+	return ch == '_' || ch == '$' || ch >= '0' && ch <= '9' || ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z'
+}
+
 func (s *Source) fetchPageData(ctx context.Context, client *http.Client, pageURL string) (map[string]any, error) {
 	_, body, err := s.fetchPage(ctx, client, pageURL)
 	if err != nil {
@@ -186,7 +256,8 @@ func (s *Source) fetchPageData(ctx context.Context, client *http.Client, pageURL
 	if index < 0 {
 		return nil, errors.New("initial state not found")
 	}
-	decoder := json.NewDecoder(strings.NewReader(text[index+len(marker):]))
+	payload := sanitizeJSONUndefined(text[index+len(marker):])
+	decoder := json.NewDecoder(strings.NewReader(payload))
 	var state map[string]any
 	if err := decoder.Decode(&state); err != nil {
 		return nil, err
@@ -246,12 +317,68 @@ func mergeRoomInfo(info *roomInfo, data map[string]any) {
 			}
 		}
 	}
+	if liveroom != nil {
+		mergePlayList(info, liveroom)
+	}
 	// Some page states nest the room data one level deeper.
 	if info.LiveStreamID == "" {
 		if inner, ok := data["data"].(map[string]any); ok && inner != nil {
 			mergeRoomInfo(info, inner)
 		}
 	}
+}
+
+func mergePlayList(info *roomInfo, liveroom map[string]any) {
+	if info == nil || liveroom == nil {
+		return
+	}
+	playList, _ := liveroom["playList"].([]any)
+	for _, entry := range playList {
+		item, _ := entry.(map[string]any)
+		if item == nil {
+			continue
+		}
+		stream := mapAt(item, "liveStream")
+		author := mapAt(item, "author")
+		websocket := mapAt(item, "websocketInfo")
+		if info.LiveStreamID == "" {
+			info.LiveStreamID = stringAt(stream, "id")
+		}
+		if info.DisplayName == "" {
+			info.DisplayName = stringAt(author, "name")
+		}
+		if info.Avatar == "" {
+			info.Avatar = stringAt(author, "avatar")
+		}
+		if info.WatchingCount == "" {
+			info.WatchingCount = stringAt(author, "watchingCount")
+		}
+		if info.Token == "" {
+			info.Token = firstNonEmpty(stringAt(websocket, "token"), stringAt(item, "token"))
+		}
+		if len(info.WebSocketURLs) == 0 {
+			info.WebSocketURLs = firstStringList(
+				websocket, "webSocketAddresses",
+				websocket, "websocketUrls",
+				item, "websocketUrls",
+				item, "webSocketAddresses",
+			)
+		}
+		if info.LiveStreamID != "" && info.Token != "" && len(info.WebSocketURLs) > 0 {
+			return
+		}
+	}
+}
+
+func cookieValue(cookie, name string) string {
+	for _, part := range strings.Split(cookie, ";") {
+		part = strings.TrimSpace(part)
+		key, value, ok := strings.Cut(part, "=")
+		if ok && strings.TrimSpace(key) == name {
+			return strings.TrimSpace(value)
+		}
+	}
+	return ""
 }
 
 func firstStringList(pairs ...any) []string {

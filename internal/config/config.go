@@ -22,6 +22,9 @@ import (
 const (
 	DefaultConfigName = "config.toml"
 	DefaultPort       = 8420
+
+	webHighlightHistoryDefault = 5
+	webHighlightHistoryMax     = 50
 )
 
 // Config is the complete on-disk and runtime configuration.
@@ -38,6 +41,7 @@ type Config struct {
 
 type AppConfig struct {
 	Debug     bool   `toml:"debug" json:"debug"`
+	Theme     string `toml:"theme" json:"theme"` // auto | light | dark
 	LogLevel  string `toml:"log_level" json:"log_level"`
 	LogOutput string `toml:"log_output" json:"log_output"` // stdout | file
 	LogDir    string `toml:"log_dir" json:"log_dir"`
@@ -99,6 +103,7 @@ type ConsumersConfig struct {
 
 type WebConfig struct {
 	Enabled     bool                       `toml:"enabled" json:"enabled"`
+	Theme       string                     `toml:"theme" json:"theme"` // auto | light | dark
 	MaxMessages int                        `toml:"max_messages" json:"max_messages"`
 	ShowPresent bool                       `toml:"show_present" json:"show_present"`
 	FontSize    int                        `toml:"font_size" json:"font_size"`
@@ -106,6 +111,28 @@ type WebConfig struct {
 	Compact     bool                       `toml:"compact" json:"compact"`
 	KeepHistory bool                       `toml:"keep_history" json:"keep_history"`
 	Filters     map[string]map[string]bool `toml:"filters" json:"filters"`
+	Highlight   WebHighlightConfig         `toml:"highlight" json:"highlight"`
+}
+
+// WebHighlightConfig controls the persistent right-hand highlight panel.
+type WebHighlightConfig struct {
+	Enabled bool               `toml:"enabled" json:"enabled"`
+	History int                `toml:"history" json:"history"`
+	Rules   []WebHighlightRule `toml:"rules" json:"rules"`
+}
+
+// WebHighlightRule mirrors the matching fields of an OSC rule without the OSC
+// output action.
+type WebHighlightRule struct {
+	ID           string   `toml:"id" json:"id"`
+	Name         string   `toml:"name" json:"name"`
+	Enabled      bool     `toml:"enabled" json:"enabled"`
+	Platforms    []string `toml:"platforms,omitempty" json:"platforms"`
+	Kind         string   `toml:"kind,omitempty" json:"kind"`
+	MappingID    string   `toml:"mapping_id" json:"mapping_id"`
+	ContentRegex string   `toml:"content_regex,omitempty" json:"content_regex"`
+	MinAmount    float64  `toml:"min_amount" json:"min_amount"`
+	MaxAmount    float64  `toml:"max_amount" json:"max_amount"`
 }
 
 type OSCConfig struct {
@@ -172,7 +199,7 @@ type Overrides struct {
 func Default() Config {
 	return Config{
 		SchemaVersion: 1,
-		App:           AppConfig{LogLevel: "info", LogOutput: "file", LogMaxMB: 20},
+		App:           AppConfig{Theme: "auto", LogLevel: "info", LogOutput: "file", LogMaxMB: 20},
 		Server: ServerConfig{
 			Host: "127.0.0.1",
 			Port: DefaultPort,
@@ -199,11 +226,16 @@ func Default() Config {
 		Consumers: ConsumersConfig{
 			Web: WebConfig{
 				Enabled:     true,
+				Theme:       "auto",
 				MaxMessages: 60,
 				ShowPresent: true,
 				FontSize:    18,
 				Animation:   true,
 				Filters:     defaultFilters(),
+				Highlight: WebHighlightConfig{
+					History: webHighlightHistoryDefault,
+					Rules:   []WebHighlightRule{},
+				},
 			},
 			OSC: OSCConfig{
 				Host:          "127.0.0.1",
@@ -450,6 +482,12 @@ func normalize(cfg *Config) {
 	if cfg.SchemaVersion <= 0 {
 		cfg.SchemaVersion = 1
 	}
+	if cfg.App.Theme == "" {
+		cfg.App.Theme = "auto"
+	}
+	if cfg.Consumers.Web.Theme == "" {
+		cfg.Consumers.Web.Theme = "auto"
+	}
 	if cfg.App.LogLevel == "" {
 		cfg.App.LogLevel = "info"
 	}
@@ -519,6 +557,20 @@ func normalize(cfg *Config) {
 				}
 			}
 		}
+	}
+	if cfg.Consumers.Web.Highlight.History <= 0 || cfg.Consumers.Web.Highlight.History > webHighlightHistoryMax {
+		cfg.Consumers.Web.Highlight.History = webHighlightHistoryDefault
+	}
+	if cfg.Consumers.Web.Highlight.Rules == nil {
+		cfg.Consumers.Web.Highlight.Rules = []WebHighlightRule{}
+	}
+	for i := range cfg.Consumers.Web.Highlight.Rules {
+		rule := &cfg.Consumers.Web.Highlight.Rules[i]
+		if rule.ID == "" {
+			rule.ID = fmt.Sprintf("highlight-%d", i+1)
+		}
+		rule.Platforms = normalizePlatforms(rule.Platforms)
+		rule.Kind = strings.TrimSpace(rule.Kind)
 	}
 	if cfg.Consumers.OSC.Host == "" {
 		cfg.Consumers.OSC.Host = "127.0.0.1"
@@ -609,6 +661,12 @@ func (c Config) Validate() error {
 	if c.App.LogMaxMB < 1 || c.App.LogMaxMB > 1024 {
 		problems = append(problems, "日志大小上限需在 1–1024 MB 之间")
 	}
+	if c.App.Theme != "auto" && c.App.Theme != "light" && c.App.Theme != "dark" {
+		problems = append(problems, "应用主题需为自动、亮色或暗色")
+	}
+	if c.Consumers.Web.Theme != "auto" && c.Consumers.Web.Theme != "light" && c.Consumers.Web.Theme != "dark" {
+		problems = append(problems, "弹幕层主题需为自动、亮色或暗色")
+	}
 	if net.ParseIP(c.Server.Host) == nil && strings.TrimSpace(c.Server.Host) != "localhost" {
 		if strings.ContainsAny(c.Server.Host, " /:") {
 			problems = append(problems, "网页监听地址格式不正确，请填写 127.0.0.1 或 0.0.0.0")
@@ -644,6 +702,48 @@ func (c Config) Validate() error {
 			if err != nil || (u.Scheme != "ws" && u.Scheme != "wss") || u.Host == "" {
 				problems = append(problems, "快手转发地址需以 ws:// 或 wss:// 开头")
 			}
+		}
+	}
+	highlight := c.Consumers.Web.Highlight
+	if highlight.History < 1 || highlight.History > webHighlightHistoryMax {
+		problems = append(problems, fmt.Sprintf("醒目消息保留条数需在 1–%d 之间", webHighlightHistoryMax))
+	}
+	for i, rule := range highlight.Rules {
+		label := strings.TrimSpace(rule.Name)
+		if label == "" {
+			label = fmt.Sprintf("第 %d 条", i+1)
+		}
+		if len(rule.Platforms) == 0 {
+			problems = append(problems, fmt.Sprintf("醒目消息“%s”至少选择一个平台", label))
+		}
+		for _, platform := range rule.Platforms {
+			valid := false
+			for _, p := range domain.AllPlatforms {
+				if p == platform {
+					valid = true
+					break
+				}
+			}
+			if !valid {
+				problems = append(problems, fmt.Sprintf("醒目消息“%s”的平台无效", label))
+				break
+			}
+		}
+		if !domain.Kind(rule.Kind).Valid() {
+			problems = append(problems, fmt.Sprintf("醒目消息“%s”的消息类型无效", label))
+		}
+		if rule.MinAmount < 0 || rule.MaxAmount < 0 {
+			problems = append(problems, fmt.Sprintf("醒目消息“%s”的金额不能为负数", label))
+		}
+		if rule.MaxAmount > 0 && rule.MinAmount > rule.MaxAmount {
+			problems = append(problems, fmt.Sprintf("醒目消息“%s”的最低金额不能大于最高金额", label))
+		}
+		if pattern := strings.TrimSpace(rule.ContentRegex); pattern != "" {
+			if _, err := regexp.Compile(pattern); err != nil {
+				problems = append(problems, fmt.Sprintf("醒目消息“%s”的正则表达式无效", label))
+			}
+		} else if rule.Kind == string(domain.KindMessage) {
+			problems = append(problems, fmt.Sprintf("醒目消息“%s”的普通弹幕需要填写正则表达式", label))
 		}
 	}
 	osc := c.Consumers.OSC

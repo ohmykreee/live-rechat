@@ -68,6 +68,34 @@ async function stopProcess(child) {
   if (child.exitCode === null) child.kill('SIGKILL');
 }
 
+async function putConfig(baseURL, mutate) {
+  const current = await (await fetch(`${baseURL}/api/config`)).json();
+  mutate(current.config);
+  const response = await fetch(`${baseURL}/api/config`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ config: current.config })
+  });
+  if (!response.ok) fail(`保存测试配置失败：${response.status} ${await response.text()}`);
+}
+
+async function demoEvent(baseURL, index) {
+  await fetch(`${baseURL}/api/demo/event`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ index })
+  });
+}
+
+async function waitCount(locator, expected, timeout = 6000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    if ((await locator.count()) === expected) return;
+    await new Promise((resolve) => setTimeout(resolve, 120));
+  }
+  fail(`等待元素数量 ${expected} 超时，当前为 ${await locator.count()}`);
+}
+
 async function main() {
   await access(executable).catch(() => {
     fail(`未找到 ${executable}。请先运行 scripts/build.ps1 或 scripts/build.sh。`);
@@ -145,6 +173,12 @@ async function main() {
     if (!(await ruleDialog.getByRole('button', { name: '保存', exact: true }).isDisabled())) {
       fail('未选择平台时不应允许保存 OSC 规则。');
     }
+    await ruleDialog.locator('[data-slot="select-trigger"]').first().click();
+    const styleSearch = page.getByLabel('搜索样式');
+    await styleSearch.waitFor({ timeout: 5000 });
+    await styleSearch.fill('没有这个样式');
+    await page.getByText('没有匹配的样式').waitFor({ timeout: 5000 });
+    await ruleDialog.locator('[data-slot="select-trigger"]').first().click();
     await page.keyboard.press('Escape');
     await ruleDialog.waitFor({ state: 'hidden' });
     const outputText = await page.locator('body').innerText();
@@ -172,6 +206,56 @@ async function main() {
     }
     if (screenshots) await overlay.screenshot({ path: path.join(screenshotDir, 'overlay.png'), omitBackground: true });
 
+    await putConfig(baseURL, (config) => {
+      config.consumers.web.highlight = {
+        enabled: true,
+        history: 20,
+        rules: [{
+          id: 'highlight-e2e', name: 'E2E 礼物', enabled: true,
+          platforms: ['demo'], kind: 'gift', mapping_id: '',
+          content_regex: '', min_amount: 0, max_amount: 0
+        }]
+      };
+    });
+    await overlay.locator('.highlight-panel').waitFor({ timeout: 5000 });
+    await demoEvent(baseURL, 1);
+    await overlay.locator('.highlight-card').first().waitFor({ timeout: 5000 });
+    for (let i = 0; i < 5; i += 1) await demoEvent(baseURL, 1);
+    await waitCount(overlay.locator('.highlight-card'), 6);
+    await overlay.reload({ waitUntil: 'networkidle' });
+    await overlay.locator('.highlight-panel').waitFor({ timeout: 5000 });
+    await waitCount(overlay.locator('.highlight-card'), 6);
+    for (let i = 0; i < 20; i += 1) await demoEvent(baseURL, 1);
+    await waitCount(overlay.locator('.highlight-card'), 20);
+    const stackOverflow = await overlay.evaluate(() => {
+      const read = (selector) => {
+        const element = document.querySelector(selector);
+        return element ? {
+          overflowY: getComputedStyle(element).overflowY,
+          scrollHeight: element.scrollHeight,
+          clientHeight: element.clientHeight
+        } : null;
+      };
+      return { left: read('.message-stack'), right: read('.highlight-stack') };
+    });
+    for (const [side, stack] of Object.entries(stackOverflow)) {
+      if (!stack || stack.overflowY !== 'auto' || stack.scrollHeight <= stack.clientHeight) {
+        fail(`${side} 弹幕流没有出现可滚动的溢出区域：${JSON.stringify(stack)}`);
+      }
+    }
+    if (screenshots) await overlay.screenshot({ path: path.join(screenshotDir, 'overlay-highlight.png'), omitBackground: true });
+
+    await putConfig(baseURL, (config) => {
+      config.consumers.web.highlight.enabled = false;
+    });
+    await overlay.locator('.highlight-panel').waitFor({ state: 'detached', timeout: 5000 });
+    if ((await overlay.locator('.message-stack article').count()) === 0) {
+      fail('关闭醒目消息区后左侧弹幕流不应消失。');
+    }
+
+    await page.getByRole('tab', { name: '显示与互动' }).click();
+    await page.getByRole('tab', { name: '网页弹幕' }).click();
+    await page.getByText('醒目消息', { exact: true }).first().waitFor();
     await page.getByRole('tab', { name: '设置' }).click();
     await page.getByRole('heading', { name: '设置', level: 1 }).waitFor();
     await page.getByText('礼物列表', { exact: true }).first().waitFor();

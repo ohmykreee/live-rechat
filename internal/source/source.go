@@ -28,6 +28,13 @@ type Runtime interface {
 	SaveGiftCatalog(platform string, items []domain.GiftItem) error
 }
 
+// RiskControlReporter is implemented by the supervisor runtime so a source can
+// flag a platform-side login/risk-control rejection separately from a normal
+// connection failure.
+type RiskControlReporter interface {
+	RiskControl(detail string)
+}
+
 // CatalogHooks connects input sources to the local gift catalog store.
 type CatalogHooks struct {
 	Cached       func(platform string) []domain.GiftItem
@@ -53,6 +60,7 @@ type Status struct {
 	Detail      string    `json:"detail,omitempty"`
 	LastError   string    `json:"last_error,omitempty"`
 	Warnings    []string  `json:"warnings,omitempty"`
+	RiskControl bool      `json:"risk_control,omitempty"`
 	Since       time.Time `json:"since"`
 	LastEventAt time.Time `json:"last_event_at,omitempty"`
 	Attempts    int       `json:"attempts"`
@@ -333,6 +341,7 @@ func (r managerRuntime) Connected(detail string) {
 		e.state.State = "online"
 		e.state.Detail = detail
 		e.state.LastError = ""
+		e.state.RiskControl = false
 		e.state.Since = time.Now()
 		if e.state.Attempts > 0 {
 			e.state.Attempts = 0
@@ -355,6 +364,16 @@ func (r managerRuntime) Warn(detail string) {
 			}
 		}
 		e.state.Warnings = append(e.state.Warnings, detail)
+	}
+	r.manager.mu.Unlock()
+	r.manager.changed()
+}
+
+func (r managerRuntime) RiskControl(detail string) {
+	r.Warn(detail)
+	r.manager.mu.Lock()
+	if e, ok := r.manager.entries[r.entryID]; ok && !e.stopped {
+		e.state.RiskControl = true
 	}
 	r.manager.mu.Unlock()
 	r.manager.changed()

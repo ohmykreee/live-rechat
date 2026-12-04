@@ -9,6 +9,7 @@ import (
 
 	"ohmykreee/live-rechat/internal/config"
 	"ohmykreee/live-rechat/internal/domain"
+	"ohmykreee/live-rechat/internal/matcher"
 )
 
 func startReceiver(t *testing.T) (*net.UDPConn, int) {
@@ -91,6 +92,32 @@ func TestConsumerSendsBoolAndResets(t *testing.T) {
 	}
 }
 
+func TestConsumerStopsAfterFirstMatchingRule(t *testing.T) {
+	receiver, port := startReceiver(t)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	rule := func(id, param string) config.OSCRule {
+		return config.OSCRule{
+			ID: id, Name: id, Enabled: true, Platforms: []string{"bilibili"}, Kind: "gift",
+			Param: param, ValueType: "bool", Value: "true",
+		}
+	}
+	consumer := New(config.OSCConfig{
+		Enabled: true, Host: "127.0.0.1", Port: port,
+		AddressPrefix: "/avatar/parameters/",
+		Rules:         []config.OSCRule{rule("first", "FirstParam"), rule("second", "SecondParam")},
+	}, logger)
+	defer consumer.Stop()
+
+	consumer.Consume(domain.Message{Platform: "bilibili", Kind: domain.KindGift})
+	message, ok := receive(t, receiver, time.Second)
+	if !ok || message.Address != "/avatar/parameters/FirstParam" {
+		t.Fatalf("expected the first rule to own the event, got %+v", message)
+	}
+	if _, ok := receive(t, receiver, 150*time.Millisecond); ok {
+		t.Fatal("lower-priority rules must not fire after a match")
+	}
+}
+
 func TestConsumerSendsIntAndFloat(t *testing.T) {
 	receiver, port := startReceiver(t)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -162,11 +189,14 @@ func TestInvalidRules(t *testing.T) {
 }
 
 func TestRuleMatchesMultipleScopes(t *testing.T) {
-	rule := compiledRule{OSCRule: config.OSCRule{
-		Enabled:   true,
-		Platforms: []string{"bilibili", "kuaishou"},
-		Kind:      "gift",
-	}}
+	rule := compiledRule{
+		OSCRule: config.OSCRule{
+			Enabled:   true,
+			Platforms: []string{"bilibili", "kuaishou"},
+			Kind:      "gift",
+		},
+		match: matcher.Rule{Platforms: []string{"bilibili", "kuaishou"}, Kind: "gift"},
+	}
 	cases := []struct {
 		name    string
 		message domain.Message

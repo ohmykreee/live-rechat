@@ -13,6 +13,7 @@ import (
 const directSource = "web"
 
 func (s *Source) emitFeed(rt source.Runtime, feed feedPush) {
+	s.emitWatchingStats(rt, feed.DisplayWatchingCount)
 	now := time.Now()
 	common := map[string]any{
 		"watching_count": feed.DisplayWatchingCount,
@@ -144,6 +145,7 @@ func (s *Source) emitFeed(rt source.Runtime, feed feedPush) {
 }
 
 func (s *Source) emitWatching(rt source.Runtime, list watchingList) {
+	s.emitWatchingStats(rt, list.DisplayWatchingCount)
 	limit := 50
 	for index, watched := range list.Users {
 		if index >= limit {
@@ -171,6 +173,26 @@ func (s *Source) emitWatching(rt source.Runtime, list watchingList) {
 		}
 		rt.Emit(event)
 	}
+}
+
+// emitWatchingStats publishes the platform-provided viewer count without
+// creating a message or mapping.
+func (s *Source) emitWatchingStats(rt source.Runtime, display string) {
+	text := strings.TrimSpace(display)
+	if text == "" {
+		return
+	}
+	online, _ := strconv.Atoi(text)
+	rt.Emit(domain.Event{
+		Platform:   domain.PlatformKuaishou,
+		Source:     directSource,
+		OccurredAt: time.Now(),
+		Room: &domain.RoomStats{
+			Online: online,
+			Text:   text,
+			Metric: domain.RoomMetricWatching,
+		},
+	})
 }
 
 func toUser(info userInfo) domain.User {

@@ -10,7 +10,7 @@
   import { cn, shortTime } from '$lib/utils';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
-  import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
+  import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
   import { Input } from '$lib/components/ui/input';
   import { Label } from '$lib/components/ui/label';
   import { Switch } from '$lib/components/ui/switch';
@@ -33,6 +33,7 @@
   const visibleSources = $derived(
     (liveState?.sources ?? []).filter((source) => source.id === 'bilibili' || source.id === 'kuaishou')
   );
+  const riskSources = $derived(visibleSources.filter((source) => source.risk_control));
 
   function methodLabel(source: SourceStatus): string {
     const key = `method.${source.platform}.${source.method}`;
@@ -60,6 +61,16 @@
 </script>
 
 <div class="space-y-5">
+  {#if riskSources.length > 0}
+    <div class="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-destructive">
+      <TriangleAlert class="mt-0.5 size-4 shrink-0" />
+      <div>
+        <p class="text-sm font-medium">{t('input.riskControlTitle')}</p>
+        <p class="mt-0.5 text-xs">{t('input.riskControlHint')}</p>
+      </div>
+    </div>
+  {/if}
+
   <Tabs bind:value={platformTab} class="gap-4">
     <TabsList variant="line" class="w-full justify-start overflow-x-auto overflow-y-hidden border-b pb-[5px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <TabsTrigger value="bilibili" class="flex-none gap-2 px-3">
@@ -76,12 +87,12 @@
       <Card>
         <CardHeader>
           <div class="space-y-1">
-            <CardTitle>{t('input.bilibili.title')}</CardTitle>
+            <div class="flex items-center gap-4">
+              <CardTitle>{t('input.bilibili.title')}</CardTitle>
+              <Switch bind:checked={config.sources.bilibili.enabled} aria-label={t('input.bilibili.title')} />
+            </div>
             <CardDescription>{t('input.bilibili.description')}</CardDescription>
           </div>
-          <CardAction>
-            <Switch bind:checked={config.sources.bilibili.enabled} aria-label={t('input.bilibili.title')} />
-          </CardAction>
         </CardHeader>
         <CardContent class="space-y-5">
           <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-2">
@@ -189,12 +200,12 @@
       <Card>
         <CardHeader>
           <div class="space-y-1">
-            <CardTitle>{t('input.kuaishou.title')}</CardTitle>
+            <div class="flex items-center gap-4">
+              <CardTitle>{t('input.kuaishou.title')}</CardTitle>
+              <Switch bind:checked={config.sources.kuaishou.enabled} aria-label={t('input.kuaishou.title')} />
+            </div>
             <CardDescription>{t('input.kuaishou.description')}</CardDescription>
           </div>
-          <CardAction>
-            <Switch bind:checked={config.sources.kuaishou.enabled} aria-label={t('input.kuaishou.title')} />
-          </CardAction>
         </CardHeader>
         <CardContent class="space-y-5">
           <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-2">

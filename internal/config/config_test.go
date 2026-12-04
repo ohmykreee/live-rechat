@@ -26,6 +26,8 @@ func TestValidation(t *testing.T) {
 		want   string
 	}{
 		{"port", func(c *Config) { c.Server.Port = 0 }, "网页端口"},
+		{"app theme", func(c *Config) { c.App.Theme = "sepia" }, "应用主题"},
+		{"web theme", func(c *Config) { c.Consumers.Web.Theme = "sepia" }, "弹幕层主题"},
 		{"bilibili room", func(c *Config) { c.Sources.Bilibili.Enabled = true; c.Sources.Bilibili.Method = "web" }, "直播间号"},
 		{"bilibili method", func(c *Config) { c.Sources.Bilibili.Enabled = true; c.Sources.Bilibili.Method = "invalid" }, "B 站采集方式"},
 		{"kuaishou relay", func(c *Config) {
@@ -53,6 +55,22 @@ func TestValidation(t *testing.T) {
 			c.Consumers.OSC.Enabled = true
 			c.Consumers.OSC.Rules = []OSCRule{{ID: "x", Name: "x", Kind: "paid_top", ContentRegex: "(", Param: "SC", ValueType: "bool", Value: "true"}}
 		}, "正则表达式无效"},
+		{"highlight history", func(c *Config) { c.Consumers.Web.Highlight.History = 0 }, "醒目消息保留条数"},
+		{"highlight platform", func(c *Config) {
+			c.Consumers.Web.Highlight.Rules = []WebHighlightRule{{ID: "x", Name: "x", Kind: "gift"}}
+		}, "至少选择一个平台"},
+		{"highlight kind", func(c *Config) {
+			c.Consumers.Web.Highlight.Rules = []WebHighlightRule{{ID: "x", Name: "x", Platforms: []string{"bilibili"}}}
+		}, "消息类型无效"},
+		{"highlight message regex", func(c *Config) {
+			c.Consumers.Web.Highlight.Rules = []WebHighlightRule{{ID: "x", Name: "x", Platforms: []string{"bilibili"}, Kind: "message"}}
+		}, "普通弹幕需要填写正则"},
+		{"highlight invalid regex", func(c *Config) {
+			c.Consumers.Web.Highlight.Rules = []WebHighlightRule{{ID: "x", Name: "x", Platforms: []string{"bilibili"}, Kind: "paid_top", ContentRegex: "("}}
+		}, "醒目消息“x”的正则表达式无效"},
+		{"highlight amount", func(c *Config) {
+			c.Consumers.Web.Highlight.Rules = []WebHighlightRule{{ID: "x", Name: "x", Platforms: []string{"bilibili"}, Kind: "gift", MinAmount: 9, MaxAmount: 2}}
+		}, "最低金额不能大于最高金额"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -173,6 +191,35 @@ func TestExampleConfig(t *testing.T) {
 	}
 	if cfg.Server.Port != DefaultPort {
 		t.Fatalf("unexpected example port %d", cfg.Server.Port)
+	}
+}
+
+func TestHighlightRoundTrip(t *testing.T) {
+	cfg := Default()
+	cfg.Consumers.Web.Highlight = WebHighlightConfig{
+		Enabled: true, History: 3,
+		Rules: []WebHighlightRule{{
+			ID: "gift", Name: "高额礼物", Enabled: true,
+			Platforms: []string{"bilibili"}, Kind: "gift", MappingID: "mapping-gift",
+			MinAmount: 10, MaxAmount: 100,
+		}},
+	}
+	normalize(&cfg)
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	var loaded Config
+	if _, err := toml.DecodeFile(path, &loaded); err != nil {
+		t.Fatal(err)
+	}
+	highlight := loaded.Consumers.Web.Highlight
+	if !highlight.Enabled || highlight.History != 3 || len(highlight.Rules) != 1 {
+		t.Fatalf("unexpected highlight config: %+v", highlight)
+	}
+	rule := highlight.Rules[0]
+	if rule.ID != "gift" || rule.Kind != "gift" || rule.MinAmount != 10 || rule.MaxAmount != 100 {
+		t.Fatalf("unexpected highlight rule: %+v", rule)
 	}
 }
 

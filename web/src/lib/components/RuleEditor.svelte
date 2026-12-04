@@ -2,6 +2,7 @@
   import type { Mapping, OSCRule } from '$lib/types';
   import { KINDS, PLATFORMS } from '$lib/types';
   import { t } from '$lib/i18n';
+  import { contentRegexApplies, selectableMappings } from '$lib/match-rule';
   import {
     Dialog,
     DialogContent,
@@ -21,6 +22,7 @@
     SelectValue
   } from '$lib/components/ui/select';
   import { Switch } from '$lib/components/ui/switch';
+  import MappingSelect from '$lib/components/MappingSelect.svelte';
 
   type Props = {
     open?: boolean;
@@ -34,13 +36,7 @@
 
   let { open = $bindable(false), rule, mappings, editing, onSave, onCancel, onDelete }: Props = $props();
 
-  const availableMappings = $derived(
-    mappings.filter((mapping) => {
-      if (rule.platforms.length > 0 && !rule.platforms.includes(mapping.platform)) return false;
-      if (rule.kind && mapping.kind !== rule.kind) return false;
-      return true;
-    })
-  );
+  const availableMappings = $derived(selectableMappings(mappings, rule.platforms, rule.kind));
 
   function clearUnavailableMapping(): void {
     if (!rule.mapping_id) return;
@@ -58,15 +54,10 @@
 
   function selectKind(value: string): void {
     rule.kind = value;
-    if (value !== 'message' && value !== 'paid_top') {
+    if (!contentRegexApplies(value)) {
       rule.content_regex = '';
     }
     clearUnavailableMapping();
-  }
-
-  function mappingLabel(): string {
-    const mapping = mappings.find((item) => item.id === rule.mapping_id);
-    return mapping?.name || t('consumers.osc.mappingAny');
   }
 
   function typeLabel(): string {
@@ -90,7 +81,7 @@
     </DialogHeader>
 
     <div class="max-h-[60vh] space-y-5 overflow-y-auto pr-1">
-      <div class="flex items-center justify-between gap-4 rounded-lg border p-3">
+      <div class="flex items-center gap-4 rounded-lg border p-3">
         <div>
           <p class="text-sm font-medium">{t('consumers.osc.ruleEnabled')}</p>
           <p class="mt-0.5 text-xs text-muted-foreground">{t('consumers.osc.saveHint')}</p>
@@ -154,21 +145,14 @@
 
         <div class="space-y-2 sm:col-span-2">
           <Label for="rule-mapping">{t('consumers.osc.ruleMapping')}</Label>
-          <Select
-            type="single"
-            value={rule.mapping_id || '__any__'}
-            onValueChange={(value: string) => (rule.mapping_id = value === '__any__' ? '' : value)}
-          >
-            <SelectTrigger id="rule-mapping" class="w-full">
-              <SelectValue placeholder={t('consumers.osc.mappingAny')}>{mappingLabel()}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__any__" label={t('consumers.osc.mappingAny')}>{t('consumers.osc.mappingAny')}</SelectItem>
-              {#each availableMappings as mapping (mapping.id)}
-                <SelectItem value={mapping.id} label={mapping.name}>{mapping.name}</SelectItem>
-              {/each}
-            </SelectContent>
-          </Select>
+          <MappingSelect
+            id="rule-mapping"
+            bind:value={rule.mapping_id}
+            {mappings}
+            platforms={rule.platforms}
+            kind={rule.kind}
+            anyLabel={t('consumers.osc.mappingAny')}
+          />
           <p class="text-xs text-muted-foreground">
             {availableMappings.length === 0 ? t('consumers.osc.noMappings') : t('consumers.osc.ruleMappingHint')}
           </p>

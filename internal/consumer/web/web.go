@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"reflect"
 	"sync"
 	"time"
 
@@ -16,13 +17,17 @@ import (
 )
 
 type Consumer struct {
-	mu       sync.RWMutex
-	cfg      config.WebConfig
-	logger   *slog.Logger
-	history  []domain.Message
-	present  []domain.Present
-	clients  map[*client]struct{}
-	accepted uint64
+	mu             sync.RWMutex
+	cfg            config.WebConfig
+	logger         *slog.Logger
+	history        []domain.Message
+	highlights     []domain.Message
+	highlightRules []compiledHighlightRule
+	highlightOn    bool
+	present        []domain.Present
+	stats          []domain.RoomStats
+	clients        map[*client]struct{}
+	accepted       uint64
 }
 
 type client struct {
@@ -31,19 +36,24 @@ type client struct {
 }
 
 type OverlayConfig struct {
-	Enabled     bool `json:"enabled"`
-	ShowPresent bool `json:"show_present"`
-	FontSize    int  `json:"font_size"`
-	Animation   bool `json:"animation"`
-	Compact     bool `json:"compact"`
-	MaxMessages int  `json:"max_messages"`
+	Enabled          bool   `json:"enabled"`
+	Theme            string `json:"theme"`
+	ShowPresent      bool   `json:"show_present"`
+	FontSize         int    `json:"font_size"`
+	Animation        bool   `json:"animation"`
+	Compact          bool   `json:"compact"`
+	MaxMessages      int    `json:"max_messages"`
+	Highlight        bool   `json:"highlight_enabled"`
+	HighlightHistory int    `json:"highlight_history"`
 }
 
 type Snapshot struct {
-	Type     string           `json:"type"`
-	Config   OverlayConfig    `json:"config"`
-	Messages []domain.Message `json:"messages"`
-	Present  []domain.Present `json:"present"`
+	Type       string             `json:"type"`
+	Config     OverlayConfig      `json:"config"`
+	Messages   []domain.Message   `json:"messages"`
+	Highlights []domain.Message   `json:"highlights"`
+	Present    []domain.Present   `json:"present"`
+	Stats      []domain.RoomStats `json:"stats"`
 }
 
 type Status struct {
@@ -58,11 +68,15 @@ func New(cfg config.WebConfig, logger *slog.Logger) *Consumer {
 		logger = slog.Default()
 	}
 	return &Consumer{
-		cfg:     cfg,
-		logger:  logger,
-		history: []domain.Message{},
-		present: []domain.Present{},
-		clients: map[*client]struct{}{},
+		cfg:            cfg,
+		logger:         logger,
+		history:        []domain.Message{},
+		highlights:     []domain.Message{},
+		highlightRules: compileHighlightRules(cfg.Highlight.Rules),
+		highlightOn:    cfg.Highlight.Enabled && highlightActive(cfg.Highlight.Rules),
+		present:        []domain.Present{},
+		stats:          []domain.RoomStats{},
+		clients:        map[*client]struct{}{},
 	}
 }
 
@@ -76,22 +90,25 @@ func (c *Consumer) Consume(message domain.Message) {
 		c.mu.Unlock()
 		return
 	}
-	c.history = append(c.history, message)
-	if max := c.cfg.MaxMessages; max > 0 && len(c.history) > max {
-		c.history = c.history[len(c.history)-max:]
-	}
+	c.history = trimMessages(append(c.history, message), c.cfg.MaxMessages)
 	c.accepted++
 	payload, _ := json.Marshal(map[string]any{"type": "message", "message": message})
 	c.broadcastLocked(payload)
+	if c.highlightOn && highlightMatches(c.highlightRules, message) {
+		c.highlights = trimMessages(append(c.highlights, message), c.cfg.Highlight.History)
+		highlightPayload, _ := json.Marshal(map[string]any{"type": "highlight", "message": message})
+		c.broadcastLocked(highlightPayload)
+	}
 	c.mu.Unlock()
 }
 
-func (c *Consumer) PresenceChanged(present []domain.Present) {
+func (c *Consumer) PresenceChanged(present []domain.Present, stats []domain.RoomStats) {
 	c.mu.Lock()
 	c.present = present
+	c.stats = stats
 	enabled := c.cfg.Enabled
 	if enabled {
-		payload, _ := json.Marshal(map[string]any{"type": "presence", "present": present})
+		payload, _ := json.Marshal(map[string]any{"type": "presence", "present": present, "stats": stats})
 		c.broadcastLocked(payload)
 	}
 	c.mu.Unlock()
@@ -103,27 +120,37 @@ func (c *Consumer) Apply(cfg config.WebConfig) {
 	c.mu.Lock()
 	previous := c.cfg
 	reset := !previous.Enabled && cfg.Enabled || !sameFilters(previous.Filters, cfg.Filters)
+	highlightReset := reset ||
+		previous.Highlight.Enabled != cfg.Highlight.Enabled ||
+		!reflect.DeepEqual(previous.Highlight.Rules, cfg.Highlight.Rules)
 	c.cfg = cfg
+	c.highlightOn = cfg.Highlight.Enabled && highlightActive(cfg.Highlight.Rules)
+	c.highlightRules = compileHighlightRules(cfg.Highlight.Rules)
 	if reset {
 		c.history = []domain.Message{}
 	}
-	if max := cfg.MaxMessages; max > 0 && len(c.history) > max {
-		c.history = c.history[len(c.history)-max:]
+	if highlightReset {
+		c.highlights = []domain.Message{}
 	}
+	c.history = trimMessages(c.history, cfg.MaxMessages)
+	c.highlights = trimMessages(c.highlights, cfg.Highlight.History)
 	overlayConfig := overlayConfig(cfg)
 	var payload []byte
 	if cfg.Enabled {
 		payload, _ = json.Marshal(map[string]any{
-			"type":    "config",
-			"config":  overlayConfig,
-			"reset":   reset,
-			"present": c.present,
+			"type":            "config",
+			"config":          overlayConfig,
+			"reset":           reset,
+			"highlight_reset": highlightReset,
+			"present":         c.present,
+			"stats":           c.stats,
 		})
 	} else {
 		payload, _ = json.Marshal(map[string]any{
-			"type":   "config",
-			"config": overlayConfig,
-			"reset":  reset,
+			"type":            "config",
+			"config":          overlayConfig,
+			"reset":           reset,
+			"highlight_reset": highlightReset,
 		})
 	}
 	c.broadcastLocked(payload)
@@ -177,13 +204,19 @@ func (c *Consumer) ServeWS(w http.ResponseWriter, r *http.Request) {
 func (c *Consumer) snapshotLocked() Snapshot {
 	messages := make([]domain.Message, len(c.history))
 	copy(messages, c.history)
+	highlights := make([]domain.Message, len(c.highlights))
+	copy(highlights, c.highlights)
 	present := make([]domain.Present, len(c.present))
 	copy(present, c.present)
+	stats := make([]domain.RoomStats, len(c.stats))
+	copy(stats, c.stats)
 	return Snapshot{
-		Type:     "snapshot",
-		Config:   overlayConfig(c.cfg),
-		Messages: messages,
-		Present:  present,
+		Type:       "snapshot",
+		Config:     overlayConfig(c.cfg),
+		Messages:   messages,
+		Highlights: highlights,
+		Present:    present,
+		Stats:      stats,
 	}
 }
 
@@ -256,13 +289,23 @@ func (c *Consumer) removeClientLocked(client *client) {
 
 func overlayConfig(cfg config.WebConfig) OverlayConfig {
 	return OverlayConfig{
-		Enabled:     cfg.Enabled,
-		ShowPresent: cfg.ShowPresent,
-		FontSize:    cfg.FontSize,
-		Animation:   cfg.Animation,
-		Compact:     cfg.Compact,
-		MaxMessages: cfg.MaxMessages,
+		Enabled:          cfg.Enabled,
+		Theme:            cfg.Theme,
+		ShowPresent:      cfg.ShowPresent,
+		FontSize:         cfg.FontSize,
+		Animation:        cfg.Animation,
+		Compact:          cfg.Compact,
+		MaxMessages:      cfg.MaxMessages,
+		Highlight:        cfg.Highlight.Enabled && highlightActive(cfg.Highlight.Rules),
+		HighlightHistory: cfg.Highlight.History,
 	}
+}
+
+func trimMessages(messages []domain.Message, limit int) []domain.Message {
+	if limit > 0 && len(messages) > limit {
+		return messages[len(messages)-limit:]
+	}
+	return messages
 }
 
 func filterAllows(filters map[string]map[string]bool, platform string, kind domain.Kind) bool {

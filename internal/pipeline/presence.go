@@ -13,6 +13,7 @@ import (
 type PresenceTracker struct {
 	mu    sync.Mutex
 	items map[string]domain.Present
+	stats map[string]domain.RoomStats
 	ttl   time.Duration
 	limit int
 }
@@ -24,7 +25,7 @@ func NewPresenceTracker(ttl time.Duration, limit int) *PresenceTracker {
 	if limit <= 0 {
 		limit = 50
 	}
-	return &PresenceTracker{items: map[string]domain.Present{}, ttl: ttl, limit: limit}
+	return &PresenceTracker{items: map[string]domain.Present{}, stats: map[string]domain.RoomStats{}, ttl: ttl, limit: limit}
 }
 
 func (p *PresenceTracker) Configure(ttl time.Duration, limit int) {
@@ -91,6 +92,50 @@ func selfOrZero(value, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+// UpdateStats records the latest room-level metric for a platform. It returns
+// true when the visible value changed.
+func (p *PresenceTracker) UpdateStats(platform string, stats domain.RoomStats) bool {
+	if platform == "" || (stats.Text == "" && stats.Online <= 0) {
+		return false
+	}
+	stats.Platform = platform
+	stats.UpdatedAt = time.Now()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	previous, exists := p.stats[platform]
+	if exists && previous.Online == stats.Online && previous.Text == stats.Text && previous.Metric == stats.Metric {
+		return false
+	}
+	p.stats[platform] = stats
+	return true
+}
+
+// Stats returns the latest room metrics in platform display order.
+func (p *PresenceTracker) Stats() []domain.RoomStats {
+	p.mu.Lock()
+	items := make([]domain.RoomStats, 0, len(p.stats))
+	for _, item := range p.stats {
+		items = append(items, item)
+	}
+	p.mu.Unlock()
+	rank := map[string]int{domain.PlatformBilibili: 0, domain.PlatformKuaishou: 1}
+	sort.SliceStable(items, func(i, j int) bool {
+		ri, iok := rank[items[i].Platform]
+		rj, jok := rank[items[j].Platform]
+		if !iok {
+			ri = len(rank)
+		}
+		if !jok {
+			rj = len(rank)
+		}
+		if ri != rj {
+			return ri < rj
+		}
+		return items[i].Platform < items[j].Platform
+	})
+	return items
 }
 
 // Touch extends TTL only for someone already present.

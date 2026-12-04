@@ -1,8 +1,11 @@
 package bilibili
 
 import (
+	"encoding/base64"
 	"strconv"
 	"strings"
+
+	"google.golang.org/protobuf/encoding/protowire"
 
 	"ohmykreee/live-rechat/internal/domain"
 )
@@ -45,6 +48,9 @@ func (p *parser) interact(root map[string]any) []domain.Event {
 	data := mapAt(root, "data")
 	if data == nil {
 		return []domain.Event{}
+	}
+	if pb := stringAt(data, "pb"); pb != "" {
+		return p.interactV2(pb)
 	}
 	msgType := int(intAt(data, "msg_type"))
 	guardLevel := int(intAt(data, "guard_level"))
@@ -95,6 +101,152 @@ func (p *parser) interact(root map[string]any) []domain.Event {
 	event.Metadata["msg_type"] = msgType
 	event.Metadata["guard_level"] = guardLevel
 	return []domain.Event{event}
+}
+
+// interactV2 decodes the protobuf payload used by INTERACT_WORD_V2. Only the
+// fields needed for presence and interaction messages are read.
+func (p *parser) interactV2(encoded string) []domain.Event {
+	raw, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return nil
+	}
+	var uid uint64
+	var uname string
+	var msgType int64
+	var medalLevel int64
+	var medalName string
+	for len(raw) > 0 {
+		field, wireType, n := protowire.ConsumeTag(raw)
+		if n < 0 {
+			return nil
+		}
+		raw = raw[n:]
+		switch field {
+		case 1:
+			value, size := protowire.ConsumeVarint(raw)
+			if size < 0 {
+				return nil
+			}
+			uid = value
+			raw = raw[size:]
+		case 2:
+			value, size := protowire.ConsumeString(raw)
+			if size < 0 {
+				return nil
+			}
+			uname = value
+			raw = raw[size:]
+		case 5:
+			value, size := protowire.ConsumeVarint(raw)
+			if size < 0 {
+				return nil
+			}
+			msgType = int64(value)
+			raw = raw[size:]
+		case 9:
+			value, size := protowire.ConsumeBytes(raw)
+			if size < 0 {
+				return nil
+			}
+			medalLevel, medalName = parseInteractMedal(value)
+			raw = raw[size:]
+		default:
+			size := protowire.ConsumeFieldValue(field, wireType, raw)
+			if size < 0 {
+				return nil
+			}
+			raw = raw[size:]
+		}
+	}
+	if strings.TrimSpace(uname) == "" {
+		return nil
+	}
+	user := domain.User{
+		ID:        strconv.FormatUint(uid, 10),
+		Name:      uname,
+		RoleLabel: roleLabel(0, int(medalLevel), medalName),
+	}
+	if user.ID == "0" {
+		user.ID = ""
+	}
+	now := p.now()
+	base := func(kind domain.Kind) domain.Event {
+		return domain.Event{
+			Platform:   domain.PlatformBilibili,
+			Source:     p.source,
+			Kind:       kind,
+			User:       user,
+			OccurredAt: now,
+			Metadata: map[string]any{
+				"msg_type":        msgType,
+				"fan_medal_level": medalLevel,
+				"fan_medal_name":  medalName,
+			},
+		}
+	}
+	switch msgType {
+	case 1:
+		event := base(domain.KindEnter)
+		event.SourceID, event.Descriptor = enterIdentity(0, int(medalLevel), medalName)
+		event.Role = event.Descriptor
+		event.Action = "进入直播间"
+		return []domain.Event{event}
+	case 2, 3, 4, 5:
+		sourceID, descriptor, action := "", "", ""
+		switch msgType {
+		case 2:
+			sourceID, descriptor, action = "follow", "关注主播", "关注了主播"
+		case 3:
+			sourceID, descriptor, action = "share", "分享直播间", "分享了直播间"
+		case 4:
+			sourceID, descriptor, action = "special_follow", "特别关注", "特别关注了主播"
+		case 5:
+			sourceID, descriptor, action = "mutual_follow", "互相关注", "与主播互相关注"
+		}
+		event := base(domain.KindInteraction)
+		event.SourceID = sourceID
+		event.Descriptor = descriptor
+		event.Action = action
+		event.Count = 1
+		return []domain.Event{event}
+	default:
+		return nil
+	}
+}
+
+func parseInteractMedal(raw []byte) (int64, string) {
+	var level int64
+	var name string
+	for len(raw) > 0 {
+		field, wireType, n := protowire.ConsumeTag(raw)
+		if n < 0 {
+			return 0, ""
+		}
+		raw = raw[n:]
+		switch field {
+		case 2:
+			value, size := protowire.ConsumeVarint(raw)
+			if size < 0 {
+				return 0, ""
+			}
+			level = int64(value)
+			raw = raw[size:]
+		case 3:
+			value, size := protowire.ConsumeString(raw)
+			if size < 0 {
+				return 0, ""
+			}
+			name = value
+			raw = raw[size:]
+		default:
+			size := protowire.ConsumeFieldValue(field, wireType, raw)
+			if size < 0 {
+				return 0, ""
+			}
+			raw = raw[size:]
+		}
+	}
+	return level, name
 }
 
 func (p *parser) welcome(root map[string]any) []domain.Event {
@@ -152,6 +304,36 @@ func (p *parser) entryEffect(root map[string]any) []domain.Event {
 	event.Action = "进入直播间"
 	event.Metadata["privilege_type"] = level
 	return []domain.Event{event}
+}
+
+// onlineStats emits room-level viewer count. It deliberately has no kind or
+// user: the middle layer treats it as room information, not a message.
+func (p *parser) onlineStats(root map[string]any) []domain.Event {
+	data := mapAt(root, "data")
+	if data == nil {
+		return nil
+	}
+	count := int(intAt(data, "online_count"))
+	if count <= 0 {
+		count = int(intAt(data, "count"))
+	}
+	text := stringAt(data, "online_count_text")
+	if text == "" {
+		text = stringAt(data, "count_text")
+	}
+	if count <= 0 && text == "" {
+		return nil
+	}
+	return []domain.Event{{
+		Platform:   domain.PlatformBilibili,
+		Source:     p.source,
+		OccurredAt: p.now(),
+		Room: &domain.RoomStats{
+			Online: count,
+			Text:   text,
+			Metric: domain.RoomMetricOnline,
+		},
+	}}
 }
 
 func (p *parser) like(root map[string]any) []domain.Event {

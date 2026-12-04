@@ -119,6 +119,9 @@ func (s *Source) handleRelayEnvelope(envelope map[string]any, rt source.Runtime)
 	}
 	content := stringField(data, "Content", "content", "Msg", "msg", "Comment", "comment")
 	now := time.Now()
+	if count := stringField(data, "WatchingCount", "watchingCount", "OnlineCount", "onlineCount", "ViewerCount", "viewerCount"); count != "" {
+		s.emitWatchingStats(rt, count)
+	}
 
 	switch {
 	case typeName == "chat" || typeNumber == 3:

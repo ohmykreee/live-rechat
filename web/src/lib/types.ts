@@ -1,4 +1,5 @@
 export type Kind = 'message' | 'paid_top' | 'gift' | 'interaction' | 'membership' | 'enter';
+export type ThemePreference = 'auto' | 'light' | 'dark';
 export type Platform = 'bilibili' | 'kuaishou' | 'demo';
 export type OSCRuleValueType = 'bool' | 'int' | 'float';
 
@@ -6,6 +7,7 @@ export interface AppConfig {
   schema_version: number;
   app: {
     debug: boolean;
+    theme: ThemePreference;
     log_level: string;
     log_output: 'stdout' | 'file';
     log_dir: string;
@@ -43,12 +45,14 @@ export interface AppConfig {
   consumers: {
     web: {
       enabled: boolean;
+      theme: ThemePreference;
       max_messages: number;
       show_present: boolean;
       font_size: number;
       animation: boolean;
       compact: boolean;
       filters: Record<string, Record<Kind, boolean>>;
+      highlight: WebHighlightConfig;
     };
     osc: {
       enabled: boolean;
@@ -64,6 +68,24 @@ export interface AppConfig {
     login_timeout_ms: number;
     debug_port: number;
   };
+}
+
+export interface WebHighlightConfig {
+  enabled: boolean;
+  history: number;
+  rules: WebHighlightRule[];
+}
+
+export interface WebHighlightRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  platforms: string[];
+  kind: string;
+  mapping_id: string;
+  content_regex: string;
+  min_amount: number;
+  max_amount: number;
 }
 
 export interface OSCRule {
@@ -102,6 +124,7 @@ export interface SourceStatus {
   detail?: string;
   last_error?: string;
   warnings?: string[];
+  risk_control?: boolean;
   since: string;
   last_event_at?: string;
   attempts: number;
@@ -109,11 +132,14 @@ export interface SourceStatus {
 
 export interface OverlayConfig {
   enabled: boolean;
+  theme: ThemePreference;
   show_present: boolean;
   font_size: number;
   animation: boolean;
   compact: boolean;
   max_messages: number;
+  highlight_enabled: boolean;
+  highlight_history: number;
 }
 
 export interface User {
@@ -165,6 +191,14 @@ export interface Present {
   label?: string;
   color?: string;
   last_seen: string;
+}
+
+export interface RoomStats {
+  platform: Platform;
+  online?: number;
+  text?: string;
+  metric?: string;
+  updated_at?: string;
 }
 
 export interface WebStatus {

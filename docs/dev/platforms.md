@@ -6,9 +6,11 @@
 
 1. 用 `room_init` 把短号转换为真实房间号；允许直接输入数字或直播间地址。
 2. 获取匿名指纹（`buvid3/buvid4`），然后用 WBI 签名访问 `getDanmuInfo`。WBI 的 `wts` 和 `w_rid` 由 `internal/source/bilibili/wbi.go` 生成。
-3. 连接返回的 `wss://<host>:<wss_port>/sub`，发送 JSON 认证包，开启 25 秒协议心跳，读循环处理压缩帧。
-4. 解析部分覆盖：`DANMU_MSG`、`SUPER_CHAT_MESSAGE*`、`SEND_GIFT`、`GUARD_BUY`、`INTERACT_WORD*`、`WELCOME*`、`ENTRY_EFFECT`、`LIKE_INFO_V3_CLICK`。
+3. 连接返回的 `wss://<host>:<wss_port>/sub`，发送 JSON 认证包，开启 25 秒协议心跳，读循环处理压缩帧。认证包的 `uid` 必须取登录 Cookie 里的 `DedeUserID`；带着登录 Cookie 却发送 `uid=0` 会被服务端立即断开（close 1006），表现为“已连接”后一两秒就重连。
+4. 解析部分覆盖：`DANMU_MSG`、`SUPER_CHAT_MESSAGE*`、`SEND_GIFT`、`GUARD_BUY`、`INTERACT_WORD*`、`WELCOME*`、`ENTRY_EFFECT`、`LIKE_INFO_V3_CLICK`、`ONLINE_RANK_COUNT`。
 5. 礼物金额按金瓜子 `total_coin / 1000` 折算为 CNY；醒目留言使用原价 CNY；官方礼物金额只在平台提供时写入 metadata。
+6. `ONLINE_RANK_COUNT` 作为平台在线人数写入房间统计，不创建消息。
+7. `INTERACT_WORD_V2` 的 `data.pb` 是 base64 protobuf；解码 uid、用户名、`msg_type` 和粉丝牌后生成进场/关注/分享事件，用于在场名单。
 6. 支持 `PROTOCOL_VERSION 2`（zlib）和 `3`（brotli）压缩包；固定协议测试在 `protocol_test.go` 等测试中覆盖。
 
 WBI 签名依赖 `nav` 返回的当前密钥，密钥会轮换；不能写死。`-352` 通常表示风控/未登录，应提示用户更新登录信息，而不是无限重试。
@@ -36,15 +38,17 @@ WBI 签名依赖 `nav` 返回的当前密钥，密钥会轮换；不能写死。
 
 ### 直接连接（`method = "web"`）
 
-1. 解析直播链接/短链/快手号，获取 `principalId`。优先读取直播间详情公开接口，失败时读取页面初始状态。
-2. 读取 `liveStreamId`、`token` 和 `websocketUrls`；缺失时尝试 websocket info 接口。
-3. 打开 WebSocket，发送 protobuf 编码的进入房间消息，20 秒心跳。
-4. 外层 `SocketMessage` 字段：1 payloadType、2 compressionType、3 payload。支持无压缩、gzip、AES（协议固定密钥与 IV，来自网页客户端 bundle）。
-5. `SC_FEED_PUSH(310)` 解析评论、点赞、分享、礼物、系统通知；`SC_LIVE_WATCHING_LIST(340)` 生成 `presence_snapshot=true` 的进场事件，仅刷新在场名单。
-6. 礼物名称来自 `https://v.m.chenzhongtech.com/rest/wd/live/gift/all`，进程内缓存。金额按 `unitPrice * count / 10` 折算为 CNY。
-7. 关注和部分身份事件不在公开推流里，适配器不会伪造。
+1. 解析直播链接/短链/快手号，获取 `principalId`。优先读取直播间详情公开接口，失败时读取页面初始状态；页面初始状态里的裸 `undefined` 会先归一化为 `null`，否则 Go 的 JSON 解码会直接失败。
+2. 请求同时带上 `kww`（取 Cookie 里的 `kwfv1`）和 `caver=2`；缺少 `kww` 时直播间详情会表现成 `result=2`/“未开播”。
+3. 读取 `liveStreamId`、`token` 和 `websocketUrls`；缺失时尝试 websocket info 接口。`websocketinfo` 返回 `result=2` 表示平台风控或登录态失效，不是普通网络错误；控制台会显示可操作的提示，并保持重试。
+4. 打开 WebSocket，发送 protobuf 编码的进入房间消息，20 秒心跳。
+5. 外层 `SocketMessage` 字段：1 payloadType、2 compressionType、3 payload。支持无压缩、gzip、AES（协议固定密钥与 IV，来自网页客户端 bundle）。
+6. `SC_FEED_PUSH(310)` 解析评论、点赞、分享、礼物、系统通知；`SC_LIVE_WATCHING_LIST(340)` 生成 `presence_snapshot=true` 的进场事件，仅刷新在场名单。
+7. `displayWatchingCount` 作为平台观看数写入房间统计，不创建消息。
+8. 礼物名称来自 `https://v.m.chenzhongtech.com/rest/wd/live/gift/all`，进程内缓存。金额按 `unitPrice * count / 10` 折算为 CNY。
+9. 关注和部分身份事件不在公开推流里，适配器不会伪造。
 
-现实限制：快手网页接口有风控和结构变化，直接连接可能返回“未开播/操作太快/无可用连接”。遇到时引导用户使用转发服务。真实直播间验收需要用户提供可用账号/房间，当前协议层有离线样例测试。
+现实限制：快手网页接口有风控和结构变化，直接连接可能返回“未开播/操作太快/无可用连接”。`websocketinfo` 的 `result=2` 通常表示当前账号或 IP 被风控；控制台会在“直播平台”页显示提示，重新登录、切换网络或使用转发服务。真实直播间验收需要用户提供可用账号/房间，当前协议层有离线样例测试。
 
 ### 转发服务（`method = "relay"`）
 

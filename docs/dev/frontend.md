@@ -34,6 +34,9 @@
 - 配置文件与运行状态分别从 `/api/config`、`/api/state` 读取；保存后重新同步。
 - 配置对象在 `$state` 中做深拷贝保存，`dirty` 通过 JSON 快照比较。
 - 嵌套数值字段绑定组件 Input；新增组件时不得破坏数值类型（API 的反序列化会拒绝字符串数字）。
+- 主题使用 `ThemeSelect.svelte`（shadcn Tabs 分段控件）。控制台主题取 `app.theme`，弹幕层主题取 `consumers.web.theme`；`auto` 跟随浏览器 `prefers-color-scheme`，改动即时预览、保存后持久化。
+- VRChat OSC 与网页醒目区共用 `web/src/lib/match-rule.ts` 的匹配字段校验和样式过滤；样式下拉统一使用 `MappingSelect.svelte`，搜索只在已加载的样式列表内过滤。
+- 两个规则列表都支持拖动排序，顺序即匹配优先级；从上到下匹配，OSC 命中第一条后停止。拖动使用 Svelte `animate:flip` 与 `transition:fade`，悬停位置显示虚线占位；判定覆盖整个列表，拖到列表外释放时按位置落到第一条或最后一条。
 - 映射列表默认不显示 demo；后端 `include_demo=true` 只供调试。
 - API 用户错误显示后端可操作的中文提示。
 
@@ -47,17 +50,23 @@
 
 `/overlay` 是独立入口，通过 `/ws` 接收：
 
-- 首次：`{type:"snapshot", config, messages, present}`
+- 首次：`{type:"snapshot", config, messages, highlights, present, stats}`
 - 消息：`{type:"message", message}`
-- 在场：`{type:"presence", present}`
-- 设置变化：`{type:"config", config, reset, present}`
+- 醒目消息：`{type:"highlight", message}`
+- 在场：`{type:"presence", present, stats}`
+- 设置变化：`{type:"config", config, reset, highlight_reset, present, stats}`
 
 显示要求：
 
 - 透明背景（`html/body` 透明，不填充画布颜色）。
 - 消息从下往上排列，最多保留 `max_messages`；顶部显示在场名单。
+- `config.highlight_enabled` 为 true 时，弹幕层分为左右两栏：左侧仍是完整弹幕流，右侧是醒目消息区，保留最近 `highlight_history` 条匹配消息。为 false 时保持原来的单列弹幕流。
+- 右侧消息由消费层按 `consumers.web.highlight.rules` 匹配，规则字段与 VRChat OSC 规则一致（平台、类型、样式、金额、内容正则），但不发送 OSC。
 - 用户名称/事件标记使用消息样式颜色。
 - 在场名单、动画、字号、紧凑模式由消费层配置控制。
+- `stats` 是平台级在线信息，不创建消息样式：哔哩哔哩显示在线人数，快手显示观看数。`present` 是合并后的当前人员，按最近出现优先并受 `present_limit` 限制；人员颜色/名称继续使用进场消息样式。
+- 两个平台都有 `stats` 时，在场栏显示两枚平台胶囊，人员列表只渲染一份。
+- 左侧弹幕流和右侧醒目区在内容超出高度时使用独立滚动区域，默认跟随最新消息；仅向上滚动后暂停跟随。
 - 重新连接时使用快照，不依赖旧消息。
 
 ## 登录

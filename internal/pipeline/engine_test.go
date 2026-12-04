@@ -18,6 +18,7 @@ type captureSink struct {
 	mu       sync.Mutex
 	messages []domain.Message
 	present  []domain.Present
+	stats    []domain.RoomStats
 }
 
 func (s *captureSink) Consume(message domain.Message) {
@@ -26,9 +27,10 @@ func (s *captureSink) Consume(message domain.Message) {
 	s.mu.Unlock()
 }
 
-func (s *captureSink) PresenceChanged(present []domain.Present) {
+func (s *captureSink) PresenceChanged(present []domain.Present, stats []domain.RoomStats) {
 	s.mu.Lock()
 	s.present = present
+	s.stats = stats
 	s.mu.Unlock()
 }
 
@@ -36,6 +38,12 @@ func (s *captureSink) snapshot() ([]domain.Message, []domain.Present) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]domain.Message(nil), s.messages...), append([]domain.Present(nil), s.present...)
+}
+
+func (s *captureSink) statsSnapshot() []domain.RoomStats {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]domain.RoomStats(nil), s.stats...)
 }
 
 func newTestEngine(t *testing.T) (*Engine, *captureSink) {
@@ -165,6 +173,22 @@ func TestEnginePresenceAndSnapshotOnly(t *testing.T) {
 	stats := engine.Stats()
 	if stats.TotalOut != 1 || stats.Present != 2 {
 		t.Fatalf("unexpected stats: %+v", stats)
+	}
+}
+
+func TestEngineRoomStatsDoNotCreateMessages(t *testing.T) {
+	engine, sink := newTestEngine(t)
+	engine.Emit(domain.Event{
+		Platform: domain.PlatformBilibili, Source: "test",
+		Room: &domain.RoomStats{Online: 123, Text: "123", Metric: domain.RoomMetricOnline},
+	})
+	waitFor(t, func() bool { return len(sink.statsSnapshot()) == 1 })
+	messages, present := sink.snapshot()
+	if len(messages) != 0 || len(present) != 0 {
+		t.Fatalf("room stats must not create messages or present people: %+v / %+v", messages, present)
+	}
+	if stats := sink.statsSnapshot(); stats[0].Online != 123 || stats[0].Platform != domain.PlatformBilibili {
+		t.Fatalf("unexpected room stats: %+v", stats)
 	}
 }
 

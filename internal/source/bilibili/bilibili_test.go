@@ -3,11 +3,15 @@ package bilibili
 import (
 	"bytes"
 	"compress/zlib"
+	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/andybalholm/brotli"
+	"google.golang.org/protobuf/encoding/protowire"
 
 	"ohmykreee/live-rechat/internal/domain"
 )
@@ -175,6 +179,91 @@ func TestWithCookie(t *testing.T) {
 	got := withCookie("SESSDATA=abc; buvid3=old", map[string]string{"buvid3": "new", "buvid4": "v4"})
 	if got != "SESSDATA=abc; buvid3=old; buvid4=v4" {
 		t.Fatalf("unexpected cookie %q", got)
+	}
+}
+
+func TestCookieUID(t *testing.T) {
+	if got := cookieUID("SESSDATA=abc; DedeUserID=12345; buvid3=old"); got != 12345 {
+		t.Fatalf("unexpected uid %d", got)
+	}
+	for _, cookie := range []string{"", "SESSDATA=abc", "DedeUserID=abc", "DedeUserID=0", "DedeUserID=-3"} {
+		if got := cookieUID(cookie); got != 0 {
+			t.Fatalf("cookie %q should not produce uid %d", cookie, got)
+		}
+	}
+}
+
+func TestAuthPayloadUsesCookieUID(t *testing.T) {
+	var body map[string]any
+	if err := json.Unmarshal(authPayload("SESSDATA=abc; DedeUserID=12345; buvid3=old", 42, "token", "buvid"), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["uid"] != float64(12345) || body["roomid"] != float64(42) {
+		t.Fatalf("unexpected auth payload: %#v", body)
+	}
+	if body["key"] != "token" || body["buvid"] != "buvid" || body["protover"] != float64(3) {
+		t.Fatalf("auth payload lost connection fields: %#v", body)
+	}
+
+	anonymous := authPayload("buvid3=old", 42, "token", "buvid")
+	if err := json.Unmarshal(anonymous, &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["uid"] != float64(0) {
+		t.Fatalf("anonymous uid should be 0, got %#v", body["uid"])
+	}
+}
+
+func TestParseInteractWordV2(t *testing.T) {
+	var medal []byte
+	medal = protowire.AppendTag(medal, 2, protowire.VarintType)
+	medal = protowire.AppendVarint(medal, 7)
+	medal = protowire.AppendTag(medal, 3, protowire.BytesType)
+	medal = protowire.AppendString(medal, "粉丝牌")
+	var payload []byte
+	payload = protowire.AppendTag(payload, 1, protowire.VarintType)
+	payload = protowire.AppendVarint(payload, 42)
+	payload = protowire.AppendTag(payload, 2, protowire.BytesType)
+	payload = protowire.AppendString(payload, "弹幕观众")
+	payload = protowire.AppendTag(payload, 5, protowire.VarintType)
+	payload = protowire.AppendVarint(payload, 1)
+	payload = protowire.AppendTag(payload, 9, protowire.BytesType)
+	payload = protowire.AppendBytes(payload, medal)
+
+	raw, err := json.Marshal(map[string]any{
+		"cmd": "INTERACT_WORD_V2",
+		"data": map[string]any{"pb": base64.StdEncoding.EncodeToString(payload)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := newParser("web")
+	events := p.parseRaw(raw)
+	if len(events) != 1 || events[0].Kind != domain.KindEnter {
+		t.Fatalf("expected one enter event, got %+v", events)
+	}
+	event := events[0]
+	if event.User.ID != "42" || event.User.Name != "弹幕观众" {
+		t.Fatalf("unexpected user: %+v", event.User)
+	}
+	if event.SourceID != "enter:fan" || !strings.Contains(event.User.RoleLabel, "粉丝牌") {
+		t.Fatalf("unexpected enter role: %s / %s", event.SourceID, event.User.RoleLabel)
+	}
+}
+
+func TestParseOnlineStats(t *testing.T) {
+	p := newParser("web")
+	p.now = func() time.Time { return time.Unix(1700000000, 0) }
+	events := p.parseRaw([]byte(`{"cmd":"ONLINE_RANK_COUNT","data":{"count":100,"count_text":"100","online_count":120,"online_count_text":"120"}}`))
+	if len(events) != 1 || events[0].Room == nil {
+		t.Fatalf("expected one room stats event, got %+v", events)
+	}
+	stats := events[0].Room
+	if stats.Online != 120 || stats.Text != "120" || stats.Metric != domain.RoomMetricOnline {
+		t.Fatalf("unexpected stats: %+v", stats)
+	}
+	if events[0].Kind != "" || events[0].User.Name != "" {
+		t.Fatalf("room stats must not carry a message kind or user: %+v", events[0])
 	}
 }
 

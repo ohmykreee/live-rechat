@@ -16,7 +16,7 @@ import (
 // Sink is implemented by output-layer consumers.
 type Sink interface {
 	Consume(message domain.Message)
-	PresenceChanged(present []domain.Present)
+	PresenceChanged(present []domain.Present, stats []domain.RoomStats)
 }
 
 type inbound struct {
@@ -211,6 +211,16 @@ func (e *Engine) flush(pending []inbound, force bool) {
 }
 
 func (e *Engine) process(event domain.Event) {
+	if event.Room != nil {
+		if event.Platform == "" {
+			e.logger.Warn("忽略缺少平台的直播间状态")
+			return
+		}
+		if e.presence.UpdateStats(event.Platform, *event.Room) {
+			e.publishPresence()
+		}
+		return
+	}
 	if !event.Kind.Valid() || event.Platform == "" {
 		e.logger.Warn("忽略字段不完整的事件", "platform", event.Platform, "kind", event.Kind)
 		return

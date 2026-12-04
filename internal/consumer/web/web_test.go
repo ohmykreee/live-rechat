@@ -1,0 +1,167 @@
+package web
+
+import (
+	"io"
+	"log/slog"
+	"testing"
+
+	"ohmykreee/live-rechat/internal/config"
+	"ohmykreee/live-rechat/internal/domain"
+)
+
+func testLogger() *slog.Logger {
+	return slog.New(slog.NewTextHandler(io.Discard, nil))
+}
+
+func giftMessage(id string, amount float64) domain.Message {
+	return domain.Message{
+		ID: id, Platform: "bilibili", Kind: domain.KindGift,
+		Amount: amount, Metadata: map[string]any{"amount": amount},
+	}
+}
+
+func TestHighlightRuleMatches(t *testing.T) {
+	rules := compileHighlightRules([]config.WebHighlightRule{
+		{
+			ID: "gift", Name: "gift", Enabled: true,
+			Platforms: []string{"bilibili"}, Kind: "gift",
+			MinAmount: 5, MaxAmount: 20,
+		},
+		{
+			ID: "chat", Name: "chat", Enabled: true,
+			Platforms: []string{"bilibili", "kuaishou"}, Kind: "message",
+			ContentRegex: "抽奖|上车",
+			MappingID:    "mapping-chat",
+		},
+	})
+	if len(rules) != 2 {
+		t.Fatalf("expected 2 compiled rules, got %d", len(rules))
+	}
+
+	chat := domain.Message{
+		Platform: "bilibili", Kind: domain.KindMessage, Content: "我要上车",
+		Mapping: &domain.Mapping{ID: "mapping-chat"},
+	}
+	cases := []struct {
+		name    string
+		message domain.Message
+		want    bool
+	}{
+		{"gift in range", giftMessage("g1", 10), true},
+		{"gift too low", giftMessage("g2", 1), false},
+		{"gift too high", giftMessage("g3", 30), false},
+		{"other platform", domain.Message{Platform: "kuaishou", Kind: domain.KindGift, Amount: 10}, false},
+		{"chat keyword", chat, true},
+		{"chat keyword miss", domain.Message{Platform: "bilibili", Kind: domain.KindMessage, Content: "普通弹幕", Mapping: &domain.Mapping{ID: "mapping-chat"}}, false},
+		{"chat wrong mapping", domain.Message{Platform: "bilibili", Kind: domain.KindMessage, Content: "我要上车", Mapping: &domain.Mapping{ID: "other"}}, false},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			if got := highlightMatches(rules, test.message); got != test.want {
+				t.Fatalf("highlightMatches() = %v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
+func TestHighlightHistoryKeepsLatest(t *testing.T) {
+	consumer := New(config.WebConfig{
+		Enabled: true,
+		Highlight: config.WebHighlightConfig{
+			Enabled: true, History: 2,
+			Rules: []config.WebHighlightRule{{ID: "gift", Enabled: true, Platforms: []string{"bilibili"}, Kind: "gift"}},
+		},
+	}, testLogger())
+
+	for _, id := range []string{"g1", "g2", "g3", "g4"} {
+		consumer.Consume(giftMessage(id, 1))
+	}
+	consumer.Consume(domain.Message{ID: "chat", Platform: "bilibili", Kind: domain.KindMessage})
+
+	if len(consumer.history) != 5 {
+		t.Fatalf("expected 5 left messages, got %d", len(consumer.history))
+	}
+	if len(consumer.highlights) != 2 {
+		t.Fatalf("expected 2 highlights, got %d", len(consumer.highlights))
+	}
+	if consumer.highlights[0].ID != "g3" || consumer.highlights[1].ID != "g4" {
+		t.Fatalf("unexpected highlight order: %s, %s", consumer.highlights[0].ID, consumer.highlights[1].ID)
+	}
+
+	snapshot := consumer.snapshotLocked()
+	if len(snapshot.Highlights) != 2 || !snapshot.Config.Highlight || snapshot.Config.HighlightHistory != 2 {
+		t.Fatalf("unexpected snapshot: %+v", snapshot)
+	}
+}
+
+func TestHighlightRespectsFiltersAndMasterSwitch(t *testing.T) {
+	consumer := New(config.WebConfig{
+		Enabled: true,
+		Filters: map[string]map[string]bool{"bilibili": {"gift": false}},
+		Highlight: config.WebHighlightConfig{
+			Enabled: true, History: 5,
+			Rules: []config.WebHighlightRule{{ID: "gift", Enabled: true, Platforms: []string{"bilibili"}, Kind: "gift"}},
+		},
+	}, testLogger())
+	consumer.Consume(giftMessage("hidden", 1))
+	if len(consumer.highlights) != 0 {
+		t.Fatal("filtered messages must not enter the highlight panel")
+	}
+
+	consumer = New(config.WebConfig{
+		Enabled: true,
+		Highlight: config.WebHighlightConfig{
+			Enabled: false, History: 5,
+			Rules: []config.WebHighlightRule{{ID: "gift", Enabled: true, Platforms: []string{"bilibili"}, Kind: "gift"}},
+		},
+	}, testLogger())
+	consumer.Consume(giftMessage("off", 1))
+	if len(consumer.highlights) != 0 {
+		t.Fatal("master switch off must disable the highlight panel")
+	}
+	if snapshot := consumer.snapshotLocked(); snapshot.Config.Highlight {
+		t.Fatal("overlay config should report highlight as disabled")
+	}
+}
+
+func TestPresenceStatsSnapshot(t *testing.T) {
+	consumer := New(config.WebConfig{Enabled: true}, testLogger())
+	consumer.PresenceChanged(
+		[]domain.Present{{Platform: "bilibili", User: domain.User{ID: "u1", Name: "观众"}}},
+		[]domain.RoomStats{{Platform: "bilibili", Online: 123, Text: "123", Metric: domain.RoomMetricOnline}},
+	)
+	snapshot := consumer.snapshotLocked()
+	if len(snapshot.Present) != 1 || len(snapshot.Stats) != 1 {
+		t.Fatalf("unexpected presence snapshot: %+v", snapshot)
+	}
+	if snapshot.Stats[0].Online != 123 || snapshot.Stats[0].Metric != domain.RoomMetricOnline {
+		t.Fatalf("unexpected room stats: %+v", snapshot.Stats)
+	}
+}
+
+func TestApplyResetsHighlights(t *testing.T) {
+	cfg := config.WebConfig{
+		Enabled: true,
+		Highlight: config.WebHighlightConfig{
+			Enabled: true, History: 5,
+			Rules: []config.WebHighlightRule{{ID: "gift", Enabled: true, Platforms: []string{"bilibili"}, Kind: "gift"}},
+		},
+	}
+	consumer := New(cfg, testLogger())
+	consumer.Consume(giftMessage("g1", 1))
+	if len(consumer.highlights) != 1 {
+		t.Fatal("expected one highlight")
+	}
+
+	changed := cfg
+	changed.Highlight.Rules = []config.WebHighlightRule{{ID: "gift", Enabled: true, Platforms: []string{"bilibili"}, Kind: "membership"}}
+	consumer.Apply(changed)
+	if len(consumer.highlights) != 0 {
+		t.Fatal("changing rules should clear stale highlights")
+	}
+
+	consumer.Consume(giftMessage("g2", 1))
+	if len(consumer.highlights) != 0 {
+		t.Fatal("messages must not match after rules change")
+	}
+}
