@@ -1,0 +1,391 @@
+// Package webhook pushes matched live messages as JSON to remote HTTP
+// endpoints.
+package webhook
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"ohmykreee/live-rechat/internal/config"
+	"ohmykreee/live-rechat/internal/domain"
+	"ohmykreee/live-rechat/internal/matcher"
+	"ohmykreee/live-rechat/internal/version"
+)
+
+// queueSize bounds pending deliveries so a slow or unreachable endpoint never
+// blocks the middle layer. Overflow is recorded and dropped.
+const queueSize = 128
+
+type Consumer struct {
+	mu      sync.RWMutex
+	client  *http.Client
+	rules   []compiledRule
+	enabled bool
+	queue   chan delivery
+	status  Status
+	logger  *slog.Logger
+	ctx     context.Context
+	cancel  context.CancelFunc
+	wg      sync.WaitGroup
+}
+
+type compiledRule struct {
+	config.WebhookRule
+	url   string
+	match matcher.Rule
+}
+
+type delivery struct {
+	ruleID   string
+	ruleName string
+	url      string
+	payload  []byte
+}
+
+// Status is shown in the configuration page and diagnostics.
+type Status struct {
+	Enabled    bool      `json:"enabled"`
+	Rules      int       `json:"rules"`
+	Queued     int       `json:"queued"`
+	Delivered  uint64    `json:"delivered"`
+	Failed     uint64    `json:"failed"`
+	Dropped    uint64    `json:"dropped"`
+	LastSentAt time.Time `json:"last_sent_at,omitempty"`
+	LastError  string    `json:"last_error,omitempty"`
+}
+
+// payload is the JSON body sent to a webhook. Message keeps the complete
+// domain.Message, including metadata and the raw platform source id.
+type payload struct {
+	Event   string         `json:"event"`
+	SentAt  time.Time      `json:"sent_at"`
+	Test    bool           `json:"test,omitempty"`
+	Rule    ruleInfo       `json:"rule"`
+	Message domain.Message `json:"message"`
+}
+
+type ruleInfo struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+func New(cfg config.WebhookConfig, logger *slog.Logger) *Consumer {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	c := &Consumer{
+		logger: logger,
+		queue:  make(chan delivery, queueSize),
+		ctx:    ctx,
+		cancel: cancel,
+		client: &http.Client{Timeout: timeoutDuration(cfg.TimeoutMS)},
+	}
+	if err := c.Apply(cfg); err != nil {
+		c.logger.Warn("Webhook 配置未生效", "error", err)
+		c.mu.Lock()
+		c.status.LastError = err.Error()
+		c.mu.Unlock()
+	}
+	c.wg.Add(1)
+	go c.run(ctx)
+	return c
+}
+
+// Apply compiles the rules. An invalid rule keeps the previous set so the
+// consumer never runs with a partially valid configuration.
+func (c *Consumer) Apply(cfg config.WebhookConfig) error {
+	rules, err := compileRules(cfg)
+	if err != nil {
+		return err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.rules = rules
+	c.enabled = cfg.Enabled
+	c.client = &http.Client{Timeout: timeoutDuration(cfg.TimeoutMS)}
+	c.status.Enabled = cfg.Enabled
+	c.status.Rules = len(rules)
+	return nil
+}
+
+// Stop cancels pending deliveries and waits for the worker to exit.
+func (c *Consumer) Stop() {
+	c.mu.Lock()
+	c.enabled = false
+	c.status.Enabled = false
+	cancel := c.cancel
+	c.cancel = nil
+	c.mu.Unlock()
+	if cancel == nil {
+		return
+	}
+	cancel()
+	c.wg.Wait()
+}
+
+// Consume matches a mapped message against the configured rules.
+func (c *Consumer) Consume(message domain.Message) {
+	c.mu.RLock()
+	enabled := c.enabled
+	rules := append([]compiledRule(nil), c.rules...)
+	c.mu.RUnlock()
+	if !enabled {
+		return
+	}
+	// Rules are ordered by priority. The first match owns the event, matching
+	// the OSC consumer, so one message is never pushed twice.
+	for _, rule := range rules {
+		if !ruleMatches(rule, message) {
+			continue
+		}
+		c.enqueue(rule, message)
+		return
+	}
+}
+
+func (c *Consumer) PresenceChanged([]domain.Present, []domain.RoomStats) {}
+
+// Snapshot returns diagnostics for the configuration page.
+func (c *Consumer) Snapshot() Status {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	status := c.status
+	status.Queued = len(c.queue)
+	return status
+}
+
+// Test pushes a synthetic message through the selected rule so the user can
+// verify the endpoint before a live event arrives.
+func (c *Consumer) Test(ruleID string) error {
+	c.mu.RLock()
+	var selected *compiledRule
+	for i := range c.rules {
+		if c.rules[i].ID == ruleID {
+			rule := c.rules[i]
+			selected = &rule
+			break
+		}
+	}
+	c.mu.RUnlock()
+	if selected == nil {
+		return errors.New("Webhook 规则不存在")
+	}
+	body, err := buildPayload(*selected, sampleMessage(*selected), true)
+	if err != nil {
+		return err
+	}
+	return c.deliver(delivery{
+		ruleID:   selected.ID,
+		ruleName: selected.Name,
+		url:      selected.url,
+		payload:  body,
+	})
+}
+
+func (c *Consumer) run(ctx context.Context) {
+	defer c.wg.Done()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case d := <-c.queue:
+			_ = c.deliver(d)
+		}
+	}
+}
+
+func (c *Consumer) enqueue(rule compiledRule, message domain.Message) {
+	body, err := buildPayload(rule, message, false)
+	if err != nil {
+		c.recordError(fmt.Errorf("无法组装推送内容：%w", err), rule.Name)
+		return
+	}
+	c.mu.Lock()
+	if !c.enabled {
+		c.mu.Unlock()
+		return
+	}
+	select {
+	case c.queue <- delivery{ruleID: rule.ID, ruleName: rule.Name, url: rule.url, payload: body}:
+	default:
+		c.status.Dropped++
+		c.status.LastError = "推送队列已满，这条消息没有发送"
+		c.mu.Unlock()
+		c.logger.Warn("Webhook 推送队列已满", "rule", rule.Name)
+		return
+	}
+	c.mu.Unlock()
+}
+
+var errNotRunning = errors.New("Webhook 推送未开启，请先开启并保存")
+
+func (c *Consumer) deliver(d delivery) error {
+	c.mu.RLock()
+	client := c.client
+	enabled := c.enabled
+	c.mu.RUnlock()
+	if client == nil || !enabled {
+		return errNotRunning
+	}
+	if err := c.post(client, d); err != nil {
+		c.recordError(err, d.ruleName)
+		return err
+	}
+	c.mu.Lock()
+	c.status.Delivered++
+	c.status.LastSentAt = time.Now()
+	c.status.LastError = ""
+	c.mu.Unlock()
+	return nil
+}
+
+// headerValue keeps a user-supplied rule id usable as a header value.
+func headerValue(value string) string {
+	return strings.Map(func(r rune) rune {
+		if r == 10 || r == 13 { // LF / CR
+			return -1
+		}
+		return r
+	}, value)
+}
+
+func (c *Consumer) post(client *http.Client, d delivery) error {
+	request, err := http.NewRequestWithContext(c.ctx, http.MethodPost, d.url, bytes.NewReader(d.payload))
+	if err != nil {
+		return errors.New("Webhook 推送地址无效，请重新填写")
+	}
+	request.Header.Set("Content-Type", "application/json; charset=utf-8")
+	request.Header.Set("Accept", "application/json")
+	request.Header.Set("User-Agent", "live-rechat/"+version.Version)
+	request.Header.Set("X-Live-Rechat-Event", "message")
+	request.Header.Set("X-Live-Rechat-Rule", headerValue(d.ruleID))
+	response, err := client.Do(request)
+	if err != nil {
+		return fmt.Errorf("无法连接 Webhook 地址，请检查地址和网络：%w", transportError(err))
+	}
+	defer func() { _ = response.Body.Close() }()
+	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 16<<10))
+	if response.StatusCode < 200 || response.StatusCode > 299 {
+		return fmt.Errorf("Webhook 返回状态码 %d，请检查接收端是否正常", response.StatusCode)
+	}
+	return nil
+}
+
+func (c *Consumer) recordError(err error, ruleName string) {
+	c.mu.Lock()
+	c.status.Failed++
+	c.status.LastError = err.Error()
+	c.mu.Unlock()
+	c.logger.Warn("Webhook 推送失败", "rule", ruleName, "error", err)
+}
+
+func compileRules(cfg config.WebhookConfig) ([]compiledRule, error) {
+	out := make([]compiledRule, 0, len(cfg.Rules))
+	for _, rule := range cfg.Rules {
+		label := ruleLabel(rule)
+		target := strings.TrimSpace(rule.URL)
+		if target == "" {
+			return nil, fmt.Errorf("Webhook 规则“%s”缺少推送地址", label)
+		}
+		parsed, err := url.Parse(target)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+			return nil, fmt.Errorf("Webhook 规则“%s”的推送地址需以 http:// 或 https:// 开头", label)
+		}
+		pattern := strings.TrimSpace(rule.ContentRegex)
+		if rule.Kind != string(domain.KindMessage) && rule.Kind != string(domain.KindPaidTop) {
+			pattern = ""
+		}
+		if pattern == "" && rule.Kind == string(domain.KindMessage) {
+			return nil, fmt.Errorf("Webhook 规则“%s”的普通弹幕需要填写正则表达式", label)
+		}
+		var contentRegex *regexp.Regexp
+		if pattern != "" {
+			contentRegex, err = regexp.Compile(pattern)
+			if err != nil {
+				return nil, fmt.Errorf("Webhook 规则“%s”的正则表达式无效：%w", label, err)
+			}
+		}
+		out = append(out, compiledRule{
+			WebhookRule: rule,
+			url:         target,
+			match: matcher.Rule{
+				Platforms: rule.Platforms, Kind: rule.Kind, MappingID: rule.MappingID,
+				ContentRegex: contentRegex, MinAmount: rule.MinAmount, MaxAmount: rule.MaxAmount,
+			},
+		})
+	}
+	return out, nil
+}
+
+func ruleLabel(rule config.WebhookRule) string {
+	if name := strings.TrimSpace(rule.Name); name != "" {
+		return name
+	}
+	return rule.ID
+}
+
+func ruleMatches(rule compiledRule, message domain.Message) bool {
+	return rule.Enabled && rule.match.Match(message)
+}
+
+func buildPayload(rule compiledRule, message domain.Message, test bool) ([]byte, error) {
+	return json.Marshal(payload{
+		Event:   "message",
+		SentAt:  time.Now(),
+		Test:    test,
+		Rule:    ruleInfo{ID: rule.ID, Name: rule.Name},
+		Message: message,
+	})
+}
+
+func sampleMessage(rule compiledRule) domain.Message {
+	platform := domain.PlatformBilibili
+	if len(rule.Platforms) > 0 {
+		platform = rule.Platforms[0]
+	}
+	kind := domain.KindMessage
+	if domain.Kind(rule.Kind).Valid() {
+		kind = domain.Kind(rule.Kind)
+	}
+	return domain.Message{
+		ID:       "webhook-test",
+		Time:     time.Now(),
+		Platform: platform,
+		Source:   "test",
+		Kind:     kind,
+		User:     domain.User{ID: "test", Name: "测试观众"},
+		Content:  "测试消息",
+		Text:     "测试观众：测试消息",
+		Color:    "#7c9c86",
+		Metadata: map[string]any{"test": true},
+	}
+}
+
+func timeoutDuration(ms int) time.Duration {
+	if ms <= 0 {
+		ms = 5000
+	}
+	return time.Duration(ms) * time.Millisecond
+}
+
+// transportError drops the request URL from client errors so a webhook address
+// that embeds a token never reaches the log or the configuration page.
+func transportError(err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		return urlErr.Err
+	}
+	return err
+}

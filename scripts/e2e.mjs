@@ -187,6 +187,23 @@ async function main() {
     }
     if (screenshots) await page.screenshot({ path: path.join(screenshotDir, 'config-output.png'), fullPage: true });
 
+    await page.getByRole('tab', { name: 'Webhook 推送' }).click();
+    await page.getByText('推送规则', { exact: true }).waitFor();
+    await page.getByRole('button', { name: '添加规则' }).click();
+    const webhookDialog = page.getByRole('dialog');
+    await webhookDialog.waitFor();
+    await webhookDialog.getByLabel('推送地址').waitFor();
+    if (!(await webhookDialog.getByRole('button', { name: '保存', exact: true }).isDisabled())) {
+      fail('未填写推送地址时不应允许保存 Webhook 规则。');
+    }
+    await webhookDialog.getByLabel('推送地址').fill('https://example.com/live-rechat');
+    if (await webhookDialog.getByRole('button', { name: '保存', exact: true }).isDisabled()) {
+      fail('填写推送地址后应允许保存 Webhook 规则。');
+    }
+    await webhookDialog.getByRole('button', { name: '取消' }).click();
+    await webhookDialog.waitFor({ state: 'hidden' });
+    if (screenshots) await page.screenshot({ path: path.join(screenshotDir, 'config-webhook.png'), fullPage: true });
+
     await fetch(`${baseURL}/api/demo/event`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

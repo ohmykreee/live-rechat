@@ -25,7 +25,7 @@
 内部小标签：
 
 - 直播平台：哔哩哔哩 / 快手。每个平台独占一个标签内容。
-- 显示与互动：网页弹幕 / VRChat 互动。每个消费层独占一个标签内容。
+- 显示与互动：网页弹幕 / VRChat 互动 / Webhook 推送。每个消费层独占一个标签内容。
 - 设置：运行设置 / 连接设置 / 浏览器 / 文件位置 / 系统诊断。连接设置包含监听地址与端口、HTTPS 证书导入和可信反向代理。
 
 消息样式是单页。不要把 demo 按钮或 `osc-mock` 说明放回配置页。
@@ -36,8 +36,8 @@
 - 配置对象在 `$state` 中做深拷贝保存，`dirty` 通过 JSON 快照比较。
 - 嵌套数值字段绑定组件 Input；新增组件时不得破坏数值类型（API 的反序列化会拒绝字符串数字）。
 - 主题使用 `ThemeSelect.svelte`（shadcn Tabs 分段控件）。控制台主题取 `app.theme`，弹幕层主题取 `consumers.web.theme`；`auto` 跟随浏览器 `prefers-color-scheme`，改动即时预览、保存后持久化。
-- VRChat OSC 与网页醒目区共用 `web/src/lib/match-rule.ts` 的匹配字段校验和样式过滤；样式下拉统一使用 `MappingSelect.svelte`，搜索只在已加载的样式列表内过滤。
-- 两个规则列表都支持拖动排序，顺序即匹配优先级；从上到下匹配，OSC 命中第一条后停止。拖动使用 Svelte `animate:flip` 与 `transition:fade`，悬停位置显示虚线占位；判定覆盖整个列表，拖到列表外释放时按位置落到第一条或最后一条。
+- VRChat OSC、Webhook 推送与网页醒目区共用 `web/src/lib/match-rule.ts` 的匹配字段校验和样式过滤；样式下拉统一使用 `MappingSelect.svelte`，搜索只在已加载的样式列表内过滤。Webhook 规则额外要求可用的 http/https 地址，编辑组件为 `WebhookRuleEditor.svelte`。
+- 三个规则列表都支持拖动排序，顺序即匹配优先级；从上到下匹配，OSC 与 Webhook 命中第一条后停止。拖动使用 Svelte `animate:flip` 与 `transition:fade`，悬停位置显示虚线占位；判定覆盖整个列表，拖到列表外释放时按位置落到第一条或最后一条。
 - 映射列表默认不显示 demo；后端 `include_demo=true` 只供调试。
 - API 用户错误显示后端可操作的中文提示。
 

@@ -17,6 +17,7 @@ internal/pipeline/            排序、消息样式、在场名单、历史
 internal/store/               本地消息样式持久化
 internal/consumer/web/        网页弹幕消费层与 /ws
 internal/consumer/osc/        VRChat 头像参数触发
+internal/consumer/webhook/    规则命中时推送完整消息到 HTTP 地址
 internal/server/              HTTP API、静态页面、内嵌界面
 internal/browser/             浏览器启动与登录信息读取
 web/                          Svelte 5 前端源码；web/dist 为 Vite 构建产物
@@ -54,7 +55,7 @@ node scripts/osc-mock.mjs --listen 127.0.0.1:9000
 
 - 输入层只负责把一个平台的消息转化为 `domain.Event`；平台判断、连接重试、登录限制属于输入层。
 - 中间层负责时间排序、创建或读取消息样式、生成展示文字、维护在场名单和历史；消费层不得自行判断平台原始协议。
-- 消费层只消费 `domain.Message`。网页与 OSC 可独立开关；任一消费层出错不得阻塞其他层。
+- 消费层只消费 `domain.Message`。网页、OSC 与 Webhook 可独立开关；任一消费层出错不得阻塞其他层。
 - 平台同一时间只能有一种连接方式。哔哩哔哩为 `web|official`，快手为 `web|relay`。
 - 普通弹幕也有持久化内置样式；付费置顶、礼物、轻量互动、身份变化、进场与在场同样必须拥有持久化样式。
 - 不内置礼物清单。礼物目录从平台公开接口获取并写入消息样式；获取失败或首次出现的礼物仍会生成稳定保存的名称。限时礼物下架后保留映射，不删除、不更换 ID。
@@ -71,7 +72,7 @@ node scripts/osc-mock.mjs --listen 127.0.0.1:9000
 - 平台品牌标识使用 `simple-icons` 的 `siBilibili` / `siKuaishou`。应用图标与应用图标源文件为 `assets/icon.svg`，网页 favicon 由它复制，Windows 可执行文件使用 `assets/app.ico`。
 - 使用 shadcn 的 Mira / Mist / Emerald 主题为基线，主色为克制的绿色。不要加入发光、玻璃拟态、彩色渐变卡片等额外装饰。
 - 四个一级标签面向用户，不暴露架构术语：直播平台、消息样式、显示与互动、设置。
-- “直播平台”内部用哔哩哔哩 / 快手小标签；“显示与互动”内部用网页弹幕 / VRChat 互动小标签。
+- “直播平台”内部用哔哩哔哩 / 快手小标签；“显示与互动”内部用网页弹幕 / VRChat 互动 / Webhook 推送小标签。
 - 页面或卡片的主要开关（如消费层开关、HTTPS）与标题同一行，提示文字放在标题下方，不要把开关推到整行最右侧。
 - 所有用户可见文字（含按钮、标题、提示、空状态、错误辅助文字和无障碍标签）必须放在 `web/src/lib/i18n/index.ts` 的 key 中。当前只有中文文案，但要保持可增加英文文件的结构。不得在组件中写中文字符串。
 - 配置页不出现演示数据入口、演示消息按钮、OSC 模拟接收器命令或相关提示。
@@ -118,6 +119,7 @@ node scripts/osc-mock.mjs --listen 127.0.0.1:9000
 | [docs/dev/platforms.md](docs/dev/platforms.md) | 哔哩哔哩和快手连接方式、协议约束、登录与测试边界 |
 | [docs/dev/frontend.md](docs/dev/frontend.md) | Svelte 配置页、shadcn 组件、主题、i18n、弹幕层 |
 | [docs/dev/osc.md](docs/dev/osc.md) | OSC 编码、规则匹配、金额换算、开发用模拟接收器 |
+| [docs/dev/webhook.md](docs/dev/webhook.md) | Webhook 配置、推送行为、JSON 格式与示例、接收端示例 |
 
 ## 改动检查清单
 

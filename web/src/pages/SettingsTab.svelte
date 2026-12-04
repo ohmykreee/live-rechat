@@ -476,6 +476,7 @@
             { label: t('settings.diagnostics.present'), value: `${diagnostics.engine.present}` },
             { label: t('settings.diagnostics.webClients'), value: `${diagnostics.web_consumer.clients}` },
             { label: t('settings.diagnostics.oscSent'), value: `${diagnostics.osc_consumer.sent}` },
+            { label: t('settings.diagnostics.webhookSent'), value: `${diagnostics.webhook_consumer.delivered}` },
             { label: t('settings.diagnostics.mappings'), value: `${diagnostics.mapping_total - (diagnostics.mapping_counts.demo ?? 0)}` },
             { label: t('settings.diagnostics.dbSize'), value: bytesLabel(diagnostics.database_bytes) },
             { label: t('settings.diagnostics.goroutines'), value: `${diagnostics.goroutines}` },

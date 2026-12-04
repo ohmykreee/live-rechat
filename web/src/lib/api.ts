@@ -6,7 +6,8 @@ import type {
   Mapping,
   MappingListResponse,
   OSCRule,
-  StateResponse
+  StateResponse,
+  WebhookRule
 } from './types';
 import { t } from './i18n';
 
@@ -89,6 +90,11 @@ export const api = {
     request<unknown>(`/api/sources/${encodeURIComponent(id)}/restart`, { method: 'POST' }),
   testOSC: (rule: OSCRule) =>
     request<{ ok: boolean }>('/api/consumers/osc/test', {
+      method: 'POST',
+      body: JSON.stringify({ rule_id: rule.id })
+    }),
+  testWebhook: (rule: WebhookRule) =>
+    request<{ ok: boolean }>('/api/consumers/webhook/test', {
       method: 'POST',
       body: JSON.stringify({ rule_id: rule.id })
     }),

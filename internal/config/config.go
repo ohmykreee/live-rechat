@@ -26,6 +26,10 @@ const (
 
 	webHighlightHistoryDefault = 5
 	webHighlightHistoryMax     = 50
+
+	webhookTimeoutDefault = 5000
+	webhookTimeoutMin     = 100
+	webhookTimeoutMax     = 60000
 )
 
 // Config is the complete on-disk and runtime configuration.
@@ -107,8 +111,9 @@ type MiddlewareConfig struct {
 }
 
 type ConsumersConfig struct {
-	Web WebConfig `toml:"web" json:"web"`
-	OSC OSCConfig `toml:"osc" json:"osc"`
+	Web     WebConfig     `toml:"web" json:"web"`
+	OSC     OSCConfig     `toml:"osc" json:"osc"`
+	Webhook WebhookConfig `toml:"webhook" json:"webhook"`
 }
 
 type WebConfig struct {
@@ -168,6 +173,28 @@ type OSCRule struct {
 	MaxAmount    float64  `toml:"max_amount" json:"max_amount"`
 	ResetAfterMS int      `toml:"reset_after_ms" json:"reset_after_ms"`
 	ResetValue   string   `toml:"reset_value" json:"reset_value"`
+}
+
+// WebhookConfig pushes matched messages as JSON to remote HTTP endpoints.
+type WebhookConfig struct {
+	Enabled   bool          `toml:"enabled" json:"enabled"`
+	TimeoutMS int           `toml:"timeout_ms" json:"timeout_ms"`
+	Rules     []WebhookRule `toml:"rules" json:"rules"`
+}
+
+// WebhookRule mirrors the matching fields of an OSC rule and adds the target
+// URL. The first matching rule owns the message, like OSC.
+type WebhookRule struct {
+	ID           string   `toml:"id" json:"id"`
+	Name         string   `toml:"name" json:"name"`
+	Enabled      bool     `toml:"enabled" json:"enabled"`
+	Platforms    []string `toml:"platforms,omitempty" json:"platforms"`
+	Kind         string   `toml:"kind,omitempty" json:"kind"`
+	ContentRegex string   `toml:"content_regex,omitempty" json:"content_regex"`
+	MappingID    string   `toml:"mapping_id" json:"mapping_id"`
+	MinAmount    float64  `toml:"min_amount" json:"min_amount"`
+	MaxAmount    float64  `toml:"max_amount" json:"max_amount"`
+	URL          string   `toml:"url" json:"url"`
 }
 
 type BrowserConfig struct {
@@ -253,6 +280,10 @@ func Default() Config {
 				Port:          9000,
 				AddressPrefix: "/avatar/parameters/",
 				Rules:         []OSCRule{},
+			},
+			Webhook: WebhookConfig{
+				TimeoutMS: webhookTimeoutDefault,
+				Rules:     []WebhookRule{},
 			},
 		},
 		Browser: BrowserConfig{
@@ -620,6 +651,23 @@ func normalize(cfg *Config) {
 			rule.Param = "LiveEvent"
 		}
 	}
+	if cfg.Consumers.Webhook.TimeoutMS < webhookTimeoutMin {
+		cfg.Consumers.Webhook.TimeoutMS = webhookTimeoutDefault
+	} else if cfg.Consumers.Webhook.TimeoutMS > webhookTimeoutMax {
+		cfg.Consumers.Webhook.TimeoutMS = webhookTimeoutMax
+	}
+	if cfg.Consumers.Webhook.Rules == nil {
+		cfg.Consumers.Webhook.Rules = []WebhookRule{}
+	}
+	for i := range cfg.Consumers.Webhook.Rules {
+		rule := &cfg.Consumers.Webhook.Rules[i]
+		if rule.ID == "" {
+			rule.ID = fmt.Sprintf("webhook-%d", i+1)
+		}
+		rule.Platforms = normalizePlatforms(rule.Platforms)
+		rule.Kind = strings.TrimSpace(rule.Kind)
+		rule.URL = strings.TrimSpace(rule.URL)
+	}
 	if cfg.Browser.LoginTimeoutMS <= 0 {
 		cfg.Browser.LoginTimeoutMS = 120000
 	}
@@ -651,6 +699,22 @@ func Save(path string, cfg Config) error {
 }
 
 var paramPattern = regexp.MustCompile(`^[A-Za-z0-9_.]+$`)
+
+// validateWebhookURL returns a sentence suffix that follows the rule label.
+func validateWebhookURL(raw string) error {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return errors.New("缺少推送地址")
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return errors.New("的推送地址无效，请检查后重新填写")
+	}
+	if (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return errors.New("的推送地址需以 http:// 或 https:// 开头")
+	}
+	return nil
+}
 
 func validRuleValue(valueType, raw string) bool {
 	raw = strings.TrimSpace(raw)
@@ -853,6 +917,48 @@ func (c Config) Validate() error {
 			problems = append(problems, fmt.Sprintf("OSC 规则“%s”的普通弹幕需要填写正则表达式", label))
 		}
 	}
+	webhook := c.Consumers.Webhook
+	if webhook.TimeoutMS < webhookTimeoutMin || webhook.TimeoutMS > webhookTimeoutMax {
+		problems = append(problems, fmt.Sprintf("Webhook 超时时间需在 %d–%d 毫秒之间", webhookTimeoutMin, webhookTimeoutMax))
+	}
+	for i, rule := range webhook.Rules {
+		label := strings.TrimSpace(rule.Name)
+		if label == "" {
+			label = fmt.Sprintf("第 %d 条", i+1)
+		}
+		if err := validateWebhookURL(rule.URL); err != nil {
+			problems = append(problems, fmt.Sprintf("Webhook 规则“%s”%s", label, err.Error()))
+		}
+		if rule.MinAmount < 0 || rule.MaxAmount < 0 {
+			problems = append(problems, fmt.Sprintf("Webhook 规则“%s”的金额不能为负数", label))
+		}
+		if rule.MaxAmount > 0 && rule.MinAmount > rule.MaxAmount {
+			problems = append(problems, fmt.Sprintf("Webhook 规则“%s”的最低金额不能大于最高金额", label))
+		}
+		for _, platform := range rule.Platforms {
+			valid := false
+			for _, p := range domain.AllPlatforms {
+				if p == platform {
+					valid = true
+					break
+				}
+			}
+			if !valid {
+				problems = append(problems, fmt.Sprintf("Webhook 规则“%s”的平台无效", label))
+				break
+			}
+		}
+		if rule.Kind != "" && !domain.Kind(rule.Kind).Valid() {
+			problems = append(problems, fmt.Sprintf("Webhook 规则“%s”的消息类型无效", label))
+		}
+		if strings.TrimSpace(rule.ContentRegex) != "" {
+			if _, err := regexp.Compile(rule.ContentRegex); err != nil {
+				problems = append(problems, fmt.Sprintf("Webhook 规则“%s”的正则表达式无效", label))
+			}
+		} else if rule.Kind == string(domain.KindMessage) {
+			problems = append(problems, fmt.Sprintf("Webhook 规则“%s”的普通弹幕需要填写正则表达式", label))
+		}
+	}
 	if len(problems) > 0 {
 		sort.Strings(problems)
 		return errors.New(strings.Join(problems, "；"))
@@ -913,6 +1019,15 @@ func (c Config) Redacted() Config {
 	}
 	if copy.Server.TLSKeyPEM != "" {
 		copy.Server.TLSKeyPEM = "已配置"
+	}
+	if len(copy.Consumers.Webhook.Rules) > 0 {
+		rules := append([]WebhookRule(nil), copy.Consumers.Webhook.Rules...)
+		for i := range rules {
+			if rules[i].URL != "" {
+				rules[i].URL = "已配置"
+			}
+		}
+		copy.Consumers.Webhook.Rules = rules
 	}
 	return copy
 }

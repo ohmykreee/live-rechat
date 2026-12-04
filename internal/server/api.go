@@ -26,6 +26,7 @@ func (s *Server) handleState(w http.ResponseWriter, _ *http.Request) {
 		"engine":         s.app.EngineStats(),
 		"web":            s.app.WebConsumer().Status(),
 		"osc":            s.app.OSC().Snapshot(),
+		"webhook":        s.app.Webhook().Snapshot(),
 		"server": map[string]any{
 			"host":           cfg.Server.Host,
 			"port":           cfg.Server.Port,
@@ -179,6 +180,25 @@ func (s *Server) handleOSCTest(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.app.OSC().Test(body.RuleID); err != nil {
 		writeError(w, http.StatusBadRequest, "osc_test_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "sent": 1})
+}
+
+func (s *Server) handleWebhookTest(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		RuleID string `json:"rule_id"`
+	}
+	if err := readJSON(w, r, &body, 16<<10); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_json", "测试请求格式不正确")
+		return
+	}
+	if strings.TrimSpace(body.RuleID) == "" {
+		writeError(w, http.StatusBadRequest, "missing_rule", "请选择要测试的规则")
+		return
+	}
+	if err := s.app.Webhook().Test(body.RuleID); err != nil {
+		writeError(w, http.StatusBadRequest, "webhook_test_failed", err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "sent": 1})

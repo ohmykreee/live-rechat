@@ -3,9 +3,9 @@
 ## 数据流
 
 ```text
-平台适配器 → source.Manager → pipeline.Engine → web.Consumer
-   (domain.Event)                  ↓                    ↓
-                                  store           /ws 或 OSC UDP
+平台适配器 → source.Manager → pipeline.Engine → web.Consumer     → /ws
+   (domain.Event)                  ↓           → osc.Consumer     → OSC UDP
+                                  store         → webhook.Consumer → HTTP POST
                             (消息样式/历史/在场)
 ```
 
@@ -35,10 +35,11 @@ Go 入口在 `main.go`，装配代码在 `internal/app`，HTTP 路由在 `intern
 
 ### 消费层
 
-- `internal/consumer/web` 是网页消费层，负责过滤、历史内存、右侧醒目消息匹配、房间在线统计、WebSocket 快照和广播。过滤只影响网页，不影响 OSC。
+- `internal/consumer/web` 是网页消费层，负责过滤、历史内存、右侧醒目消息匹配、房间在线统计、WebSocket 快照和广播。过滤只影响网页，不影响 OSC 和 Webhook。
 - `internal/consumer/osc` 独立消费每条消息并匹配规则。发送目标 / 规则变化通过 `Apply` 热更新；停用后关闭套接字。
-- 规则匹配的公共字段（平台、类型、样式、金额、内容正则）在 `internal/matcher` 中实现，网页醒目区与 OSC 共用同一套语义。
-- 在线人数/观看数通过 `domain.Event.Room` 进入中间层，只更新 `PresenceTracker` 的平台统计，不创建消息或样式。规则按配置顺序从上到下匹配，OSC 命中第一条后停止。
+- `internal/consumer/webhook` 独立消费每条消息并匹配规则，把完整消息 JSON POST 到规则填写的地址，格式见 [webhook.md](webhook.md)。推送走独立队列异步发送，配置页可查看送达、失败、排队和跳过数量；队列满时丢弃新消息，失败不自动重试。地址为空或不是 http/https 时 `Apply` 拒绝更新并保留原规则。
+- 规则匹配的公共字段（平台、类型、样式、金额、内容正则）在 `internal/matcher` 中实现，网页醒目区、OSC 与 Webhook 共用同一套语义。
+- 在线人数/观看数通过 `domain.Event.Room` 进入中间层，只更新 `PresenceTracker` 的平台统计，不创建消息或样式。规则按配置顺序从上到下匹配，OSC 与 Webhook 命中第一条后停止。
 - 消费层可单独禁用，中间层继续处理并生成历史，供重新启用后的快照使用。
 
 ## 消息样式生成
@@ -55,7 +56,7 @@ Go 入口在 `main.go`，装配代码在 `internal/app`，HTTP 路由在 `intern
 - 默认配置名 `config.toml`。默认在可执行文件旁查找；不存在时再看当前目录；两者都没有则在可执行文件旁创建。
 - 默认数据目录是配置目录下的 `data`；数据库默认是数据目录下的 `live-rechat.db`。
 - 配置文件、数据目录、数据库路径可通过参数/环境变量覆盖。网页监听地址、端口、HTTPS、证书和可信反向代理只能在重启后生效。
-- HTTPS 证书与私钥以 PEM 原文（私钥未加密）保存在 `server.tls_cert_pem` / `server.tls_key_pem`，由设置页导入，不读取外部证书文件。诊断接口使用 `Config.Redacted` 隐藏它们。启动横幅只在 `server.https=true` 时列出证书中的 DNS 名称，并一律使用 https URL；绑定通配地址时再列出所有非回环接口地址（跳过回环、链路本地和组播）。
+- HTTPS 证书与私钥以 PEM 原文（私钥未加密）保存在 `server.tls_cert_pem` / `server.tls_key_pem`，由设置页导入，不读取外部证书文件。诊断接口使用 `Config.Redacted` 隐藏它们，Webhook 规则地址也以“已配置”替换。启动横幅只在 `server.https=true` 时列出证书中的 DNS 名称，并一律使用 https URL；绑定通配地址时再列出所有非回环接口地址（跳过回环、链路本地和组播）。
 - `server.trusted_proxies` 是逗号分隔的 IP/CIDR 列表，只决定是否读取转发头。直接连接地址不在列表内时忽略所有转发头；即使在列表内，转发头也只写访问日志，不参与访问控制。读取顺序为 `CF-Connecting-IP`、`True-Client-IP`、`CloudFront-Viewer-Address`、`X-Azure-ClientIP`、`Fastly-Client-IP`、`Fly-Client-IP`、`X-Real-IP`、`X-Envoy-External-Address`、`X-ARR-Client-IP`、`X-Client-IP`、`X-Original-IP`、`X-Original-Forwarded-For`、`X-Forwarded-For`、`Forwarded`、`X-Forwarded`、`Proxy-Client-IP`、`WL-Proxy-Client-IP`、`X-Cluster-Client-IP`，取第一个有效地址并记录 `via`。
 - 配置启动后会被规范化并写入 TOML；首次运行生成默认文件。
 - 配置的 JSON 字段必须与 TOML 标签同步维护，前端类型在 `web/src/lib/types.ts`。
@@ -63,13 +64,14 @@ Go 入口在 `main.go`，装配代码在 `internal/app`，HTTP 路由在 `intern
 ## HTTP API
 
 - `GET /api/health`
-- `GET /api/state`：源状态、处理统计、网页与 OSC 状态。
+- `GET /api/state`：源状态、处理统计、网页、OSC 与 Webhook 状态。
 - `GET /api/config`、`PUT /api/config`
 - `GET /api/diagnostics`
 - `GET /api/mappings?platform=&kind=&q=&limit=&offset=&include_demo=true`：默认从列表排除 demo 平台，显式 `include_demo=true` 供调试。
 - `PATCH /api/mappings/{id}`、`DELETE /api/mappings/{id}`
 - `POST /api/sources/{id}/restart`
 - `POST /api/consumers/osc/test`
+- `POST /api/consumers/webhook/test`：按已保存规则发送一次测试推送，返回远端是否接受。
 - `POST /api/demo/event`：后端调试入口，Web 界面不暴露。
 - `POST /api/browser/login`
 - `POST /api/gifts/refresh`：手动刷新已开启平台的礼物目录，会重连对应平台。

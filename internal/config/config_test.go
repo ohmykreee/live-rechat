@@ -25,6 +25,9 @@ func TestDefaultConfigIsValid(t *testing.T) {
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("default config should be valid: %v", err)
 	}
+	if cfg.Consumers.Webhook.TimeoutMS != webhookTimeoutDefault || cfg.Consumers.Webhook.Rules == nil {
+		t.Fatalf("webhook defaults not normalized: %+v", cfg.Consumers.Webhook)
+	}
 }
 
 func TestValidation(t *testing.T) {
@@ -78,6 +81,25 @@ func TestValidation(t *testing.T) {
 		}, "醒目消息“x”的正则表达式无效"},
 		{"highlight amount", func(c *Config) {
 			c.Consumers.Web.Highlight.Rules = []WebHighlightRule{{ID: "x", Name: "x", Platforms: []string{"bilibili"}, Kind: "gift", MinAmount: 9, MaxAmount: 2}}
+		}, "最低金额不能大于最高金额"},
+		{"webhook timeout", func(c *Config) { c.Consumers.Webhook.TimeoutMS = 10 }, "Webhook 超时时间"},
+		{"webhook url missing", func(c *Config) {
+			c.Consumers.Webhook.Rules = []WebhookRule{{ID: "x", Name: "x", Kind: "gift"}}
+		}, "缺少推送地址"},
+		{"webhook url scheme", func(c *Config) {
+			c.Consumers.Webhook.Rules = []WebhookRule{{ID: "x", Name: "x", Kind: "gift", URL: "ftp://example.com/hook"}}
+		}, "http:// 或 https://"},
+		{"webhook message regex", func(c *Config) {
+			c.Consumers.Webhook.Rules = []WebhookRule{{ID: "x", Name: "x", Kind: "message", URL: "https://example.com/hook"}}
+		}, "普通弹幕需要填写正则表达式"},
+		{"webhook invalid regex", func(c *Config) {
+			c.Consumers.Webhook.Rules = []WebhookRule{{ID: "x", Name: "x", Kind: "paid_top", ContentRegex: "(", URL: "https://example.com/hook"}}
+		}, "正则表达式无效"},
+		{"webhook platform", func(c *Config) {
+			c.Consumers.Webhook.Rules = []WebhookRule{{ID: "x", Name: "x", Kind: "gift", Platforms: []string{"douyu"}, URL: "https://example.com/hook"}}
+		}, "平台无效"},
+		{"webhook amount", func(c *Config) {
+			c.Consumers.Webhook.Rules = []WebhookRule{{ID: "x", Name: "x", Kind: "gift", MinAmount: 9, MaxAmount: 2, URL: "https://example.com/hook"}}
 		}, "最低金额不能大于最高金额"},
 	}
 	for _, test := range tests {
@@ -252,6 +274,44 @@ func TestOSCScopesRoundTrip(t *testing.T) {
 	}
 	if rule.Kind != "gift" {
 		t.Fatalf("unexpected kind after round trip: %q", rule.Kind)
+	}
+}
+
+func TestWebhookRoundTrip(t *testing.T) {
+	cfg := Default()
+	cfg.Consumers.Webhook = WebhookConfig{
+		Enabled: true, TimeoutMS: 3000,
+		Rules: []WebhookRule{{
+			ID: "hook", Name: "礼物推送", Enabled: true,
+			Platforms: []string{"bilibili", "kuaishou"}, Kind: "gift",
+			MappingID: "mapping-gift", MinAmount: 10, MaxAmount: 100,
+			URL: "https://example.com/hook?token=secret",
+		}},
+	}
+	normalize(&cfg)
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	var loaded Config
+	if _, err := toml.DecodeFile(path, &loaded); err != nil {
+		t.Fatal(err)
+	}
+	hook := loaded.Consumers.Webhook
+	if !hook.Enabled || hook.TimeoutMS != 3000 || len(hook.Rules) != 1 {
+		t.Fatalf("unexpected webhook config: %+v", hook)
+	}
+	rule := hook.Rules[0]
+	if rule.URL != "https://example.com/hook?token=secret" || rule.Kind != "gift" || len(rule.Platforms) != 2 {
+		t.Fatalf("unexpected webhook rule: %+v", rule)
+	}
+
+	redacted := cfg.Redacted()
+	if redacted.Consumers.Webhook.Rules[0].URL != "已配置" {
+		t.Fatalf("webhook url was not redacted: %+v", redacted.Consumers.Webhook.Rules[0])
+	}
+	if cfg.Consumers.Webhook.Rules[0].URL != "https://example.com/hook?token=secret" {
+		t.Fatal("redaction must not mutate the original config")
 	}
 }
 

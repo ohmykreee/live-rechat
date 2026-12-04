@@ -227,3 +227,59 @@ func TestUpdateConfigHotApplyAndRestartNotice(t *testing.T) {
 		t.Fatalf("expected host/port restart notice, got %+v", update.RestartRequired)
 	}
 }
+
+func TestWebhookTestEndpoint(t *testing.T) {
+	ts, _ := newTestServer(t)
+	received := make(chan string, 1)
+	hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		received <- r.Header.Get("X-Live-Rechat-Rule") + " " + string(body)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer hook.Close()
+
+	var current struct {
+		Config config.Config `json:"config"`
+	}
+	getJSON(t, ts.URL+"/api/config", &current)
+	current.Config.Consumers.Webhook = config.WebhookConfig{
+		Enabled: true, TimeoutMS: 2000,
+		Rules: []config.WebhookRule{{
+			ID: "gift-hook", Name: "礼物推送", Enabled: true,
+			Platforms: []string{"bilibili"}, Kind: "gift", URL: hook.URL,
+		}},
+	}
+	raw, _ := json.Marshal(current.Config)
+	request, _ := http.NewRequest(http.MethodPut, ts.URL+"/api/config", bytes.NewReader([]byte(`{"config":`+string(raw)+`}`)))
+	request.Header.Set("Content-Type", "application/json")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(response.Body)
+		t.Fatalf("webhook config was rejected: %d %s", response.StatusCode, body)
+	}
+
+	var result map[string]any
+	postJSON(t, ts.URL+"/api/consumers/webhook/test", map[string]string{"rule_id": "gift-hook"}, &result)
+	select {
+	case body := <-received:
+		if !strings.HasPrefix(body, "gift-hook ") || !strings.Contains(body, `"test":true`) {
+			t.Fatalf("unexpected webhook payload: %s", body)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("webhook endpoint did not receive the test push")
+	}
+
+	var state struct {
+		Webhook struct {
+			Delivered uint64 `json:"delivered"`
+		} `json:"webhook"`
+	}
+	getJSON(t, ts.URL+"/api/state", &state)
+	if state.Webhook.Delivered != 1 {
+		t.Fatalf("unexpected webhook state: %+v", state.Webhook)
+	}
+}

@@ -12,16 +12,18 @@
   import Plus from '@lucide/svelte/icons/plus';
   import Send from '@lucide/svelte/icons/send';
   import Trash2 from '@lucide/svelte/icons/trash-2';
+  import Webhook from '@lucide/svelte/icons/webhook';
   import { api } from '$lib/api';
   import { t } from '$lib/i18n';
   import type { MatchRuleFields } from '$lib/match-rule';
   import { contentRegexApplies, validateMatchFields } from '$lib/match-rule';
-  import type { AppConfig, Kind, Mapping, OSCRule, Platform, StateResponse, WebHighlightRule } from '$lib/types';
+  import type { AppConfig, Kind, Mapping, OSCRule, Platform, StateResponse, WebHighlightRule, WebhookRule } from '$lib/types';
   import { KINDS, PLATFORMS } from '$lib/types';
   import { cn, moveItemToIndex } from '$lib/utils';
   import HighlightRuleEditor from '$lib/components/HighlightRuleEditor.svelte';
   import ThemeSelect from '$lib/components/ThemeSelect.svelte';
   import RuleEditor from '$lib/components/RuleEditor.svelte';
+  import WebhookRuleEditor from '$lib/components/WebhookRuleEditor.svelte';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
@@ -55,16 +57,25 @@
   let highlightDraft = $state<WebHighlightRule>(blankHighlightRule());
   let highlightDeleteOpen = $state(false);
   let highlightDeleteTarget = $state<WebHighlightRule | null>(null);
+  let webhookOpen = $state(false);
+  let editingWebhook = $state(false);
+  let webhookDraft = $state<WebhookRule>(blankWebhookRule());
+  let webhookDeleteOpen = $state(false);
+  let webhookDeleteTarget = $state<WebhookRule | null>(null);
+  let testingWebhook = $state('');
   let draggingRuleId = $state('');
   let dragTargetIndex = $state(-1);
-  let dragScope = $state<'osc' | 'highlight'>('osc');
+  let dragScope = $state<'osc' | 'highlight' | 'webhook'>('osc');
   let oscRulesEl = $state<HTMLDivElement | undefined>(undefined);
   let highlightRulesEl = $state<HTMLDivElement | undefined>(undefined);
+  let webhookRulesEl = $state<HTMLDivElement | undefined>(undefined);
   let dragGhost: HTMLImageElement | undefined;
 
   const rules = $derived(config.consumers.osc.rules);
   const highlightRules = $derived(config.consumers.web.highlight.rules);
+  const webhookRules = $derived(config.consumers.webhook.rules);
   const oscStatus = $derived(liveState?.osc);
+  const webhookStatus = $derived(liveState?.webhook);
 
   function nextRuleID(): string {
     const suffix = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID().slice(0, 8) : String(Date.now());
@@ -133,7 +144,7 @@
     return Number.isFinite(Number(value));
   }
 
-  function matchErrorText(error: Exclude<ReturnType<typeof validateMatchFields>, null>, prefix: 'osc' | 'highlight'): string {
+  function matchErrorText(error: Exclude<ReturnType<typeof validateMatchFields>, null>, prefix: 'osc' | 'highlight' | 'webhook'): string {
     if (prefix === 'highlight') {
       const keys = {
         platform: 'consumers.web.highlightPlatformRequired',
@@ -142,6 +153,17 @@
         regexInvalid: 'consumers.web.highlightRegexInvalid',
         amountNegative: 'consumers.web.highlightAmountInvalid',
         amountFlow: 'consumers.web.highlightAmountInvalid'
+      };
+      return t(keys[error]);
+    }
+    if (prefix === 'webhook') {
+      const keys = {
+        platform: 'consumers.webhook.platformRequired',
+        kind: 'consumers.webhook.kindRequired',
+        regexRequired: 'consumers.webhook.regexRequired',
+        regexInvalid: 'consumers.webhook.regexInvalid',
+        amountNegative: 'validation.amount',
+        amountFlow: 'validation.amountFlow'
       };
       return t(keys[error]);
     }
@@ -204,7 +226,7 @@
     notify('info', t('consumers.osc.ruleDeleted'));
   }
 
-  function startRuleDrag(event: DragEvent, id: string, scope: 'osc' | 'highlight'): void {
+  function startRuleDrag(event: DragEvent, id: string, scope: 'osc' | 'highlight' | 'webhook'): void {
     draggingRuleId = id;
     dragScope = scope;
     dragTargetIndex = -1;
@@ -223,11 +245,15 @@
   }
 
   function activeDragRulesEl(): HTMLDivElement | undefined {
-    return dragScope === 'osc' ? oscRulesEl : highlightRulesEl;
+    if (dragScope === 'osc') return oscRulesEl;
+    if (dragScope === 'webhook') return webhookRulesEl;
+    return highlightRulesEl;
   }
 
   function activeDragRuleCount(): number {
-    return dragScope === 'osc' ? config.consumers.osc.rules.length : config.consumers.web.highlight.rules.length;
+    if (dragScope === 'osc') return config.consumers.osc.rules.length;
+    if (dragScope === 'webhook') return config.consumers.webhook.rules.length;
+    return config.consumers.web.highlight.rules.length;
   }
 
   function updateDragTarget(clientX: number, clientY: number): void {
@@ -274,6 +300,7 @@
 
   function dropActiveRule(): void {
     if (dragScope === 'osc') dropOSCRule();
+    else if (dragScope === 'webhook') dropWebhookRule();
     else dropHighlightRule();
   }
 
@@ -296,6 +323,16 @@
     if (!draggingRuleId || dragTargetIndex < 0) return;
     config.consumers.web.highlight.rules = moveItemToIndex(
       config.consumers.web.highlight.rules,
+      draggingRuleId,
+      dragTargetIndex
+    );
+    endRuleDrag();
+  }
+
+  function dropWebhookRule(): void {
+    if (!draggingRuleId || dragTargetIndex < 0) return;
+    config.consumers.webhook.rules = moveItemToIndex(
+      config.consumers.webhook.rules,
       draggingRuleId,
       dragTargetIndex
     );
@@ -403,6 +440,139 @@
     return rule.name.trim() || (rule.kind ? t(`kind.${rule.kind}`) : t('consumers.web.highlightTitle'));
   }
 
+  function nextWebhookID(): string {
+    const suffix = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID().slice(0, 8) : String(Date.now());
+    return `webhook-${suffix}`;
+  }
+
+  function blankWebhookRule(): WebhookRule {
+    return {
+      id: nextWebhookID(),
+      name: t('consumers.webhook.defaultRuleName'),
+      enabled: true,
+      platforms: [...PLATFORMS],
+      kind: 'gift',
+      mapping_id: '',
+      content_regex: '',
+      min_amount: 0,
+      max_amount: 0,
+      url: ''
+    };
+  }
+
+  function openNewWebhook(): void {
+    webhookDraft = blankWebhookRule();
+    editingWebhook = false;
+    webhookOpen = true;
+  }
+
+  function openEditWebhook(rule: WebhookRule): void {
+    webhookDraft = {
+      ...rule,
+      platforms: rule.platforms.length > 0 ? [...rule.platforms] : [...PLATFORMS],
+      kind: rule.kind || 'gift',
+      content_regex: rule.content_regex ?? '',
+      url: rule.url ?? ''
+    };
+    editingWebhook = true;
+    webhookOpen = true;
+  }
+
+  function validWebhookURL(value: string): boolean {
+    try {
+      const parsed = new URL(value.trim());
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }
+
+  function validateWebhookRule(rule: WebhookRule): string | null {
+    const matchError = validateMatchFields(rule);
+    if (matchError) return matchErrorText(matchError, 'webhook');
+    if (!rule.url.trim()) return t('consumers.webhook.urlRequired');
+    if (!validWebhookURL(rule.url)) return t('consumers.webhook.urlInvalid');
+    return null;
+  }
+
+  function saveWebhook(): void {
+    const error = validateWebhookRule(webhookDraft);
+    if (error) {
+      notify('error', error);
+      return;
+    }
+    const fallbackName = webhookDraft.kind ? t(`kind.${webhookDraft.kind}`) : t('consumers.webhook.defaultRuleName');
+    const normalized: WebhookRule = {
+      ...webhookDraft,
+      name: webhookDraft.name.trim() || fallbackName,
+      platforms: [...webhookDraft.platforms],
+      content_regex: contentRegexApplies(webhookDraft.kind) ? webhookDraft.content_regex : '',
+      url: webhookDraft.url.trim()
+    };
+    const existing = config.consumers.webhook.rules.some((rule) => rule.id === normalized.id);
+    if (existing) {
+      config.consumers.webhook.rules = config.consumers.webhook.rules.map((rule) =>
+        rule.id === normalized.id ? normalized : rule
+      );
+      notify('info', t('consumers.webhook.ruleUpdated'));
+    } else {
+      config.consumers.webhook.rules = [...config.consumers.webhook.rules, normalized];
+      notify('info', t('consumers.webhook.ruleAdded'));
+    }
+    webhookOpen = false;
+  }
+
+  function copyWebhookRule(rule: WebhookRule): void {
+    const copy: WebhookRule = {
+      ...rule,
+      id: nextWebhookID(),
+      name: t('consumers.webhook.ruleCopyName', { name: webhookRuleName(rule) }),
+      platforms: [...rule.platforms],
+      content_regex: rule.content_regex ?? ''
+    };
+    config.consumers.webhook.rules = [...config.consumers.webhook.rules, copy];
+    webhookDraft = copy;
+    editingWebhook = true;
+    webhookOpen = true;
+    notify('info', t('consumers.webhook.ruleCopied'));
+  }
+
+  function askDeleteWebhook(rule: WebhookRule): void {
+    webhookDeleteTarget = { ...rule };
+    webhookDeleteOpen = true;
+    webhookOpen = false;
+  }
+
+  function confirmDeleteWebhook(): void {
+    if (!webhookDeleteTarget) return;
+    config.consumers.webhook.rules = config.consumers.webhook.rules.filter(
+      (rule) => rule.id !== webhookDeleteTarget?.id
+    );
+    webhookDeleteOpen = false;
+    webhookDeleteTarget = null;
+    notify('info', t('consumers.webhook.ruleDeleted'));
+  }
+
+  function webhookRuleName(rule: WebhookRule): string {
+    return rule.name.trim() || (rule.kind ? t(`kind.${rule.kind}`) : t('consumers.webhook.unnamedRule'));
+  }
+
+  async function testWebhookRule(rule: WebhookRule): Promise<void> {
+    if (dirty) {
+      notify('error', t('consumers.webhook.testNeedsSave'));
+      return;
+    }
+    testingWebhook = rule.id;
+    try {
+      await api.testWebhook(rule);
+      notify('success', t('consumers.webhook.testSent'));
+    } catch (error) {
+      notify('error', t('consumers.webhook.testFailedDetail', { message: error instanceof Error ? error.message : String(error) }));
+    } finally {
+      testingWebhook = '';
+    }
+  }
+
   const overlayURL = $derived(`${window.location.origin}/overlay`);
 
   async function copyOverlayLink(): Promise<void> {
@@ -504,6 +674,10 @@
       <TabsTrigger value="vrchat" class="flex-none gap-2 px-3">
         <Gamepad2 class="size-3.5" />
         {t('consumers.osc.title')}
+      </TabsTrigger>
+      <TabsTrigger value="webhook" class="flex-none gap-2 px-3">
+        <Webhook class="size-3.5" />
+        {t('consumers.webhook.title')}
       </TabsTrigger>
     </TabsList>
 
@@ -918,6 +1092,180 @@
         </CardContent>
       </Card>
     </TabsContent>
+
+    <TabsContent value="webhook">
+      <Card>
+        <CardHeader>
+          <div class="space-y-1">
+            <div class="flex items-center gap-4">
+              <CardTitle>{t('consumers.webhook.title')}</CardTitle>
+              <Switch bind:checked={config.consumers.webhook.enabled} aria-label={t('consumers.webhook.enabled')} />
+            </div>
+            <CardDescription>{t('consumers.webhook.description')}</CardDescription>
+          </div>
+        </CardHeader>
+        <CardContent class="space-y-5">
+          <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div class="space-y-2">
+              <Label for="webhook-timeout">{t('consumers.webhook.timeout')}</Label>
+              <Input id="webhook-timeout" type="number" min="100" max="60000" bind:value={config.consumers.webhook.timeout_ms} />
+              <p class="text-xs text-muted-foreground">{t('consumers.webhook.timeoutHint')}</p>
+            </div>
+            <div class="rounded-lg border bg-muted/40 p-3 sm:col-span-2 lg:col-span-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <Badge variant={config.consumers.webhook.enabled ? 'secondary' : 'outline'}>
+                  {config.consumers.webhook.enabled ? t('common.enabled') : t('status.disabled')}
+                </Badge>
+                <span class="text-xs text-muted-foreground">{t('consumers.webhook.deliveredStatus', { count: webhookStatus?.delivered ?? 0 })}</span>
+                <span class="text-xs text-muted-foreground">·</span>
+                <span class="text-xs text-muted-foreground">{t('consumers.webhook.failedStatus', { count: webhookStatus?.failed ?? 0 })}</span>
+                <span class="text-xs text-muted-foreground">·</span>
+                <span class="text-xs text-muted-foreground">{t('consumers.webhook.queuedStatus', { count: webhookStatus?.queued ?? 0 })}</span>
+                {#if (webhookStatus?.dropped ?? 0) > 0}
+                  <span class="text-xs text-muted-foreground">·</span>
+                  <span class="text-xs text-destructive">{t('consumers.webhook.droppedStatus', { count: webhookStatus?.dropped ?? 0 })}</span>
+                {/if}
+              </div>
+              <p class="mt-2 text-xs text-muted-foreground">{t('consumers.webhook.payloadNote')}</p>
+            </div>
+          </div>
+          {#if webhookStatus?.last_error}
+            <p class="rounded-lg border border-destructive/30 px-3 py-2 text-xs text-destructive">
+              {t('consumers.webhook.lastError', { message: webhookStatus.last_error })}
+            </p>
+          {/if}
+
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p class="text-sm font-medium">{t('consumers.webhook.rulesTitle')}</p>
+                <p class="mt-1 text-xs text-muted-foreground">{t('consumers.webhook.rulesDescription')}</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <Badge variant="outline">{t('consumers.webhook.totalRules', { count: webhookRules.length })}</Badge>
+                <Button size="sm" variant="outline" onclick={openNewWebhook}>
+                  <Plus class="size-3.5" />
+                  {t('consumers.webhook.addRule')}
+                </Button>
+              </div>
+            </div>
+
+            {#if webhookRules.length === 0}
+              <div class="rounded-lg border border-dashed px-6 py-10 text-center text-sm text-muted-foreground">
+                {t('consumers.webhook.empty')}
+              </div>
+            {:else}
+              <div
+                class="space-y-2"
+                role="list"
+                bind:this={webhookRulesEl}
+                ondragover={onRuleListDragOver}
+                ondrop={(event) => {
+                  event.preventDefault();
+                  dropWebhookRule();
+                }}
+              >
+                {#each webhookRules as rule, index (rule.id)}
+                  <div
+                    class={cn('space-y-2', draggingRuleId === rule.id && 'h-0 overflow-hidden')}
+                    animate:flip={{ duration: 160 }}
+                  >
+                    {#if dragTargetIndex === index}{@render ruleDropPlaceholder()}{/if}
+                    <div
+                      role="listitem"
+                      class={cn(
+                        'rounded-lg border p-3',
+                        !rule.enabled && 'opacity-60'
+                      )}
+                    >
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                      <div class="flex min-w-0 flex-1 items-start gap-2">
+                        <button
+                          type="button"
+                          class="mt-0.5 flex size-8 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground active:cursor-grabbing"
+                          draggable="true"
+                          ondragstart={(event) => startRuleDrag(event, rule.id, 'webhook')}
+                          ondragend={endRuleDrag}
+                          aria-label={t('common.dragRuleAria', { name: webhookRuleName(rule) })}
+                          title={t('common.dragRule')}
+                        >
+                          <GripVertical class="size-4" />
+                        </button>
+                        <div class="min-w-0 flex-1">
+                        <div class="flex flex-wrap items-center gap-2">
+                          <span class="text-sm font-medium">{webhookRuleName(rule)}</span>
+                          <Badge variant="outline">{rule.enabled ? t('common.enabled') : t('consumers.webhook.ruleDisabled')}</Badge>
+                        </div>
+                        <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                          <span>{ruleFilter(rule)}</span>
+                          <span>·</span>
+                          <span>{amountLabel(rule)}</span>
+                          {#if rule.content_regex}
+                            <span>·</span>
+                            <span class="max-w-48 truncate font-mono" title={rule.content_regex}>/{rule.content_regex}/</span>
+                          {/if}
+                          {#if rule.mapping_id}
+                            <span>·</span>
+                            <span class="truncate">{t('consumers.osc.ruleMappingCount', { name: mappingByID(rule.mapping_id)?.name || rule.mapping_id })}</span>
+                          {/if}
+                        </div>
+                        <p class="mt-1.5 truncate font-mono text-xs text-muted-foreground" title={rule.url}>{rule.url}</p>
+                        </div>
+                      </div>
+                      <div class="flex shrink-0 items-center gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={dirty || testingWebhook === rule.id || !rule.enabled}
+                          title={dirty ? t('consumers.webhook.testNeedsSave') : t('consumers.webhook.ruleTest')}
+                          onclick={() => void testWebhookRule(rule)}
+                        >
+                          {#if testingWebhook === rule.id}
+                            <LoaderCircle class="size-3.5 animate-spin" />
+                          {:else}
+                            <Send class="size-3.5" />
+                          {/if}
+                          {t('consumers.webhook.ruleTest')}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          onclick={() => copyWebhookRule(rule)}
+                          aria-label={t('consumers.webhook.copyRuleAria', { name: webhookRuleName(rule) })}
+                        >
+                          <Copy class="size-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          onclick={() => openEditWebhook(rule)}
+                          aria-label={t('consumers.webhook.editRuleAria', { name: webhookRuleName(rule) })}
+                        >
+                          <Pencil class="size-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          class="text-muted-foreground hover:text-destructive"
+                          onclick={() => askDeleteWebhook(rule)}
+                          aria-label={t('consumers.webhook.deleteRuleAria', { name: webhookRuleName(rule) })}
+                        >
+                          <Trash2 class="size-3.5" />
+                        </Button>
+                      </div>
+                      </div>
+                    </div>
+                  </div>
+                {/each}
+                {#if dragTargetIndex === webhookRules.length}{@render ruleDropPlaceholder()}{/if}
+              </div>
+            {/if}
+            <p class="text-xs text-muted-foreground">{t('consumers.webhook.saveHint')}</p>
+            <p class="mt-1 text-xs text-muted-foreground">{t('common.ruleOrderHint')}</p>
+          </div>
+        </CardContent>
+      </Card>
+    </TabsContent>
   </Tabs>
 </div>
 
@@ -946,6 +1294,35 @@
     if (highlightDraft) askDeleteHighlight(highlightDraft);
   }}
 />
+
+<WebhookRuleEditor
+  bind:open={webhookOpen}
+  rule={webhookDraft}
+  {mappings}
+  editing={editingWebhook}
+  onSave={saveWebhook}
+  onCancel={() => (webhookOpen = false)}
+  onDelete={() => {
+    if (webhookDraft) askDeleteWebhook(webhookDraft);
+  }}
+/>
+
+<Dialog bind:open={webhookDeleteOpen}>
+  <DialogContent>
+    <DialogHeader>
+      <DialogTitle>{t('consumers.webhook.ruleDeleteTitle')}</DialogTitle>
+      <DialogDescription>{t('consumers.webhook.ruleDeleteDescription')}</DialogDescription>
+    </DialogHeader>
+    <div class="rounded-lg border bg-muted/40 px-3 py-2.5">
+      <p class="text-sm font-medium">{webhookDeleteTarget ? webhookRuleName(webhookDeleteTarget) : ''}</p>
+      <p class="mt-1 truncate font-mono text-xs text-muted-foreground">{webhookDeleteTarget?.url ?? ''}</p>
+    </div>
+    <DialogFooter>
+      <Button variant="outline" size="sm" onclick={() => (webhookDeleteOpen = false)}>{t('common.cancel')}</Button>
+      <Button variant="destructive" size="sm" onclick={confirmDeleteWebhook}>{t('common.delete')}</Button>
+    </DialogFooter>
+  </DialogContent>
+</Dialog>
 
 <Dialog bind:open={highlightDeleteOpen}>
   <DialogContent>

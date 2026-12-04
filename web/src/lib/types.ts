@@ -68,6 +68,7 @@ export interface AppConfig {
       address_prefix: string;
       rules: OSCRule[];
     };
+    webhook: WebhookConfig;
   };
   browser: {
     executable: string;
@@ -110,6 +111,25 @@ export interface OSCRule {
   max_amount: number;
   reset_after_ms: number;
   reset_value: string;
+}
+
+export interface WebhookConfig {
+  enabled: boolean;
+  timeout_ms: number;
+  rules: WebhookRule[];
+}
+
+export interface WebhookRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  platforms: string[];
+  kind: string;
+  content_regex: string;
+  mapping_id: string;
+  min_amount: number;
+  max_amount: number;
+  url: string;
 }
 
 export interface RuntimeInfo {
@@ -224,6 +244,17 @@ export interface OSCStatus {
   last_error?: string;
 }
 
+export interface WebhookStatus {
+  enabled: boolean;
+  rules: number;
+  queued: number;
+  delivered: number;
+  failed: number;
+  dropped: number;
+  last_sent_at?: string;
+  last_error?: string;
+}
+
 export interface EngineStats {
   total_in: number;
   total_out: number;
@@ -244,6 +275,7 @@ export interface StateResponse {
   engine: EngineStats;
   web: WebStatus;
   osc: OSCStatus;
+  webhook: WebhookStatus;
   server: {
     host: string;
     port: number;
@@ -291,6 +323,7 @@ export interface Diagnostics {
   engine: EngineStats;
   web_consumer: WebStatus;
   osc_consumer: OSCStatus;
+  webhook_consumer: WebhookStatus;
   mapping_counts: Record<string, number>;
   mapping_total: number;
   database_bytes: number;

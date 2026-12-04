@@ -14,6 +14,7 @@ import (
 	"ohmykreee/live-rechat/internal/config"
 	"ohmykreee/live-rechat/internal/consumer/osc"
 	webconsumer "ohmykreee/live-rechat/internal/consumer/web"
+	"ohmykreee/live-rechat/internal/consumer/webhook"
 	"ohmykreee/live-rechat/internal/domain"
 	"ohmykreee/live-rechat/internal/logging"
 	"ohmykreee/live-rechat/internal/pipeline"
@@ -34,6 +35,7 @@ type App struct {
 	engine  *pipeline.Engine
 	web     *webconsumer.Consumer
 	osc     *osc.Consumer
+	webhook *webhook.Consumer
 	sources *source.Manager
 
 	ctx     context.Context
@@ -60,11 +62,13 @@ func New(cfg config.Config, rt config.Runtime, logger *slog.Logger) (*App, error
 	engine := pipeline.NewEngine(repo, cfg.Middleware.HistorySize, time.Duration(cfg.Middleware.ReorderWindowMS)*time.Millisecond, time.Duration(cfg.Middleware.PresentTTLSeconds)*time.Second, cfg.Middleware.PresentLimit, logger)
 	web := webconsumer.New(cfg.Consumers.Web, logger)
 	oscConsumer := osc.New(cfg.Consumers.OSC, logger)
+	webhookConsumer := webhook.New(cfg.Consumers.Webhook, logger)
 	engine.AddSink("web", web)
 	engine.AddSink("osc", oscConsumer)
+	engine.AddSink("webhook", webhookConsumer)
 	a := &App{
 		cfg: cfg, runtime: rt, logger: logger,
-		repo: repo, engine: engine, web: web, osc: oscConsumer,
+		repo: repo, engine: engine, web: web, osc: oscConsumer, webhook: webhookConsumer,
 		startAt: time.Now(), catalogRefresh: map[string]bool{},
 	}
 	a.sources = source.NewManager(engine.Emit, source.CatalogHooks{
@@ -88,7 +92,7 @@ func (a *App) Start(parent context.Context) {
 	a.engine.Start(a.ctx)
 	a.prepareGiftCatalogRefresh(cfg)
 	a.sources.Apply(a.sourceSpecs(cfg))
-	a.logger.Info("三层已启动", "web_consumer", cfg.Consumers.Web.Enabled, "osc_consumer", cfg.Consumers.OSC.Enabled)
+	a.logger.Info("三层已启动", "web_consumer", cfg.Consumers.Web.Enabled, "osc_consumer", cfg.Consumers.OSC.Enabled, "webhook_consumer", cfg.Consumers.Webhook.Enabled)
 }
 
 func (a *App) Stop() {
@@ -108,6 +112,7 @@ func (a *App) Stop() {
 	a.sources.StopAll()
 	a.engine.Stop()
 	a.osc.Stop()
+	a.webhook.Stop()
 	if err := a.repo.Close(); err != nil {
 		a.logger.Warn("关闭数据库失败", "error", err)
 	}
@@ -238,6 +243,9 @@ func (a *App) UpdateConfig(next config.Config) ([]string, error) {
 	a.web.Apply(next.Consumers.Web)
 	if err := a.osc.Apply(next.Consumers.OSC); err != nil {
 		a.logger.Warn("OSC 消费层应用配置失败", "error", err)
+	}
+	if err := a.webhook.Apply(next.Consumers.Webhook); err != nil {
+		a.logger.Warn("Webhook 消费层应用配置失败", "error", err)
 	}
 	a.sources.Apply(a.sourceSpecs(next))
 	a.logger.Info("配置已保存并应用", "restart_required", restart)
@@ -371,6 +379,7 @@ func (a *App) Repo() *store.Store                 { return a.repo }
 func (a *App) EngineStats() pipeline.Stats        { return a.engine.Stats() }
 func (a *App) WebConsumer() *webconsumer.Consumer { return a.web }
 func (a *App) OSC() *osc.Consumer                 { return a.osc }
+func (a *App) Webhook() *webhook.Consumer         { return a.webhook }
 func (a *App) Uptime() time.Duration              { return time.Since(a.startAt) }
 
 func (a *App) StartedAt() time.Time { return a.startAt }

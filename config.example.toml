@@ -129,6 +129,25 @@ max_amount = 0
 reset_after_ms = 1000
 reset_value = "false"
 
+[consumers.webhook]
+enabled = false
+# 推送请求的超时时间（毫秒）。
+timeout_ms = 5000
+# 示例规则：收到 10 元以上的礼物时，把完整消息数据发送到远端地址。
+# 在设置页中“显示与互动 → Webhook 推送”可以可视化编辑。
+[[consumers.webhook.rules]]
+id = "webhook-gift"
+name = "礼物推送"
+enabled = false
+platforms = ["bilibili", "kuaishou"]
+kind = "gift"
+mapping_id = ""
+content_regex = ""
+min_amount = 10
+max_amount = 0
+# 接收 POST 请求的 http:// 或 https:// 地址。
+url = "https://example.com/live-rechat/webhook"
+
 [browser]
 # 留空时自动寻找 Chrome 或 Edge。
 executable = ""
