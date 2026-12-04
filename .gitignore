@@ -1,0 +1,46 @@
+# Local runtime data
+/config.toml
+/data/
+*.db
+*.db-shm
+*.db-wal
+
+# Build output
+/dist/
+/release/
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Frontend
+web/node_modules/
+web/.vite/
+web/.svelte-kit/
+node_modules/
+
+# Test and local scratch files
+.tmp-*/
+coverage/
+*.out
+*.log
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Credentials and browser test artifacts
+.ssh/
+*.pem
+*.key
+*.p12
+*.pfx
+web/test-results/
+web/playwright-report/

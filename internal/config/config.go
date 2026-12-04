@@ -1,0 +1,744 @@
+package config
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"net"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"unicode"
+
+	"github.com/BurntSushi/toml"
+
+	"ohmykreee/live-rechat/internal/domain"
+)
+
+const (
+	DefaultConfigName = "config.toml"
+	DefaultPort       = 8420
+)
+
+// Config is the complete on-disk and runtime configuration.
+type Config struct {
+	SchemaVersion int              `toml:"schema_version" json:"schema_version"`
+	App           AppConfig        `toml:"app" json:"app"`
+	Server        ServerConfig     `toml:"server" json:"server"`
+	Storage       StorageConfig    `toml:"storage" json:"storage"`
+	Sources       SourcesConfig    `toml:"sources" json:"sources"`
+	Middleware    MiddlewareConfig `toml:"middleware" json:"middleware"`
+	Consumers     ConsumersConfig  `toml:"consumers" json:"consumers"`
+	Browser       BrowserConfig    `toml:"browser" json:"browser"`
+}
+
+type AppConfig struct {
+	Debug    bool   `toml:"debug" json:"debug"`
+	LogLevel string `toml:"log_level" json:"log_level"`
+}
+
+type ServerConfig struct {
+	Host     string `toml:"host" json:"host"`
+	Port     int    `toml:"port" json:"port"`
+	AutoOpen bool   `toml:"auto_open" json:"auto_open"`
+	OpenPath string `toml:"open_path" json:"open_path"`
+}
+
+type StorageConfig struct {
+	DataDir      string `toml:"data_dir" json:"data_dir"`
+	DatabasePath string `toml:"database_path" json:"database_path"`
+}
+
+type SourcesConfig struct {
+	Bilibili BilibiliConfig `toml:"bilibili" json:"bilibili"`
+	Kuaishou KuaishouConfig `toml:"kuaishou" json:"kuaishou"`
+	Demo     DemoConfig     `toml:"demo" json:"demo"`
+}
+
+type BilibiliConfig struct {
+	Enabled      bool   `toml:"enabled" json:"enabled"`
+	Method       string `toml:"method" json:"method"` // web | official
+	RoomID       string `toml:"room_id" json:"room_id"`
+	Cookie       string `toml:"cookie" json:"cookie"`
+	IdentityCode string `toml:"identity_code" json:"identity_code"`
+	AppID        string `toml:"app_id" json:"app_id"`
+	SignURL      string `toml:"sign_url" json:"sign_url"`
+	UserAgent    string `toml:"user_agent,omitempty" json:"user_agent"`
+}
+
+type KuaishouConfig struct {
+	Enabled    bool   `toml:"enabled" json:"enabled"`
+	Method     string `toml:"method" json:"method"` // web | relay
+	Room       string `toml:"room" json:"room"`
+	Cookie     string `toml:"cookie" json:"cookie"`
+	RelayURL   string `toml:"relay_url" json:"relay_url"`
+	RelayToken string `toml:"relay_token" json:"relay_token"`
+}
+
+type DemoConfig struct {
+	Enabled         bool `toml:"enabled" json:"enabled"`
+	IntervalSeconds int  `toml:"interval_seconds" json:"interval_seconds"`
+}
+
+type MiddlewareConfig struct {
+	ReorderWindowMS   int `toml:"reorder_window_ms" json:"reorder_window_ms"`
+	HistorySize       int `toml:"history_size" json:"history_size"`
+	PresentTTLSeconds int `toml:"present_ttl_seconds" json:"present_ttl_seconds"`
+	PresentLimit      int `toml:"present_limit" json:"present_limit"`
+}
+
+type ConsumersConfig struct {
+	Web WebConfig `toml:"web" json:"web"`
+	OSC OSCConfig `toml:"osc" json:"osc"`
+}
+
+type WebConfig struct {
+	Enabled     bool                       `toml:"enabled" json:"enabled"`
+	MaxMessages int                        `toml:"max_messages" json:"max_messages"`
+	ShowPresent bool                       `toml:"show_present" json:"show_present"`
+	FontSize    int                        `toml:"font_size" json:"font_size"`
+	Animation   bool                       `toml:"animation" json:"animation"`
+	Compact     bool                       `toml:"compact" json:"compact"`
+	KeepHistory bool                       `toml:"keep_history" json:"keep_history"`
+	Filters     map[string]map[string]bool `toml:"filters" json:"filters"`
+}
+
+type OSCConfig struct {
+	Enabled       bool      `toml:"enabled" json:"enabled"`
+	Host          string    `toml:"host" json:"host"`
+	Port          int       `toml:"port" json:"port"`
+	AddressPrefix string    `toml:"address_prefix" json:"address_prefix"`
+	Rules         []OSCRule `toml:"rules" json:"rules"`
+}
+
+type OSCRule struct {
+	ID           string  `toml:"id" json:"id"`
+	Name         string  `toml:"name" json:"name"`
+	Enabled      bool    `toml:"enabled" json:"enabled"`
+	Platform     string  `toml:"platform" json:"platform"`
+	Kind         string  `toml:"kind" json:"kind"`
+	MappingID    string  `toml:"mapping_id" json:"mapping_id"`
+	Param        string  `toml:"param" json:"param"`
+	ValueType    string  `toml:"value_type" json:"value_type"` // bool | int | float
+	Value        string  `toml:"value" json:"value"`
+	MinAmount    float64 `toml:"min_amount" json:"min_amount"`
+	MaxAmount    float64 `toml:"max_amount" json:"max_amount"`
+	ResetAfterMS int     `toml:"reset_after_ms" json:"reset_after_ms"`
+	ResetValue   string  `toml:"reset_value" json:"reset_value"`
+}
+
+type BrowserConfig struct {
+	Executable     string `toml:"executable" json:"executable"`
+	UserDataDir    string `toml:"user_data_dir" json:"user_data_dir"`
+	LoginTimeoutMS int    `toml:"login_timeout_ms" json:"login_timeout_ms"`
+	DebugPort      int    `toml:"debug_port" json:"debug_port"`
+}
+
+// Runtime describes resolved locations and values that are not always stored in TOML.
+type Runtime struct {
+	ConfigPath     string `json:"config_path"`
+	ConfigDir      string `json:"config_dir"`
+	DataDir        string `json:"data_dir"`
+	DatabasePath   string `json:"database_path"`
+	ExecutablePath string `json:"executable_path"`
+	CreatedConfig  bool   `json:"created_config"`
+	ExeDir         string `json:"exe_dir"`
+	// Environment/CLI overrides are kept so diagnostics can show why values differ
+	// from the file.
+	Overrides []string `json:"overrides"`
+}
+
+// Overrides contains command-line values. Zero values mean "read config/env".
+type Overrides struct {
+	ConfigPath   string
+	DataDir      string
+	DatabasePath string
+	Host         string
+	Port         int
+	PortSet      bool
+	Debug        *bool
+	AutoOpen     *bool
+	Browser      string
+}
+
+func Default() Config {
+	return Config{
+		SchemaVersion: 1,
+		App:           AppConfig{LogLevel: "info"},
+		Server: ServerConfig{
+			Host:     "127.0.0.1",
+			Port:     DefaultPort,
+			AutoOpen: true,
+			OpenPath: "/",
+		},
+		Storage: StorageConfig{},
+		Sources: SourcesConfig{
+			Bilibili: BilibiliConfig{
+				Method:  "web",
+				AppID:   "1651388990835",
+				SignURL: "https://soft.ceve-market.org/bopen/sign",
+			},
+			Kuaishou: KuaishouConfig{
+				Method:   "web",
+				RelayURL: "ws://127.0.0.1:8888",
+			},
+			Demo: DemoConfig{IntervalSeconds: 5},
+		},
+		Middleware: MiddlewareConfig{
+			ReorderWindowMS:   30,
+			HistorySize:       200,
+			PresentTTLSeconds: 900,
+			PresentLimit:      50,
+		},
+		Consumers: ConsumersConfig{
+			Web: WebConfig{
+				Enabled:     true,
+				MaxMessages: 60,
+				ShowPresent: true,
+				FontSize:    18,
+				Animation:   true,
+				Filters:     defaultFilters(),
+			},
+			OSC: OSCConfig{
+				Host:          "127.0.0.1",
+				Port:          9000,
+				AddressPrefix: "/avatar/parameters/",
+				Rules:         []OSCRule{},
+			},
+		},
+		Browser: BrowserConfig{
+			LoginTimeoutMS: 120000,
+			DebugPort:      9333,
+		},
+	}
+}
+
+func defaultFilters() map[string]map[string]bool {
+	filters := map[string]map[string]bool{}
+	for _, platform := range domain.AllPlatforms {
+		filters[platform] = map[string]bool{}
+		for _, kind := range domain.AllKinds {
+			enabled := true
+			if kind == domain.KindInteraction {
+				enabled = false
+			}
+			filters[platform][string(kind)] = enabled
+		}
+	}
+	return filters
+}
+
+// Load resolves paths, reads or creates the config, then applies env and CLI
+// overrides in that order.
+func Load(overrides Overrides) (Config, Runtime, error) {
+	var rt Runtime
+	exePath, err := os.Executable()
+	if err != nil {
+		return Config{}, rt, fmt.Errorf("无法确定程序位置：%w", err)
+	}
+	if resolved, err := filepath.EvalSymlinks(exePath); err == nil {
+		exePath = resolved
+	}
+	exeDir := filepath.Dir(exePath)
+	cwd, _ := os.Getwd()
+	rt.ExecutablePath = exePath
+	rt.ExeDir = exeDir
+
+	configPath := resolveConfigPath(overrides.ConfigPath, os.Getenv("LIVE_RECHAT_CONFIG"), exeDir, cwd, &rt.Overrides)
+	rt.ConfigPath = configPath
+	rt.ConfigDir = filepath.Dir(configPath)
+
+	cfg := Default()
+	created := false
+	if _, statErr := os.Stat(configPath); statErr == nil {
+		if _, err := toml.DecodeFile(configPath, &cfg); err != nil {
+			return Config{}, rt, fmt.Errorf("无法读取配置文件 %s：%w", configPath, err)
+		}
+	} else if errors.Is(statErr, os.ErrNotExist) {
+		created = true
+		if err := os.MkdirAll(rt.ConfigDir, 0o755); err != nil {
+			return Config{}, rt, fmt.Errorf("无法创建配置目录 %s：%w", rt.ConfigDir, err)
+		}
+		if err := Save(configPath, cfg); err != nil {
+			return Config{}, rt, fmt.Errorf("无法写入默认配置 %s：%w", configPath, err)
+		}
+	} else {
+		return Config{}, rt, fmt.Errorf("无法访问配置文件 %s：%w", configPath, statErr)
+	}
+	rt.CreatedConfig = created
+
+	applyEnvironment(&cfg, &rt)
+	applyOverrides(&cfg, overrides, &rt)
+	normalize(&cfg)
+
+	dataDir, err := resolveDataDir(cfg.Storage.DataDir, overrides.DataDir, rt.ConfigDir, &rt.Overrides)
+	if err != nil {
+		return Config{}, rt, err
+	}
+	rt.DataDir = dataDir
+	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+		return Config{}, rt, fmt.Errorf("无法创建数据目录 %s：%w", dataDir, err)
+	}
+	cfg.Storage.DataDir = dataDir
+
+	dbPath := cfg.Storage.DatabasePath
+	if envDB := strings.TrimSpace(os.Getenv("LIVE_RECHAT_DB_PATH")); envDB != "" {
+		dbPath = envDB
+		rt.Overrides = append(rt.Overrides, "database_path（环境变量）")
+	}
+	if overrides.DatabasePath != "" {
+		dbPath = overrides.DatabasePath
+		rt.Overrides = append(rt.Overrides, "database_path（命令行）")
+	}
+	if dbPath == "" {
+		dbPath = filepath.Join(dataDir, "live-rechat.db")
+	} else if !filepath.IsAbs(dbPath) {
+		dbPath = filepath.Join(dataDir, dbPath)
+	}
+	dbPath, err = filepath.Abs(dbPath)
+	if err != nil {
+		return Config{}, rt, fmt.Errorf("数据库路径无效：%w", err)
+	}
+	rt.DatabasePath = dbPath
+	cfg.Storage.DatabasePath = dbPath
+	if err := os.MkdirAll(filepath.Dir(dbPath), 0o755); err != nil {
+		return Config{}, rt, fmt.Errorf("无法创建数据库目录 %s：%w", filepath.Dir(dbPath), err)
+	}
+
+	if err := cfg.Validate(); err != nil {
+		return Config{}, rt, err
+	}
+	return cfg, rt, nil
+}
+
+func resolveConfigPath(flagPath, envPath, exeDir, cwd string, overrides *[]string) string {
+	if flagPath != "" {
+		abs, _ := filepath.Abs(flagPath)
+		*overrides = append(*overrides, "config_path（命令行）")
+		return abs
+	}
+	if envPath != "" {
+		abs, _ := filepath.Abs(envPath)
+		*overrides = append(*overrides, "config_path（环境变量）")
+		return abs
+	}
+	exeConfig := filepath.Join(exeDir, DefaultConfigName)
+	if _, err := os.Stat(exeConfig); err == nil {
+		return exeConfig
+	}
+	if cwd != "" && !samePath(cwd, exeDir) {
+		cwdConfig := filepath.Join(cwd, DefaultConfigName)
+		if _, err := os.Stat(cwdConfig); err == nil {
+			return cwdConfig
+		}
+	}
+	return exeConfig
+}
+
+func resolveDataDir(configDataDir, flagDataDir, configDir string, overrides *[]string) (string, error) {
+	dir := configDataDir
+	if dir == "" {
+		dir = filepath.Join(configDir, "data")
+	}
+	if envDir := strings.TrimSpace(os.Getenv("LIVE_RECHAT_DATA_DIR")); envDir != "" {
+		dir = envDir
+		*overrides = append(*overrides, "data_dir（环境变量）")
+	}
+	if flagDataDir != "" {
+		dir = flagDataDir
+		*overrides = append(*overrides, "data_dir（命令行）")
+	}
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(configDir, dir)
+	}
+	return filepath.Abs(dir)
+}
+
+func applyEnvironment(cfg *Config, rt *Runtime) {
+	if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_HOST")); v != "" {
+		cfg.Server.Host = v
+		rt.Overrides = append(rt.Overrides, "server.host（环境变量）")
+	}
+	if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_PORT")); v != "" {
+		if p, err := strconv.Atoi(v); err == nil {
+			cfg.Server.Port = p
+			rt.Overrides = append(rt.Overrides, "server.port（环境变量）")
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_DEBUG")); v != "" {
+		if b, err := strconv.ParseBool(v); err == nil {
+			cfg.App.Debug = b
+			rt.Overrides = append(rt.Overrides, "app.debug（环境变量）")
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_AUTO_OPEN")); v != "" {
+		if b, err := strconv.ParseBool(v); err == nil {
+			cfg.Server.AutoOpen = b
+			rt.Overrides = append(rt.Overrides, "server.auto_open（环境变量）")
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_BROWSER")); v != "" {
+		cfg.Browser.Executable = v
+		rt.Overrides = append(rt.Overrides, "browser.executable（环境变量）")
+	}
+}
+
+func applyOverrides(cfg *Config, overrides Overrides, rt *Runtime) {
+	if overrides.Host != "" {
+		cfg.Server.Host = overrides.Host
+		rt.Overrides = append(rt.Overrides, "server.host（命令行）")
+	}
+	if overrides.PortSet {
+		cfg.Server.Port = overrides.Port
+		rt.Overrides = append(rt.Overrides, "server.port（命令行）")
+	}
+	if overrides.Debug != nil {
+		cfg.App.Debug = *overrides.Debug
+		rt.Overrides = append(rt.Overrides, "app.debug（命令行）")
+	}
+	if overrides.AutoOpen != nil {
+		cfg.Server.AutoOpen = *overrides.AutoOpen
+		rt.Overrides = append(rt.Overrides, "server.auto_open（命令行）")
+	}
+	if overrides.Browser != "" {
+		cfg.Browser.Executable = overrides.Browser
+		rt.Overrides = append(rt.Overrides, "browser.executable（命令行）")
+	}
+}
+
+func normalize(cfg *Config) {
+	if cfg.SchemaVersion <= 0 {
+		cfg.SchemaVersion = 1
+	}
+	if cfg.App.LogLevel == "" {
+		cfg.App.LogLevel = "info"
+	}
+	if cfg.Server.Host == "" {
+		cfg.Server.Host = "127.0.0.1"
+	}
+	if cfg.Server.Port == 0 {
+		cfg.Server.Port = DefaultPort
+	}
+	if cfg.Server.OpenPath == "" {
+		cfg.Server.OpenPath = "/"
+	}
+	if cfg.Sources.Bilibili.Method == "" {
+		cfg.Sources.Bilibili.Method = "web"
+	}
+	if cfg.Sources.Bilibili.AppID == "" {
+		cfg.Sources.Bilibili.AppID = "1651388990835"
+	}
+	if cfg.Sources.Bilibili.SignURL == "" {
+		cfg.Sources.Bilibili.SignURL = "https://soft.ceve-market.org/bopen/sign"
+	}
+	if cfg.Sources.Kuaishou.Method == "" {
+		cfg.Sources.Kuaishou.Method = "web"
+	}
+	if cfg.Sources.Kuaishou.RelayURL == "" {
+		cfg.Sources.Kuaishou.RelayURL = "ws://127.0.0.1:8888"
+	}
+	if cfg.Sources.Demo.IntervalSeconds <= 0 {
+		cfg.Sources.Demo.IntervalSeconds = 5
+	}
+	if cfg.Middleware.ReorderWindowMS < 0 {
+		cfg.Middleware.ReorderWindowMS = 0
+	}
+	if cfg.Middleware.ReorderWindowMS == 0 {
+		cfg.Middleware.ReorderWindowMS = 30
+	}
+	if cfg.Middleware.HistorySize <= 0 {
+		cfg.Middleware.HistorySize = 200
+	}
+	if cfg.Middleware.PresentTTLSeconds <= 0 {
+		cfg.Middleware.PresentTTLSeconds = 900
+	}
+	if cfg.Middleware.PresentLimit <= 0 {
+		cfg.Middleware.PresentLimit = 50
+	}
+	if cfg.Consumers.Web.MaxMessages <= 0 {
+		cfg.Consumers.Web.MaxMessages = 60
+	}
+	if cfg.Consumers.Web.FontSize <= 0 || cfg.Consumers.Web.FontSize > 64 {
+		cfg.Consumers.Web.FontSize = 18
+	}
+	defaults := defaultFilters()
+	if cfg.Consumers.Web.Filters == nil {
+		cfg.Consumers.Web.Filters = defaults
+	} else {
+		for _, platform := range domain.AllPlatforms {
+			if cfg.Consumers.Web.Filters[platform] == nil {
+				cfg.Consumers.Web.Filters[platform] = defaults[platform]
+				continue
+			}
+			for _, kind := range domain.AllKinds {
+				if _, exists := cfg.Consumers.Web.Filters[platform][string(kind)]; !exists {
+					cfg.Consumers.Web.Filters[platform][string(kind)] = defaults[platform][string(kind)]
+				}
+			}
+		}
+	}
+	if cfg.Consumers.OSC.Host == "" {
+		cfg.Consumers.OSC.Host = "127.0.0.1"
+	}
+	if cfg.Consumers.OSC.Port == 0 {
+		cfg.Consumers.OSC.Port = 9000
+	}
+	if cfg.Consumers.OSC.AddressPrefix == "" {
+		cfg.Consumers.OSC.AddressPrefix = "/avatar/parameters/"
+	}
+	if cfg.Consumers.OSC.Rules == nil {
+		cfg.Consumers.OSC.Rules = []OSCRule{}
+	}
+	for i := range cfg.Consumers.OSC.Rules {
+		rule := &cfg.Consumers.OSC.Rules[i]
+		if rule.ID == "" {
+			rule.ID = fmt.Sprintf("rule-%d", i+1)
+		}
+		if rule.Platform == "" {
+			rule.Platform = "*"
+		}
+		if rule.Kind == "" {
+			rule.Kind = "*"
+		}
+		if rule.ValueType == "" {
+			rule.ValueType = "bool"
+		}
+		if rule.Param == "" {
+			rule.Param = "LiveEvent"
+		}
+	}
+	if cfg.Browser.LoginTimeoutMS <= 0 {
+		cfg.Browser.LoginTimeoutMS = 120000
+	}
+	if cfg.Browser.DebugPort <= 0 {
+		cfg.Browser.DebugPort = 9333
+	}
+	if !cfg.Consumers.Web.ShowPresent && cfg.Consumers.Web.Enabled {
+		// Keep the explicitly stored false value; this branch documents intent.
+	}
+}
+
+// Save writes TOML atomically.
+func Save(path string, cfg Config) error {
+	data, err := toml.Marshal(cfg)
+	if err != nil {
+		return err
+	}
+	header := []byte("# live-rechat 配置\n# 可通过本地网页保存，或直接编辑后重启。\n\n")
+	body := append(header, data...)
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, body, 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+var paramPattern = regexp.MustCompile(`^[A-Za-z0-9_.]+$`)
+
+func validRuleValue(valueType, raw string) bool {
+	raw = strings.TrimSpace(raw)
+	switch valueType {
+	case "bool":
+		return raw == "" || strings.EqualFold(raw, "true") || strings.EqualFold(raw, "false") || raw == "0" || raw == "1"
+	case "int":
+		n, err := strconv.ParseInt(raw, 10, 32)
+		return err == nil && n >= -2147483648 && n <= 2147483647
+	case "float":
+		f, err := strconv.ParseFloat(raw, 64)
+		return err == nil && !math.IsNaN(f) && !math.IsInf(f, 0)
+	default:
+		return false
+	}
+}
+
+// Validate returns actionable configuration errors.
+func (c Config) Validate() error {
+	var problems []string
+	if c.Server.Port < 1 || c.Server.Port > 65535 {
+		problems = append(problems, "网页端口需在 1–65535 之间")
+	}
+	if strings.TrimSpace(c.Server.Host) == "" {
+		problems = append(problems, "网页监听地址不能为空")
+	}
+	if net.ParseIP(c.Server.Host) == nil && strings.TrimSpace(c.Server.Host) != "localhost" {
+		if strings.ContainsAny(c.Server.Host, " /:") {
+			problems = append(problems, "网页监听地址格式不正确，请填写 127.0.0.1 或 0.0.0.0")
+		}
+	}
+	bili := c.Sources.Bilibili
+	if bili.Enabled {
+		if bili.Method != "web" && bili.Method != "official" {
+			problems = append(problems, "B 站采集方式需为网页或官方身份码")
+		}
+		if bili.Method == "web" && strings.TrimSpace(bili.RoomID) == "" {
+			problems = append(problems, "开启 B 站网页采集前请填写直播间号")
+		}
+		if bili.Method == "official" && strings.TrimSpace(bili.IdentityCode) == "" {
+			problems = append(problems, "开启 B 站官方采集前请填写主播身份码")
+		}
+		if bili.Method == "official" {
+			if _, err := url.ParseRequestURI(bili.SignURL); err != nil {
+				problems = append(problems, "B 站身份码签名服务地址无效")
+			}
+		}
+	}
+	kuaishou := c.Sources.Kuaishou
+	if kuaishou.Enabled {
+		if kuaishou.Method != "web" && kuaishou.Method != "relay" {
+			problems = append(problems, "快手采集方式需为直连或转发服务")
+		}
+		if kuaishou.Method == "web" && strings.TrimSpace(kuaishou.Room) == "" {
+			problems = append(problems, "开启快手直连前请填写直播间地址或快手号")
+		}
+		if kuaishou.Method == "relay" {
+			u, err := url.Parse(kuaishou.RelayURL)
+			if err != nil || (u.Scheme != "ws" && u.Scheme != "wss") || u.Host == "" {
+				problems = append(problems, "快手转发地址需以 ws:// 或 wss:// 开头")
+			}
+		}
+	}
+	osc := c.Consumers.OSC
+	if osc.Enabled {
+		if osc.Port < 1 || osc.Port > 65535 {
+			problems = append(problems, "OSC 端口需在 1–65535 之间")
+		}
+		if !strings.HasPrefix(osc.AddressPrefix, "/") {
+			problems = append(problems, "OSC 地址前缀需以 / 开头")
+		}
+		if strings.IndexFunc(osc.AddressPrefix, unicode.IsSpace) >= 0 {
+			problems = append(problems, "OSC 地址前缀不能包含空格")
+		}
+	}
+	for i, rule := range osc.Rules {
+		label := strings.TrimSpace(rule.Name)
+		if label == "" {
+			label = fmt.Sprintf("第 %d 条", i+1)
+		}
+		param := strings.TrimSpace(rule.Param)
+		if param == "" {
+			problems = append(problems, fmt.Sprintf("OSC 规则“%s”缺少参数名", label))
+		} else if !paramPattern.MatchString(param) || len(param) > 64 {
+			problems = append(problems, fmt.Sprintf("OSC 规则“%s”的参数名只能包含字母、数字和下划线", label))
+		}
+		if rule.ValueType != "bool" && rule.ValueType != "int" && rule.ValueType != "float" {
+			problems = append(problems, fmt.Sprintf("OSC 规则“%s”的值类型无效", label))
+		} else {
+			if !validRuleValue(rule.ValueType, rule.Value) {
+				problems = append(problems, fmt.Sprintf("OSC 规则“%s”的触发值与类型不匹配", label))
+			}
+			if strings.TrimSpace(rule.ResetValue) != "" && !validRuleValue(rule.ValueType, rule.ResetValue) {
+				problems = append(problems, fmt.Sprintf("OSC 规则“%s”的恢复值与类型不匹配", label))
+			}
+		}
+		if rule.MinAmount < 0 || rule.MaxAmount < 0 {
+			problems = append(problems, fmt.Sprintf("OSC 规则“%s”的金额不能为负数", label))
+		}
+		if rule.MaxAmount > 0 && rule.MinAmount > rule.MaxAmount {
+			problems = append(problems, fmt.Sprintf("OSC 规则“%s”的最低金额不能大于最高金额", label))
+		}
+		if rule.ResetAfterMS < 0 {
+			problems = append(problems, fmt.Sprintf("OSC 规则“%s”的恢复时间不能为负数", label))
+		}
+		if rule.Platform != "" && rule.Platform != "*" {
+			valid := false
+			for _, p := range domain.AllPlatforms {
+				if p == rule.Platform {
+					valid = true
+					break
+				}
+			}
+			if !valid {
+				problems = append(problems, fmt.Sprintf("OSC 规则“%s”的平台无效", label))
+			}
+		}
+		if rule.Kind != "" && rule.Kind != "*" && !domain.Kind(rule.Kind).Valid() {
+			problems = append(problems, fmt.Sprintf("OSC 规则“%s”的消息类型无效", label))
+		}
+	}
+	if len(problems) > 0 {
+		sort.Strings(problems)
+		return errors.New(strings.Join(problems, "；"))
+	}
+	return nil
+}
+
+// BaseURL is the URL the local UI and browser use.
+func (c Config) BaseURL() string {
+	host := c.Server.Host
+	if host == "0.0.0.0" || host == "::" || host == "" {
+		host = "127.0.0.1"
+	}
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	return fmt.Sprintf("http://%s:%d", host, c.Server.Port)
+}
+
+// FiltersFor reports whether the web consumer may display platform/kind.
+func (c Config) FiltersFor(platform string, kind domain.Kind) bool {
+	if c.Consumers.Web.Filters == nil {
+		return true
+	}
+	byKind, ok := c.Consumers.Web.Filters[platform]
+	if !ok {
+		return true
+	}
+	value, ok := byKind[string(kind)]
+	if !ok {
+		return true
+	}
+	return value
+}
+
+// Redacted returns a copy safe for diagnostics. It is not a security boundary;
+// the local configuration API still needs real values for editing.
+func (c Config) Redacted() Config {
+	copy := c
+	if copy.Sources.Bilibili.Cookie != "" {
+		copy.Sources.Bilibili.Cookie = "已配置"
+	}
+	if copy.Sources.Bilibili.IdentityCode != "" {
+		copy.Sources.Bilibili.IdentityCode = "已配置"
+	}
+	if copy.Sources.Kuaishou.Cookie != "" {
+		copy.Sources.Kuaishou.Cookie = "已配置"
+	}
+	if copy.Sources.Kuaishou.RelayToken != "" {
+		copy.Sources.Kuaishou.RelayToken = "已配置"
+	}
+	return copy
+}
+
+// PlatformInfo is used by diagnostics.
+type PlatformInfo struct {
+	OS   string `json:"os"`
+	Arch string `json:"arch"`
+}
+
+func samePath(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	aa, errA := filepath.Abs(a)
+	bb, errB := filepath.Abs(b)
+	if errA != nil || errB != nil {
+		return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
+	}
+	return strings.EqualFold(filepath.Clean(aa), filepath.Clean(bb))
+}
+
+func HostIsLoopback(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}

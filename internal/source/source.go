@@ -1,0 +1,348 @@
+// Package source defines the input-layer contract and restart supervision.
+package source
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+	"time"
+
+	"ohmykreee/live-rechat/internal/domain"
+)
+
+// Runtime is handed to an input source for the duration of one connection.
+type Runtime interface {
+	Emit(event domain.Event)
+	// Connected reports that the source can now receive room events.
+	Connected(detail string)
+	// Warn records a recoverable limitation without dropping the connection.
+	Warn(detail string)
+}
+
+// Source connects to one platform using exactly one method. Run blocks until
+// the context is cancelled or the connection fails.
+type Source interface {
+	ID() string
+	Platform() string
+	Method() string
+	Run(ctx context.Context, runtime Runtime) error
+}
+
+// Status is safe to send to the configuration UI.
+type Status struct {
+	ID          string    `json:"id"`
+	Platform    string    `json:"platform"`
+	Method      string    `json:"method"`
+	State       string    `json:"state"` // connecting | online | retrying | error | stopped
+	Detail      string    `json:"detail,omitempty"`
+	LastError   string    `json:"last_error,omitempty"`
+	Warnings    []string  `json:"warnings,omitempty"`
+	Since       time.Time `json:"since"`
+	LastEventAt time.Time `json:"last_event_at,omitempty"`
+	Attempts    int       `json:"attempts"`
+}
+
+// Spec describes a configured source instance. Fingerprint changes cause a restart.
+type Spec struct {
+	ID          string
+	Fingerprint string
+	Build       func() (Source, error)
+}
+
+// EmitFunc receives normalized input events before mapping.
+type EmitFunc func(domain.Event)
+
+// Manager supervises enabled source instances and retries failed connections.
+type Manager struct {
+	mu      sync.Mutex
+	emit    EmitFunc
+	logger  *slog.Logger
+	entries map[string]*entry
+	updated func()
+	closed  bool
+}
+
+type entry struct {
+	spec      Spec
+	source    Source
+	cancel    context.CancelFunc
+	state     Status
+	connected bool
+	stopped   bool
+}
+
+// NewManager creates a supervisor. emit is called from source goroutines.
+func NewManager(emit EmitFunc, logger *slog.Logger, updated func()) *Manager {
+	return &Manager{
+		emit:    emit,
+		logger:  logger,
+		entries: map[string]*entry{},
+		updated: updated,
+	}
+}
+
+// Apply starts new or changed sources and stops removed ones. Sources whose
+// specs are unchanged keep running.
+func (m *Manager) Apply(specs []Spec) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		return
+	}
+	next := make(map[string]Spec, len(specs))
+	for _, spec := range specs {
+		next[spec.ID] = spec
+	}
+	for id, existing := range m.entries {
+		spec, keep := next[id]
+		if keep && spec.Fingerprint == existing.spec.Fingerprint && !existing.stopped {
+			continue
+		}
+		m.stopLocked(id, "配置已更新")
+	}
+	for id, spec := range next {
+		if existing, ok := m.entries[id]; ok && !existing.stopped {
+			continue
+		}
+		if _, ok := m.entries[id]; ok {
+			delete(m.entries, id)
+		}
+		m.startLocked(spec)
+	}
+}
+
+func (m *Manager) startLocked(spec Spec) {
+	src, err := spec.Build()
+	if err != nil {
+		m.entries[spec.ID] = &entry{
+			spec:    spec,
+			stopped: true,
+			state: Status{
+				ID:        spec.ID,
+				State:     "error",
+				LastError: err.Error(),
+				Detail:    "配置有误",
+				Since:     time.Now(),
+			},
+		}
+		m.logger.Error("输入层配置有误", "source", spec.ID, "error", err)
+		return
+	}
+	runCtx, cancel := context.WithCancel(context.Background())
+	e := &entry{
+		spec:   spec,
+		source: src,
+		cancel: cancel,
+		state: Status{
+			ID:       spec.ID,
+			Platform: src.Platform(),
+			Method:   src.Method(),
+			State:    "connecting",
+			Detail:   "正在连接",
+			Since:    time.Now(),
+		},
+	}
+	m.entries[spec.ID] = e
+	go m.supervise(runCtx, e)
+}
+
+func (m *Manager) supervise(ctx context.Context, e *entry) {
+	backoff := 2 * time.Second
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+		started := time.Now()
+		m.setStatus(e, func(s *Status) {
+			s.State = "connecting"
+			s.Detail = "正在连接"
+			s.Since = started
+			s.Warnings = nil
+		})
+		err := e.source.Run(ctx, managerRuntime{ctx: ctx, manager: m, entryID: e.spec.ID})
+		if ctx.Err() != nil {
+			m.setStatus(e, func(s *Status) {
+				s.State = "stopped"
+				s.Detail = "已停止"
+			})
+			return
+		}
+		// A source that stayed healthy for a while starts over with a short delay.
+		if time.Since(started) > 30*time.Second {
+			backoff = 2 * time.Second
+		}
+		m.mu.Lock()
+		if e.stopped {
+			m.mu.Unlock()
+			return
+		}
+		e.state.Attempts++
+		e.state.LastError = "连接已断开"
+		if err != nil {
+			e.state.LastError = err.Error()
+		}
+		e.state.State = "retrying"
+		e.state.Detail = fmt.Sprintf("%d 秒后自动重连", int(backoff/time.Second))
+		e.state.Since = time.Now()
+		m.mu.Unlock()
+		m.changed()
+		m.logger.Warn("输入层连接中断，准备重试", "source", e.spec.ID, "error", err, "retry_in", backoff)
+		timer := time.NewTimer(backoff)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+		if backoff < 30*time.Second {
+			backoff *= 2
+			if backoff > 30*time.Second {
+				backoff = 30 * time.Second
+			}
+		}
+	}
+}
+
+func (m *Manager) stopLocked(id, detail string) {
+	e, ok := m.entries[id]
+	if !ok {
+		return
+	}
+	e.stopped = true
+	if e.cancel != nil {
+		e.cancel()
+	}
+	if e.state.State != "error" {
+		e.state.State = "stopped"
+		e.state.Detail = detail
+		e.state.Since = time.Now()
+	}
+	delete(m.entries, id)
+	m.changed()
+}
+
+// StopAll stops every source, used during shutdown.
+func (m *Manager) StopAll() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.closed = true
+	for id := range m.entries {
+		e := m.entries[id]
+		e.stopped = true
+		if e.cancel != nil {
+			e.cancel()
+		}
+	}
+	m.entries = map[string]*entry{}
+}
+
+// Restart stops and removes a source; the next Apply starts it again.
+func (m *Manager) Restart(id string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if existing, ok := m.entries[id]; ok {
+		if existing.cancel != nil {
+			existing.cancel()
+		}
+		delete(m.entries, id)
+	}
+}
+
+// Statuses returns a copy of all current statuses.
+func (m *Manager) Statuses() []Status {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]Status, 0, len(m.entries))
+	for _, e := range m.entries {
+		out = append(out, e.state)
+	}
+	return out
+}
+
+// Get returns one status by ID.
+func (m *Manager) Get(id string) (Status, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e, ok := m.entries[id]
+	if !ok {
+		return Status{}, false
+	}
+	return e.state, true
+}
+
+func (m *Manager) setStatus(e *entry, mutate func(*Status)) {
+	m.mu.Lock()
+	if e.stopped {
+		m.mu.Unlock()
+		return
+	}
+	mutate(&e.state)
+	m.mu.Unlock()
+	m.changed()
+}
+
+func (m *Manager) changed() {
+	if m.updated != nil {
+		m.updated()
+	}
+}
+
+type managerRuntime struct {
+	ctx     context.Context
+	manager *Manager
+	entryID string
+}
+
+func (r managerRuntime) Emit(event domain.Event) {
+	if r.ctx.Err() != nil {
+		return
+	}
+	r.manager.emit(event)
+	r.manager.mu.Lock()
+	if e, ok := r.manager.entries[r.entryID]; ok && !e.stopped {
+		e.state.LastEventAt = time.Now()
+		if e.state.State == "connecting" {
+			e.state.State = "online"
+		}
+	}
+	r.manager.mu.Unlock()
+}
+
+func (r managerRuntime) Connected(detail string) {
+	r.manager.mu.Lock()
+	if e, ok := r.manager.entries[r.entryID]; ok && !e.stopped {
+		e.connected = true
+		e.state.State = "online"
+		e.state.Detail = detail
+		e.state.LastError = ""
+		e.state.Since = time.Now()
+		if e.state.Attempts > 0 {
+			e.state.Attempts = 0
+		}
+	}
+	r.manager.mu.Unlock()
+	r.manager.changed()
+}
+
+func (r managerRuntime) Warn(detail string) {
+	if detail == "" {
+		return
+	}
+	r.manager.mu.Lock()
+	if e, ok := r.manager.entries[r.entryID]; ok && !e.stopped {
+		for _, existing := range e.state.Warnings {
+			if existing == detail {
+				r.manager.mu.Unlock()
+				return
+			}
+		}
+		e.state.Warnings = append(e.state.Warnings, detail)
+	}
+	r.manager.mu.Unlock()
+	r.manager.changed()
+}
+
+// ErrNotConfigured is returned by factories when a required field is absent.
+var ErrNotConfigured = errors.New("缺少必要的连接信息")

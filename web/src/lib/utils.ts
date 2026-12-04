@@ -1,0 +1,38 @@
+import { clsx, type ClassValue } from 'clsx';
+import { twMerge } from 'tailwind-merge';
+
+export function cn(...inputs: ClassValue[]): string {
+  return twMerge(clsx(inputs));
+}
+
+export type WithElementRef<T, E extends HTMLElement = HTMLElement> = T & {
+  ref?: E | null;
+};
+export type WithoutChild<T> = T extends { child?: unknown } ? Omit<T, 'child'> : T;
+export type WithoutChildren<T> = T extends { children?: unknown } ? Omit<T, 'children'> : T;
+export type WithoutChildrenOrChild<T> = WithoutChildren<WithoutChild<T>>;
+
+export function formatTime(value: string | Date | null | undefined): string {
+  if (!value) return '—';
+  const date = typeof value === 'string' ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString('zh-CN', { hour12: false });
+}
+
+export function shortTime(value: string | Date | null | undefined): string {
+  if (!value) return '—';
+  const date = typeof value === 'string' ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleTimeString('zh-CN', { hour12: false });
+}
+
+export function colorStyle(color: string | null | undefined): string {
+  const safe = /^#[0-9a-fA-F]{6}$/.test(color ?? '') ? color! : '#E5E7EB';
+  return safe;
+}
+
+export function initials(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed) return '?';
+  return [...trimmed].slice(0, 2).join('');
+}

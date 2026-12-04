@@ -1,0 +1,260 @@
+package kuaishou
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
+	"google.golang.org/protobuf/encoding/protowire"
+
+	"ohmykreee/live-rechat/internal/domain"
+	"ohmykreee/live-rechat/internal/source"
+)
+
+type fakeRuntime struct {
+	events    []domain.Event
+	connected string
+	warnings  []string
+}
+
+func (f *fakeRuntime) Emit(event domain.Event) { f.events = append(f.events, event) }
+func (f *fakeRuntime) Connected(detail string) { f.connected = detail }
+func (f *fakeRuntime) Warn(detail string)      { f.warnings = append(f.warnings, detail) }
+
+var _ source.Runtime = (*fakeRuntime)(nil)
+
+func fieldString(number protowire.Number, value string) []byte {
+	out := protowire.AppendTag(nil, number, protowire.BytesType)
+	return protowire.AppendString(out, value)
+}
+
+func fieldBytes(number protowire.Number, value []byte) []byte {
+	out := protowire.AppendTag(nil, number, protowire.BytesType)
+	return protowire.AppendBytes(out, value)
+}
+
+func concat(parts ...[]byte) []byte {
+	return bytes.Join(parts, nil)
+}
+
+func testSource() *Source {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	s := New(Config{}, logger)
+	s.gifts.items = map[uint64]giftInfo{
+		7: {ID: 7, Name: "穿云箭", UnitPrice: 20},
+	}
+	return s
+}
+
+func TestSocketMessageAndFeed(t *testing.T) {
+	user := concat(fieldString(1, "u100"), fieldString(2, "测试观众"), fieldString(3, "https://example.com/a.png"))
+	comment := concat(
+		fieldString(1, "c1"),
+		fieldBytes(2, user),
+		fieldString(3, "主播晚上好"),
+		fieldString(6, "#FFFFFF"),
+	)
+	gift := concat(
+		fieldString(1, "g1"),
+		fieldBytes(2, user),
+		protowire.AppendTag(nil, 4, protowire.VarintType),
+		protowire.AppendVarint(nil, 7),
+		protowire.AppendTag(nil, 8, protowire.VarintType),
+		protowire.AppendVarint(nil, 5),
+	)
+	feed := concat(
+		fieldString(1, "88"),
+		fieldString(2, "120"),
+		fieldBytes(5, comment),
+		fieldString(6, ""),
+		fieldBytes(9, gift),
+	)
+	socket := concat(
+		protowire.AppendTag(nil, 1, protowire.VarintType),
+		protowire.AppendVarint(nil, 310),
+		protowire.AppendTag(nil, 2, protowire.VarintType),
+		protowire.AppendVarint(nil, 1),
+		fieldBytes(3, feed),
+	)
+	message, err := decodeSocketMessage(socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if message.payloadType != 310 || message.compression != 1 {
+		t.Fatalf("unexpected socket message: %+v", message)
+	}
+	decoded, err := decodeFeedPush(message.payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(decoded.Comments) != 1 || decoded.Comments[0].Content != "主播晚上好" {
+		t.Fatalf("unexpected comments: %+v", decoded.Comments)
+	}
+	if len(decoded.Gifts) != 1 || decoded.Gifts[0].GiftID != 7 || decoded.Gifts[0].ComboCount != 5 {
+		t.Fatalf("unexpected gifts: %+v", decoded.Gifts)
+	}
+
+	s := testSource()
+	runtime := &fakeRuntime{}
+	s.emitFeed(runtime, decoded)
+	if len(runtime.events) != 2 {
+		t.Fatalf("expected chat and gift events, got %d: %+v", len(runtime.events), runtime.events)
+	}
+	if runtime.events[0].Kind != domain.KindMessage || runtime.events[0].Content != "主播晚上好" {
+		t.Fatalf("unexpected chat event: %+v", runtime.events[0])
+	}
+	giftEvent := runtime.events[1]
+	if giftEvent.Kind != domain.KindGift || giftEvent.Count != 5 || giftEvent.Item != "穿云箭" {
+		t.Fatalf("unexpected gift event: %+v", giftEvent)
+	}
+	if giftEvent.Amount != 10 {
+		t.Fatalf("expected 10 CNY, got %v", giftEvent.Amount)
+	}
+}
+
+func TestDecodeGzipAndAESPlaceholder(t *testing.T) {
+	inner := []byte("hello kuaishou")
+	var compressed bytes.Buffer
+	writer := gzip.NewWriter(&compressed)
+	_, _ = writer.Write(inner)
+	_ = writer.Close()
+	got, err := decompressPayload(2, compressed.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, inner) {
+		t.Fatalf("unexpected gzip result %q", got)
+	}
+	if _, err := decompressPayload(99, inner); err == nil {
+		t.Fatal("expected unsupported compression error")
+	}
+}
+
+func TestBuildEnterRoom(t *testing.T) {
+	packet := buildEnterRoom("token-1", "stream-1", "page-1")
+	var payloadType uint64
+	var payload []byte
+	if err := walkFields(packet, func(number protowire.Number, typ protowire.Type, varint uint64, raw []byte) error {
+		if number == 1 {
+			payloadType = varint
+		}
+		if number == 3 {
+			payload = append([]byte(nil), raw...)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if payloadType != 200 {
+		t.Fatalf("expected CS_ENTER_ROOM, got %d", payloadType)
+	}
+	values := map[protowire.Number]string{}
+	_ = walkFields(payload, func(number protowire.Number, typ protowire.Type, _ uint64, raw []byte) error {
+		values[number] = string(raw)
+		return nil
+	})
+	if values[1] != "token-1" || values[2] != "stream-1" || values[7] != "page-1" {
+		t.Fatalf("unexpected enter payload values: %+v", values)
+	}
+}
+
+func TestWatchingListAndPresenceSnapshot(t *testing.T) {
+	user := concat(fieldString(1, "u1"), fieldString(2, "在场观众"))
+	watched := concat(fieldBytes(1, user), protowire.AppendTag(nil, 2, protowire.VarintType), protowire.AppendVarint(nil, 0))
+	list := concat(fieldBytes(1, watched), fieldString(2, "500"))
+	decoded := decodeWatchingList(list)
+	if len(decoded.Users) != 1 || decoded.Users[0].User.UserName != "在场观众" {
+		t.Fatalf("unexpected watching list %+v", decoded)
+	}
+	s := testSource()
+	runtime := &fakeRuntime{}
+	s.emitWatching(runtime, decoded)
+	if len(runtime.events) != 1 || runtime.events[0].Kind != domain.KindEnter {
+		t.Fatalf("expected enter event, got %+v", runtime.events)
+	}
+	if snapshot, _ := runtime.events[0].Metadata["presence_snapshot"].(bool); !snapshot {
+		t.Fatal("watching list event should be marked as a presence snapshot")
+	}
+}
+
+func TestRelayMessages(t *testing.T) {
+	s := testSource()
+	runtime := &fakeRuntime{}
+	s.handleRelayPayload([]byte(`{"Type":3,"Data":{"User":{"Id":1,"NickName":"聊天人"},"Content":"你好"}}`), runtime)
+	s.handleRelayPayload([]byte(`{"Type":2,"Data":{"User":{"Id":2,"NickName":"关注人"}}}`), runtime)
+	s.handleRelayPayload([]byte(`{"Type":1,"Data":{"User":{"Id":3,"NickName":"进入人"}}}`), runtime)
+	s.handleRelayPayload([]byte(`{"Type":5,"Data":{"GiftId":99,"GiftName":"大啤酒","ComboCount":3,"DiamondCount":10,"User":{"Id":4,"NickName":"送礼人"}}}`), runtime)
+	if len(runtime.events) != 4 {
+		t.Fatalf("expected 4 relay events, got %d: %+v", len(runtime.events), runtime.events)
+	}
+	if runtime.events[0].Kind != domain.KindMessage || runtime.events[0].Content != "你好" {
+		t.Fatalf("unexpected relay chat: %+v", runtime.events[0])
+	}
+	if runtime.events[1].SourceID != "follow" || runtime.events[1].Kind != domain.KindInteraction {
+		t.Fatalf("unexpected relay follow: %+v", runtime.events[1])
+	}
+	if runtime.events[2].Kind != domain.KindEnter {
+		t.Fatalf("unexpected relay enter: %+v", runtime.events[2])
+	}
+	if runtime.events[3].Kind != domain.KindGift || runtime.events[3].Count != 3 || runtime.events[3].SourceID != "gift:99" {
+		t.Fatalf("unexpected relay gift: %+v", runtime.events[3])
+	}
+}
+
+func TestRelaySourceConnectsAndEmits(t *testing.T) {
+	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
+	messages := []string{
+		`{"Type":3,"Data":{"User":{"Id":1,"NickName":"聊天人"},"Content":"来自转发"}}`,
+		`{"Type":5,"Data":{"GiftId":1,"GiftName":"礼物","ComboCount":1,"User":{"Id":2,"NickName":"送礼人"}}}`,
+	}
+	connected := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		close(connected)
+		for _, message := range messages {
+			if err := conn.WriteMessage(websocket.TextMessage, []byte(message)); err != nil {
+				return
+			}
+		}
+		time.Sleep(300 * time.Millisecond)
+	}))
+	defer server.Close()
+
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	src := New(Config{Method: "relay", RelayURL: "ws" + strings.TrimPrefix(server.URL, "http")}, logger)
+	runtime := &fakeRuntime{}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- src.Run(ctx, runtime) }()
+	select {
+	case <-connected:
+	case <-time.After(2 * time.Second):
+		cancel()
+		t.Fatal("relay source did not connect")
+	}
+	time.Sleep(300 * time.Millisecond)
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("relay source did not stop")
+	}
+	if len(runtime.events) != 2 {
+		t.Fatalf("expected 2 relay events, got %d: %+v", len(runtime.events), runtime.events)
+	}
+	if runtime.events[0].Content != "来自转发" || runtime.events[1].Kind != domain.KindGift {
+		t.Fatalf("unexpected relay events: %+v", runtime.events)
+	}
+}

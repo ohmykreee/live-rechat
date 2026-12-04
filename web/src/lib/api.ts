@@ -1,0 +1,99 @@
+import type {
+  ApiErrorBody,
+  AppConfig,
+  ConfigResponse,
+  Diagnostics,
+  Mapping,
+  MappingListResponse,
+  OSCRule,
+  StateResponse
+} from './types';
+
+export class ApiError extends Error {
+  code: string;
+  status: number;
+
+  constructor(message: string, code = 'request_failed', status = 0) {
+    super(message);
+    this.name = 'ApiError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, {
+    ...init,
+    headers: {
+      Accept: 'application/json',
+      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(init?.headers ?? {})
+    },
+    cache: 'no-store'
+  });
+  const text = await response.text();
+  let payload: unknown = null;
+  if (text) {
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = null;
+    }
+  }
+  if (!response.ok) {
+    const body = payload as ApiErrorBody | null;
+    throw new ApiError(
+      body?.error?.message || `请求失败（${response.status}）`,
+      body?.error?.code || 'request_failed',
+      response.status
+    );
+  }
+  return payload as T;
+}
+
+export const api = {
+  state: () => request<StateResponse>('/api/state'),
+  config: () => request<ConfigResponse>('/api/config'),
+  saveConfig: (config: AppConfig) =>
+    request<{ ok: boolean; restart_required: string[]; config: AppConfig }>('/api/config', {
+      method: 'PUT',
+      body: JSON.stringify({ config })
+    }),
+  diagnostics: () => request<Diagnostics>('/api/diagnostics'),
+  mappings: (params: {
+    platform?: string;
+    kind?: string;
+    q?: string;
+    limit?: number;
+    offset?: number;
+  }) => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== '') query.set(key, String(value));
+    }
+    return request<MappingListResponse>(`/api/mappings?${query.toString()}`);
+  },
+  updateMapping: (mapping: Mapping) =>
+    request<Mapping>(`/api/mappings/${encodeURIComponent(mapping.id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        name: mapping.name,
+        color: mapping.color,
+        text_template: mapping.text_template
+      })
+    }),
+  deleteMapping: (id: string) =>
+    request<{ ok: boolean }>(`/api/mappings/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  restartSource: (id: string) =>
+    request<unknown>(`/api/sources/${encodeURIComponent(id)}/restart`, { method: 'POST' }),
+  testOSC: (rule: OSCRule) =>
+    request<{ ok: boolean }>('/api/consumers/osc/test', {
+      method: 'POST',
+      body: JSON.stringify({ rule_id: rule.id })
+    }),
+  login: (platform: 'bilibili' | 'kuaishou') =>
+    request<{ ok: boolean }>('/api/browser/login', {
+      method: 'POST',
+      body: JSON.stringify({ platform })
+    })
+};

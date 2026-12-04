@@ -1,0 +1,186 @@
+#!/usr/bin/env node
+// Browser smoke test for a built live-rechat. Development only.
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
+import { mkdtemp, mkdir, rm, access } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import process from 'node:process';
+
+const requireFromWeb = createRequire(new URL('../web/package.json', import.meta.url));
+const { chromium } = requireFromWeb('playwright');
+
+const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
+const args = new Set(process.argv.slice(2));
+const keep = args.has('--keep');
+const headed = args.has('--headed');
+const screenshots = args.has('--screenshots');
+const executable = process.platform === 'win32'
+  ? path.join(root, 'dist', 'live-rechat.exe')
+  : path.join(root, 'dist', 'live-rechat');
+
+function log(message) {
+  console.log(`[e2e] ${message}`);
+}
+
+function fail(message) {
+  throw new Error(message);
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.unref();
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      server.close(() => resolve(address.port));
+    });
+  });
+}
+
+async function waitForHealth(baseURL, child, logs) {
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) {
+      fail(`程序提前退出（${child.exitCode}）：\n${logs.join('')}`);
+    }
+    try {
+      const response = await fetch(`${baseURL}/api/health`);
+      if (response.ok) return;
+    } catch {
+      // The server may still be starting.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  fail(`等待程序启动超时：\n${logs.join('')}`);
+}
+
+async function stopProcess(child) {
+  if (!child || child.exitCode !== null) return;
+  child.kill();
+  await Promise.race([
+    new Promise((resolve) => child.once('exit', resolve)),
+    new Promise((resolve) => setTimeout(resolve, 3000))
+  ]);
+  if (child.exitCode === null) child.kill('SIGKILL');
+}
+
+async function main() {
+  await access(executable).catch(() => {
+    fail(`未找到 ${executable}。请先运行 scripts/build.ps1 或 scripts/build.sh。`);
+  });
+
+  const workDir = await mkdtemp(path.join(tmpdir(), 'live-rechat-e2e-'));
+  const screenshotDir = path.join(root, '.tmp-e2e', 'screenshots');
+  const port = await freePort();
+  const baseURL = `http://127.0.0.1:${port}`;
+  const logs = [];
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) {
+    if (key.startsWith('LIVE_RECHAT_')) delete env[key];
+  }
+  const child = spawn(executable, [
+    '--config', path.join(workDir, 'config.toml'),
+    '--data-dir', path.join(workDir, 'data'),
+    '--port', String(port),
+    '--no-open'
+  ], { cwd: root, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  child.stdout.on('data', (chunk) => logs.push(chunk.toString()));
+  child.stderr.on('data', (chunk) => logs.push(chunk.toString()));
+
+  let browser;
+  let context;
+  try {
+    await waitForHealth(baseURL, child, logs);
+    log(`程序已启动：${baseURL}`);
+
+    browser = await chromium.launch({ headless: !headed });
+    context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    const page = await context.newPage();
+    const browserErrors = [];
+    page.on('pageerror', (error) => browserErrors.push(error.message));
+    page.on('console', (message) => {
+      if (message.type() === 'error') browserErrors.push(message.text());
+    });
+
+    await page.goto(baseURL, { waitUntil: 'networkidle' });
+    await page.getByRole('heading', { name: '直播平台', level: 1 }).waitFor();
+
+    const tabLabels = ['直播平台', '消息样式', '显示与互动', '设置'];
+    const tabTexts = await page.getByRole('tab').allInnerTexts();
+    for (const label of tabLabels) {
+      if (!tabTexts.some((text) => text.includes(label))) fail(`缺少一级标签：${label}`);
+    }
+    const bodyText = await page.locator('body').innerText();
+    for (const forbidden of ['输入层', '中间层', '消费层', '演示输入', '发送一条演示消息', 'osc-mock']) {
+      if (bodyText.includes(forbidden)) fail(`配置页不应出现：${forbidden}`);
+    }
+    if (screenshots) {
+      await mkdir(screenshotDir, { recursive: true });
+      await page.screenshot({ path: path.join(screenshotDir, 'config-platforms.png') });
+    }
+
+    await page.getByRole('tab', { name: '消息样式' }).click();
+    await page.getByRole('heading', { name: '消息样式', level: 1 }).waitFor();
+    await page.locator('[data-slot="select-trigger"]').first().waitFor();
+    const selectTexts = await page.locator('[data-slot="select-value"]').allInnerTexts();
+    if (!selectTexts.some((text) => text.includes('全部平台'))) fail('消息样式页的平台筛选没有显示可读名称。');
+    if (screenshots) await page.screenshot({ path: path.join(screenshotDir, 'config-styles.png'), fullPage: true });
+
+    await page.getByRole('tab', { name: '显示与互动' }).click();
+    await page.getByRole('tab', { name: 'VRChat 互动' }).click();
+    await page.getByText('触发规则', { exact: true }).waitFor();
+    const outputText = await page.locator('body').innerText();
+    if (outputText.includes('模拟接收器') || outputText.includes('osc-mock')) {
+      fail('VRChat 互动页不应出现模拟接收器提示。');
+    }
+    if (screenshots) await page.screenshot({ path: path.join(screenshotDir, 'config-output.png'), fullPage: true });
+
+    await fetch(`${baseURL}/api/demo/event`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ index: 0 })
+    });
+
+    const overlay = await context.newPage();
+    overlay.on('pageerror', (error) => browserErrors.push(error.message));
+    await overlay.goto(`${baseURL}/overlay`, { waitUntil: 'networkidle' });
+    await overlay.getByText('这个界面很适合放在副屏').waitFor({ timeout: 5000 });
+    const backgrounds = await overlay.evaluate(() => ({
+      html: getComputedStyle(document.documentElement).backgroundColor,
+      body: getComputedStyle(document.body).backgroundColor
+    }));
+    if (backgrounds.html !== 'rgba(0, 0, 0, 0)' || backgrounds.body !== 'rgba(0, 0, 0, 0)') {
+      fail(`弹幕层背景不是透明的：${JSON.stringify(backgrounds)}`);
+    }
+    if (screenshots) await overlay.screenshot({ path: path.join(screenshotDir, 'overlay.png'), omitBackground: true });
+
+    await page.getByRole('tab', { name: '设置' }).click();
+    await page.getByRole('heading', { name: '设置', level: 1 }).waitFor();
+    await page.getByText('系统诊断').waitFor();
+    if (screenshots) await page.screenshot({ path: path.join(screenshotDir, 'config-settings.png'), fullPage: true });
+
+    if (browserErrors.length > 0) {
+      fail(`浏览器运行时报错：\n${browserErrors.join('\n')}`);
+    }
+    log('通过：配置页、标签结构、调试接口和透明弹幕层。');
+    if (screenshots) log(`截图：${screenshotDir}`);
+  } finally {
+    await context?.close().catch(() => {});
+    await browser?.close().catch(() => {});
+    await stopProcess(child);
+    if (!keep) {
+      await rm(workDir, { recursive: true, force: true }).catch(() => {});
+    } else {
+      log(`保留临时目录：${workDir}`);
+    }
+  }
+}
+
+main().catch((error) => {
+  console.error(`[e2e] 失败：${error.message}`);
+  process.exit(1);
+});

@@ -1,0 +1,258 @@
+export type Kind = 'message' | 'paid_top' | 'gift' | 'interaction' | 'membership' | 'enter';
+export type Platform = 'bilibili' | 'kuaishou' | 'demo';
+export type OSCRuleValueType = 'bool' | 'int' | 'float';
+
+export interface AppConfig {
+  schema_version: number;
+  app: { debug: boolean; log_level: string };
+  server: { host: string; port: number; auto_open: boolean; open_path: string };
+  storage: { data_dir: string; database_path: string };
+  sources: {
+    bilibili: {
+      enabled: boolean;
+      method: 'web' | 'official';
+      room_id: string;
+      cookie: string;
+      identity_code: string;
+      app_id: string;
+      sign_url: string;
+      user_agent?: string;
+    };
+    kuaishou: {
+      enabled: boolean;
+      method: 'web' | 'relay';
+      room: string;
+      cookie: string;
+      relay_url: string;
+      relay_token: string;
+    };
+    demo: { enabled: boolean; interval_seconds: number };
+  };
+  middleware: {
+    reorder_window_ms: number;
+    history_size: number;
+    present_ttl_seconds: number;
+    present_limit: number;
+  };
+  consumers: {
+    web: {
+      enabled: boolean;
+      max_messages: number;
+      show_present: boolean;
+      font_size: number;
+      animation: boolean;
+      compact: boolean;
+      filters: Record<string, Record<Kind, boolean>>;
+    };
+    osc: {
+      enabled: boolean;
+      host: string;
+      port: number;
+      address_prefix: string;
+      rules: OSCRule[];
+    };
+  };
+  browser: {
+    executable: string;
+    user_data_dir: string;
+    login_timeout_ms: number;
+    debug_port: number;
+  };
+}
+
+export interface OSCRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  platform: string;
+  kind: string;
+  mapping_id: string;
+  param: string;
+  value_type: OSCRuleValueType;
+  value: string;
+  min_amount: number;
+  max_amount: number;
+  reset_after_ms: number;
+  reset_value: string;
+}
+
+export interface RuntimeInfo {
+  config_path: string;
+  config_dir: string;
+  data_dir: string;
+  database_path: string;
+  executable_path: string;
+  created_config: boolean;
+  exe_dir: string;
+  overrides: string[];
+}
+
+export interface SourceStatus {
+  id: string;
+  platform: Platform;
+  method: string;
+  state: 'connecting' | 'online' | 'retrying' | 'error' | 'stopped' | 'disabled';
+  detail?: string;
+  last_error?: string;
+  warnings?: string[];
+  since: string;
+  last_event_at?: string;
+  attempts: number;
+}
+
+export interface OverlayConfig {
+  enabled: boolean;
+  show_present: boolean;
+  font_size: number;
+  animation: boolean;
+  compact: boolean;
+  max_messages: number;
+}
+
+export interface User {
+  id: string;
+  name: string;
+  avatar?: string;
+  level?: number;
+  role?: string;
+  role_label?: string;
+}
+
+export interface Mapping {
+  id: string;
+  platform: Platform;
+  kind: Kind;
+  source_key: string;
+  name: string;
+  color: string;
+  text_template: string;
+  builtin: boolean;
+  auto_generated: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  seq: number;
+  time: string;
+  platform: Platform;
+  source: string;
+  kind: Kind;
+  user: User;
+  content?: string;
+  text: string;
+  mapping?: Mapping;
+  color: string;
+  amount?: number;
+  currency?: string;
+  count?: number;
+  metadata?: Record<string, unknown>;
+  raw_source_id?: string;
+}
+
+export interface Present {
+  platform: Platform;
+  user: User;
+  mapping_id?: string;
+  label?: string;
+  color?: string;
+  last_seen: string;
+}
+
+export interface WebStatus {
+  enabled: boolean;
+  clients: number;
+  messages: number;
+  accepted: number;
+}
+
+export interface OSCStatus {
+  enabled: boolean;
+  target: string;
+  rules: number;
+  sent: number;
+  last_sent_at?: string;
+  last_error?: string;
+}
+
+export interface EngineStats {
+  total_in: number;
+  total_out: number;
+  dropped: number;
+  kinds: Record<string, number>;
+  platforms: Record<string, number>;
+  present: number;
+  history: number;
+  last_event_at?: string;
+}
+
+export interface StateResponse {
+  time: string;
+  version: string;
+  commit: string;
+  uptime_seconds: number;
+  sources: SourceStatus[];
+  engine: EngineStats;
+  web: WebStatus;
+  osc: OSCStatus;
+  server: {
+    host: string;
+    port: number;
+    debug: boolean;
+    config_path: string;
+    database_path: string;
+    data_dir: string;
+    overrides: string[];
+    started_config: number;
+  };
+}
+
+export interface ConfigResponse {
+  config: AppConfig;
+  runtime: RuntimeInfo;
+}
+
+export interface MappingListResponse {
+  items: Mapping[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface Diagnostics {
+  version: string;
+  commit: string;
+  build_time: string;
+  go_version: string;
+  os: string;
+  arch: string;
+  uptime_seconds: number;
+  started_at: string;
+  config_path: string;
+  data_dir: string;
+  database_path: string;
+  executable: string;
+  overrides: string[];
+  host: string;
+  port: number;
+  debug: boolean;
+  config: AppConfig;
+  sources: SourceStatus[];
+  engine: EngineStats;
+  web_consumer: WebStatus;
+  osc_consumer: OSCStatus;
+  mapping_counts: Record<string, number>;
+  mapping_total: number;
+  database_bytes: number;
+  goroutines: number;
+  memory_alloc: number;
+  source_count: number;
+}
+
+export interface ApiErrorBody {
+  error?: { code?: string; message?: string };
+}
+
+export const KINDS: Kind[] = ['message', 'paid_top', 'gift', 'interaction', 'membership', 'enter'];
+export const PLATFORMS: Platform[] = ['bilibili', 'kuaishou'];

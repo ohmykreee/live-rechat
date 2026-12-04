@@ -1,0 +1,67 @@
+# 平台接入说明
+
+## 哔哩哔哩
+
+### 直播间连接（`method = "web"`）
+
+1. 用 `room_init` 把短号转换为真实房间号；允许直接输入数字或直播间地址。
+2. 获取匿名指纹（`buvid3/buvid4`），然后用 WBI 签名访问 `getDanmuInfo`。WBI 的 `wts` 和 `w_rid` 由 `internal/source/bilibili/wbi.go` 生成。
+3. 连接返回的 `wss://<host>:<wss_port>/sub`，发送 JSON 认证包，开启 25 秒协议心跳，读循环处理压缩帧。
+4. 解析部分覆盖：`DANMU_MSG`、`SUPER_CHAT_MESSAGE*`、`SEND_GIFT`、`GUARD_BUY`、`INTERACT_WORD*`、`WELCOME*`、`ENTRY_EFFECT`、`LIKE_INFO_V3_CLICK`。
+5. 礼物金额按金瓜子 `total_coin / 1000` 折算为 CNY；醒目留言使用原价 CNY；官方礼物金额只在平台提供时写入 metadata。
+6. 支持 `PROTOCOL_VERSION 2`（zlib）和 `3`（brotli）压缩包；固定协议测试在 `protocol_test.go` 等测试中覆盖。
+
+WBI 签名依赖 `nav` 返回的当前密钥，密钥会轮换；不能写死。`-352` 通常表示风控/未登录，应提示用户更新登录信息，而不是无限重试。
+
+### 官方身份码（`method = "official"`）
+
+流程参考 `copyliu/bililive_dm`：
+
+1. 将身份码和 app_id 发送到配置的签名服务，拿到签名头。
+2. 向 `https://live-open.biliapi.com/v2/app/start` 请求官方 WebSocket 信息。
+3. 使用返回的地址主机 + TCP 2243 连接，发送 `websocket_info.auth_body`，30 秒心跳，每分钟调用官方应用心跳。
+4. 事件解析复用网页解析器。
+
+限制：
+
+- 官方通道通常不提供进场/在场事件。
+- 默认签名服务是第三方；用户的身份码会发送到该服务。文档必须提醒使用可信服务。
+- 需要主播账号或可用的身份码才能联调，当前仅完成实现与单元测试，未做真实身份码验收。
+
+### 登录
+
+`POST /api/browser/login` 打开独立资料目录的 Chrome/Edge，通过 DevTools 协议读取 cookies。哔哩哔哩必须看到 `SESSDATA` 才认为登录完成，避免把匿名指纹误存为登录信息。
+
+## 快手
+
+### 直接连接（`method = "web"`）
+
+1. 解析直播链接/短链/快手号，获取 `principalId`。优先读取直播间详情公开接口，失败时读取页面初始状态。
+2. 读取 `liveStreamId`、`token` 和 `websocketUrls`；缺失时尝试 websocket info 接口。
+3. 打开 WebSocket，发送 protobuf 编码的进入房间消息，20 秒心跳。
+4. 外层 `SocketMessage` 字段：1 payloadType、2 compressionType、3 payload。支持无压缩、gzip、AES（协议固定密钥与 IV，来自网页客户端 bundle）。
+5. `SC_FEED_PUSH(310)` 解析评论、点赞、分享、礼物、系统通知；`SC_LIVE_WATCHING_LIST(340)` 生成 `presence_snapshot=true` 的进场事件，仅刷新在场名单。
+6. 礼物名称来自 `https://v.m.chenzhongtech.com/rest/wd/live/gift/all`，进程内缓存。金额按 `unitPrice * count / 10` 折算为 CNY。
+7. 关注和部分身份事件不在公开推流里，适配器不会伪造。
+
+现实限制：快手网页接口有风控和结构变化，直接连接可能返回“未开播/操作太快/无可用连接”。遇到时引导用户使用转发服务。真实直播间验收需要用户提供可用账号/房间，当前协议层有离线样例测试。
+
+### 转发服务（`method = "relay"`）
+
+连接用户配置的 `ws://` 或 `wss://` 地址，按 BarrageGrab 兼容 JSON 解析：
+
+- `Type=1` 进入、`2` 关注、`3` 弹幕、`4` 点赞、`5` 礼物、`6` 分享、`9` 粉丝团/身份。
+- 同时兼容大小写字段、字符串数字、`User.NickName` 等常见结构。
+- 认证可通过 `Authorization: Bearer <token>` 与 `X-Token` 头。
+- 输入事件仍经过中间层统一样式和在场处理。
+
+### 登录
+
+快手的登录读取同样走独立浏览器资料目录；检测到 `passToken` 或快手网页登录 cookie 后才保存。快手直连本身在多数情况下可匿名读取，登录信息主要用于出现访问限制时。
+
+## 测试边界
+
+- 已有：协议帧、压缩、解析器、WBI 参数、OSC、排序/样式/在场、HTTP API 的离线测试。
+- 哔哩哔哩网页模式已用公开房间验证认证和连接；未验证真实直播事件流。
+- 官方身份码、快手直接连接的真实房间、快手登录 cookie 需要真实账号/房间后集中验收。
+- 所有测试不得把账号 Cookie、身份码或私密直播间地址提交到仓库。

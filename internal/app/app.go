@@ -1,0 +1,270 @@
+// Package app wires all three layers together.
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"sort"
+	"sync"
+	"time"
+
+	"ohmykreee/live-rechat/internal/config"
+	"ohmykreee/live-rechat/internal/consumer/osc"
+	webconsumer "ohmykreee/live-rechat/internal/consumer/web"
+	"ohmykreee/live-rechat/internal/domain"
+	"ohmykreee/live-rechat/internal/logging"
+	"ohmykreee/live-rechat/internal/pipeline"
+	"ohmykreee/live-rechat/internal/source"
+	"ohmykreee/live-rechat/internal/source/bilibili"
+	"ohmykreee/live-rechat/internal/source/demo"
+	"ohmykreee/live-rechat/internal/source/kuaishou"
+	"ohmykreee/live-rechat/internal/store"
+)
+
+type App struct {
+	mu      sync.RWMutex
+	cfg     config.Config
+	runtime config.Runtime
+	logger  *slog.Logger
+
+	repo    *store.Store
+	engine  *pipeline.Engine
+	web     *webconsumer.Consumer
+	osc     *osc.Consumer
+	sources *source.Manager
+
+	ctx     context.Context
+	cancel  context.CancelFunc
+	started bool
+	startAt time.Time
+	stopMu  sync.Mutex
+}
+
+func New(cfg config.Config, rt config.Runtime, logger *slog.Logger) (*App, error) {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	repo, err := store.Open(rt.DatabasePath)
+	if err != nil {
+		return nil, err
+	}
+	if err := pipeline.SeedBuiltins(context.Background(), repo, logger); err != nil {
+		logger.Warn("内置映射初始化未完成", "error", err)
+	}
+	engine := pipeline.NewEngine(repo, cfg.Middleware.HistorySize, time.Duration(cfg.Middleware.ReorderWindowMS)*time.Millisecond, time.Duration(cfg.Middleware.PresentTTLSeconds)*time.Second, cfg.Middleware.PresentLimit, logger)
+	web := webconsumer.New(cfg.Consumers.Web, logger)
+	oscConsumer := osc.New(cfg.Consumers.OSC, logger)
+	engine.AddSink("web", web)
+	engine.AddSink("osc", oscConsumer)
+	manager := source.NewManager(engine.Emit, logger, nil)
+	a := &App{
+		cfg: cfg, runtime: rt, logger: logger,
+		repo: repo, engine: engine, web: web, osc: oscConsumer, sources: manager,
+		startAt: time.Now(),
+	}
+	return a, nil
+}
+
+func (a *App) Start(parent context.Context) {
+	a.mu.Lock()
+	if a.started {
+		a.mu.Unlock()
+		return
+	}
+	a.ctx, a.cancel = context.WithCancel(parent)
+	a.started = true
+	cfg := a.cfg
+	a.mu.Unlock()
+	a.engine.Start(a.ctx)
+	a.sources.Apply(a.sourceSpecs(cfg))
+	a.logger.Info("三层已启动", "web_consumer", cfg.Consumers.Web.Enabled, "osc_consumer", cfg.Consumers.OSC.Enabled)
+}
+
+func (a *App) Stop() {
+	a.stopMu.Lock()
+	defer a.stopMu.Unlock()
+	a.mu.Lock()
+	if !a.started {
+		a.mu.Unlock()
+		return
+	}
+	cancel := a.cancel
+	a.started = false
+	a.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	a.sources.StopAll()
+	a.engine.Stop()
+	a.osc.Stop()
+	if err := a.repo.Close(); err != nil {
+		a.logger.Warn("关闭数据库失败", "error", err)
+	}
+}
+
+// UpdateConfig validates, persists, then applies live-settable options.
+func (a *App) UpdateConfig(next config.Config) ([]string, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := next.Validate(); err != nil {
+		return nil, err
+	}
+	next.Storage.DataDir = a.runtime.DataDir
+	next.Storage.DatabasePath = a.runtime.DatabasePath
+	if err := config.Save(a.runtime.ConfigPath, next); err != nil {
+		return nil, fmt.Errorf("无法保存配置文件：%w", err)
+	}
+	restart := []string{}
+	if next.Server.Host != a.cfg.Server.Host {
+		restart = append(restart, "server.host")
+	}
+	if next.Server.Port != a.cfg.Server.Port {
+		restart = append(restart, "server.port")
+	}
+	a.cfg = next
+	logging.Configure(next.App.Debug)
+	a.engine.SetConfig(time.Duration(next.Middleware.ReorderWindowMS)*time.Millisecond, next.Middleware.HistorySize, time.Duration(next.Middleware.PresentTTLSeconds)*time.Second, next.Middleware.PresentLimit)
+	a.web.Apply(next.Consumers.Web)
+	if err := a.osc.Apply(next.Consumers.OSC); err != nil {
+		a.logger.Warn("OSC 消费层应用配置失败", "error", err)
+	}
+	a.sources.Apply(a.sourceSpecs(next))
+	a.logger.Info("配置已保存并应用", "restart_required", restart)
+	return restart, nil
+}
+
+func (a *App) sourceSpecs(cfg config.Config) []source.Spec {
+	specs := []source.Spec{}
+	if cfg.Sources.Bilibili.Enabled {
+		biliCfg := bilibili.Config{
+			Method:       cfg.Sources.Bilibili.Method,
+			RoomID:       cfg.Sources.Bilibili.RoomID,
+			Cookie:       cfg.Sources.Bilibili.Cookie,
+			IdentityCode: cfg.Sources.Bilibili.IdentityCode,
+			AppID:        cfg.Sources.Bilibili.AppID,
+			SignURL:      cfg.Sources.Bilibili.SignURL,
+			UserAgent:    cfg.Sources.Bilibili.UserAgent,
+		}
+		specs = append(specs, source.Spec{
+			ID:          "bilibili",
+			Fingerprint: fingerprint(biliCfg, cfg.Sources.Bilibili.Enabled),
+			Build: func() (source.Source, error) {
+				return bilibili.New(biliCfg, a.logger), nil
+			},
+		})
+	}
+	if cfg.Sources.Kuaishou.Enabled {
+		ksCfg := kuaishou.Config{
+			Method:     cfg.Sources.Kuaishou.Method,
+			Room:       cfg.Sources.Kuaishou.Room,
+			Cookie:     cfg.Sources.Kuaishou.Cookie,
+			RelayURL:   cfg.Sources.Kuaishou.RelayURL,
+			RelayToken: cfg.Sources.Kuaishou.RelayToken,
+		}
+		specs = append(specs, source.Spec{
+			ID:          "kuaishou",
+			Fingerprint: fingerprint(ksCfg, cfg.Sources.Kuaishou.Enabled),
+			Build: func() (source.Source, error) {
+				return kuaishou.New(ksCfg, a.logger), nil
+			},
+		})
+	}
+	if cfg.Sources.Demo.Enabled {
+		interval := time.Duration(cfg.Sources.Demo.IntervalSeconds) * time.Second
+		specs = append(specs, source.Spec{
+			ID:          "demo",
+			Fingerprint: fmt.Sprintf("demo:%s", interval),
+			Build: func() (source.Source, error) {
+				return demo.New(interval, a.logger), nil
+			},
+		})
+	}
+	return specs
+}
+
+func fingerprint(value any, extra ...any) string {
+	raw, _ := json.Marshal(struct {
+		V any   `json:"v"`
+		E []any `json:"e,omitempty"`
+	}{V: value, E: extra})
+	return string(raw)
+}
+
+// Config returns the effective configuration.
+func (a *App) Config() config.Config {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.cfg
+}
+
+func (a *App) RuntimeInfo() config.Runtime {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.runtime
+}
+
+// SourceStatuses merges live manager state with configured disabled states.
+func (a *App) SourceStatuses() []source.Status {
+	cfg := a.Config()
+	managerStatuses := a.sources.Statuses()
+	byID := make(map[string]source.Status, len(managerStatuses))
+	for _, status := range managerStatuses {
+		byID[status.ID] = status
+	}
+	now := time.Now()
+	build := func(id, platform, method string, enabled bool) source.Status {
+		if !enabled {
+			return source.Status{ID: id, Platform: platform, Method: method, State: "disabled", Detail: "未开启", Since: now}
+		}
+		if status, ok := byID[id]; ok {
+			return status
+		}
+		return source.Status{ID: id, Platform: platform, Method: method, State: "connecting", Detail: "正在启动", Since: now}
+	}
+	out := []source.Status{
+		build("bilibili", domain.PlatformBilibili, cfg.Sources.Bilibili.Method, cfg.Sources.Bilibili.Enabled),
+		build("kuaishou", domain.PlatformKuaishou, cfg.Sources.Kuaishou.Method, cfg.Sources.Kuaishou.Enabled),
+		build("demo", domain.PlatformDemo, "demo", cfg.Sources.Demo.Enabled),
+	}
+	order := map[string]int{domain.PlatformBilibili: 0, domain.PlatformKuaishou: 1, domain.PlatformDemo: 2}
+	sort.SliceStable(out, func(i, j int) bool { return order[out[i].Platform] < order[out[j].Platform] })
+	return out
+}
+
+func (a *App) RestartSource(id string) {
+	a.sources.Restart(id)
+	a.sources.Apply(a.sourceSpecs(a.Config()))
+}
+
+func (a *App) EngineSnapshot(limit int) ([]domain.Message, []domain.Present) {
+	messages, present := a.engine.Snapshot()
+	if limit > 0 && len(messages) > limit {
+		messages = messages[len(messages)-limit:]
+	}
+	return messages, present
+}
+
+func (a *App) InjectMessage(message domain.Message) {
+	event := domain.Event{
+		Platform: message.Platform, Source: message.Source, Kind: message.Kind,
+		SourceID: message.RawSourceID, Descriptor: message.Content, Content: message.Content,
+		User: message.User, Amount: message.Amount, Currency: message.Currency,
+		Count: message.Count, OccurredAt: time.Now(), Metadata: message.Metadata,
+	}
+	a.engine.Emit(event)
+}
+
+func (a *App) InvalidateMappings() { a.engine.InvalidateMappingCache() }
+
+func (a *App) Repo() *store.Store                 { return a.repo }
+func (a *App) EngineStats() pipeline.Stats        { return a.engine.Stats() }
+func (a *App) WebConsumer() *webconsumer.Consumer { return a.web }
+func (a *App) OSC() *osc.Consumer                 { return a.osc }
+func (a *App) Uptime() time.Duration              { return time.Since(a.startAt) }
+
+func (a *App) StartedAt() time.Time { return a.startAt }
+
+// EmitEvent injects a synthetic input event (used by the preview button).
+func (a *App) EmitEvent(event domain.Event) { a.engine.Emit(event) }

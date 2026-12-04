@@ -1,0 +1,227 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
+
+	"ohmykreee/live-rechat/internal/app"
+	"ohmykreee/live-rechat/internal/config"
+	"ohmykreee/live-rechat/internal/domain"
+)
+
+func newTestServer(t *testing.T) (*httptest.Server, *app.App) {
+	t.Helper()
+	dir := t.TempDir()
+	cfg := config.Default()
+	cfg.Server.Port = 18420
+	cfg.Server.AutoOpen = false
+	cfg.Sources.Demo.IntervalSeconds = 60
+	runtime := config.Runtime{
+		ConfigPath:   filepath.Join(dir, "config.toml"),
+		ConfigDir:    dir,
+		DataDir:      filepath.Join(dir, "data"),
+		DatabasePath: filepath.Join(dir, "data", "live-rechat.db"),
+	}
+	if err := os.MkdirAll(filepath.Dir(runtime.DatabasePath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	application, err := app.New(cfg, runtime, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	application.Start(ctx)
+	s := New(application, logger)
+	testServer := httptest.NewServer(s.handler)
+	t.Cleanup(func() {
+		testServer.Close()
+		cancel()
+		application.Stop()
+	})
+	return testServer, application
+}
+
+func getJSON(t *testing.T, target string, output any) {
+	t.Helper()
+	response, err := http.Get(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(response.Body)
+		t.Fatalf("GET %s: status %d body %s", target, response.StatusCode, body)
+	}
+	if err := json.NewDecoder(response.Body).Decode(output); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func postJSON(t *testing.T, target string, body any, output any) {
+	t.Helper()
+	raw, _ := json.Marshal(body)
+	response, err := http.Post(target, "application/json", bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		data, _ := io.ReadAll(response.Body)
+		t.Fatalf("POST %s: status %d body %s", target, response.StatusCode, data)
+	}
+	if output != nil {
+		if err := json.NewDecoder(response.Body).Decode(output); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestHealthConfigAndDiagnostics(t *testing.T) {
+	ts, _ := newTestServer(t)
+	var health map[string]any
+	getJSON(t, ts.URL+"/api/health", &health)
+	if health["ok"] != true {
+		t.Fatalf("unexpected health response: %+v", health)
+	}
+	var configResponse struct {
+		Config  config.Config  `json:"config"`
+		Runtime config.Runtime `json:"runtime"`
+	}
+	getJSON(t, ts.URL+"/api/config", &configResponse)
+	if configResponse.Runtime.DatabasePath == "" || configResponse.Config.SchemaVersion == 0 {
+		t.Fatalf("unexpected config response: %+v", configResponse)
+	}
+
+	var diagnostics map[string]any
+	getJSON(t, ts.URL+"/api/diagnostics", &diagnostics)
+	if diagnostics["version"] == "" {
+		t.Fatalf("unexpected diagnostics: %+v", diagnostics)
+	}
+	if _, hasCookie := diagnostics["config"].(map[string]any)["sources"].(map[string]any)["bilibili"].(map[string]any)["cookie"].(string); !hasCookie {
+		t.Fatal("redacted diagnostics should still contain a cookie marker field")
+	}
+}
+
+func TestWebSocketSnapshotAndDemoEvent(t *testing.T) {
+	ts, _ := newTestServer(t)
+	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/ws"
+	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	var snapshot map[string]any
+	if err := conn.ReadJSON(&snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if snapshot["type"] != "snapshot" {
+		t.Fatalf("unexpected first websocket message: %+v", snapshot)
+	}
+
+	postJSON(t, ts.URL+"/api/demo/event", map[string]any{"index": 0}, nil)
+	_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	for {
+		var payload map[string]any
+		if err := conn.ReadJSON(&payload); err != nil {
+			t.Fatal(err)
+		}
+		if payload["type"] == "message" {
+			message := payload["message"].(map[string]any)
+			if message["content"] != "这个界面很适合放在副屏" {
+				t.Fatalf("unexpected demo message: %+v", message)
+			}
+			break
+		}
+	}
+
+	var state struct {
+		Engine map[string]any `json:"engine"`
+	}
+	getJSON(t, ts.URL+"/api/state", &state)
+	if state.Engine["total_out"].(float64) < 1 {
+		t.Fatalf("expected an emitted event, got %+v", state.Engine)
+	}
+}
+
+func TestMappingListExcludesDemoByDefault(t *testing.T) {
+	ts, _ := newTestServer(t)
+	// A gift creates a demo mapping; built-in mappings cover other platforms.
+	postJSON(t, ts.URL+"/api/demo/event", map[string]any{"index": 1}, nil)
+	time.Sleep(300 * time.Millisecond)
+	var list struct {
+		Total int              `json:"total"`
+		Items []map[string]any `json:"items"`
+	}
+	getJSON(t, ts.URL+"/api/mappings", &list)
+	for _, item := range list.Items {
+		if item["platform"] == domain.PlatformDemo {
+			t.Fatal("demo mappings must not be exposed in the default UI list")
+		}
+	}
+	includeDemo := false
+	getJSON(t, ts.URL+"/api/mappings?include_demo=true", &list)
+	for _, item := range list.Items {
+		if item["platform"] == domain.PlatformDemo {
+			includeDemo = true
+		}
+	}
+	if !includeDemo {
+		t.Fatal("include_demo should expose debug mappings through the API")
+	}
+}
+
+func TestUpdateConfigHotApplyAndRestartNotice(t *testing.T) {
+	ts, application := newTestServer(t)
+	var current struct {
+		Config config.Config `json:"config"`
+	}
+	getJSON(t, ts.URL+"/api/config", &current)
+	current.Config.Middleware.HistorySize = 123
+	raw, _ := json.Marshal(current.Config)
+	request, _ := http.NewRequest(http.MethodPut, ts.URL+"/api/config", bytes.NewReader([]byte(`{"config":`+string(raw)+`}`)))
+	request.Header.Set("Content-Type", "application/json")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(response.Body)
+		t.Fatalf("update failed: %d %s", response.StatusCode, body)
+	}
+	if application.Config().Middleware.HistorySize != 123 {
+		t.Fatal("history config was not applied live")
+	}
+	current.Config.Server.Port = 18421
+	raw, _ = json.Marshal(current.Config)
+	request, _ = http.NewRequest(http.MethodPut, ts.URL+"/api/config", bytes.NewReader([]byte(`{"config":`+string(raw)+`}`)))
+	request.Header.Set("Content-Type", "application/json")
+	response, err = http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	var update struct {
+		RestartRequired []string `json:"restart_required"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&update); err != nil {
+		t.Fatal(err)
+	}
+	if len(update.RestartRequired) != 1 || update.RestartRequired[0] != "server.port" {
+		t.Fatalf("expected host/port restart notice, got %+v", update.RestartRequired)
+	}
+}

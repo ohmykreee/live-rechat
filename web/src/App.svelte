@@ -1,0 +1,270 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import Activity from '@lucide/svelte/icons/activity';
+  import CircleAlert from '@lucide/svelte/icons/circle-alert';
+  import CircleCheck from '@lucide/svelte/icons/circle-check';
+  import ExternalLink from '@lucide/svelte/icons/external-link';
+  import Info from '@lucide/svelte/icons/info';
+  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+  import MonitorPlay from '@lucide/svelte/icons/monitor-play';
+  import Palette from '@lucide/svelte/icons/palette';
+  import RadioTower from '@lucide/svelte/icons/radio-tower';
+  import Save from '@lucide/svelte/icons/save';
+  import Settings2 from '@lucide/svelte/icons/settings-2';
+  import X from '@lucide/svelte/icons/x';
+  import { api, ApiError } from '$lib/api';
+  import { t } from '$lib/i18n';
+  import type { AppConfig, RuntimeInfo, StateResponse } from '$lib/types';
+  import { cn } from '$lib/utils';
+  import { Button } from '$lib/components/ui/button';
+  import { Tabs, TabsContent, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
+  import InputTab from './pages/InputTab.svelte';
+  import MiddlewareTab from './pages/MiddlewareTab.svelte';
+  import ConsumersTab from './pages/ConsumersTab.svelte';
+  import SettingsTab from './pages/SettingsTab.svelte';
+
+  type Tab = 'platforms' | 'styles' | 'output' | 'settings';
+  type ToastKind = 'success' | 'error' | 'info';
+  type Toast = { id: number; kind: ToastKind; text: string };
+
+  function initialTab(): Tab {
+    const requested = new URLSearchParams(window.location.search).get('tab');
+    return requested === 'styles' || requested === 'output' || requested === 'settings' ? requested : 'platforms';
+  }
+
+  let config = $state<AppConfig | null>(null);
+  let runtime = $state<RuntimeInfo | null>(null);
+  let liveState = $state<StateResponse | null>(null);
+  let activeTab = $state<Tab>(initialTab());
+  let original = $state('');
+  let loading = $state(true);
+  let loadError = $state('');
+  let saving = $state(false);
+  let restartRequired = $state<string[]>([]);
+  let loginPending = $state<'' | 'bilibili' | 'kuaishou'>('');
+  let toasts = $state<Toast[]>([]);
+  let toastSeq = 0;
+
+  const dirty = $derived(config ? JSON.stringify(config) !== original : false);
+  const onlineCount = $derived(
+    liveState?.sources.filter((source) => source.id !== 'demo' && source.state === 'online').length ?? 0
+  );
+
+  const headings: Record<Tab, { title: string; description: string }> = {
+    platforms: { title: t('input.title'), description: t('input.description') },
+    styles: { title: t('middleware.title'), description: t('middleware.description') },
+    output: { title: t('consumers.title'), description: t('consumers.description') },
+    settings: { title: t('settings.title'), description: t('settings.description') }
+  };
+
+  function notify(kind: ToastKind, text: string): void {
+    const id = ++toastSeq;
+    toasts = [...toasts, { id, kind, text }];
+    window.setTimeout(() => dismiss(id), kind === 'error' ? 8000 : 4200);
+  }
+
+  function dismiss(id: number): void {
+    toasts = toasts.filter((toast) => toast.id !== id);
+  }
+
+  function selectTab(value: string): void {
+    activeTab = value as Tab;
+    const url = new URL(window.location.href);
+    if (activeTab === 'platforms') url.searchParams.delete('tab');
+    else url.searchParams.set('tab', activeTab);
+    window.history.replaceState({}, '', url);
+  }
+
+  async function loadAll(): Promise<void> {
+    loading = true;
+    loadError = '';
+    try {
+      const [configResponse, currentState] = await Promise.all([api.config(), api.state()]);
+      config = configResponse.config;
+      runtime = configResponse.runtime;
+      original = JSON.stringify(configResponse.config);
+      liveState = currentState;
+    } catch (error) {
+      loadError = error instanceof Error ? error.message : String(error);
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function pollState(): Promise<void> {
+    try {
+      liveState = await api.state();
+    } catch {
+      // Ignore transient status refresh errors while editing.
+    }
+  }
+
+  async function save(): Promise<void> {
+    if (!config || saving) return;
+    saving = true;
+    restartRequired = [];
+    try {
+      const response = await api.saveConfig(config);
+      config = response.config;
+      original = JSON.stringify(response.config);
+      restartRequired = response.restart_required;
+      await pollState();
+      notify('success', t('toast.saved'));
+      if (response.restart_required.length > 0) notify('info', t('app.restartRequired'));
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : error instanceof Error ? error.message : String(error);
+      notify('error', t('toast.saveFailed', { message }));
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function login(platform: 'bilibili' | 'kuaishou'): Promise<void> {
+    if (loginPending) return;
+    loginPending = platform;
+    notify('info', t('toast.loginPending'));
+    try {
+      await api.login(platform);
+      const fresh = await api.config();
+      if (config) {
+        if (platform === 'bilibili') config.sources.bilibili.cookie = fresh.config.sources.bilibili.cookie;
+        if (platform === 'kuaishou') config.sources.kuaishou.cookie = fresh.config.sources.kuaishou.cookie;
+      }
+      runtime = fresh.runtime;
+      notify('success', t('toast.loginSuccess'));
+      await pollState();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      notify('error', t('toast.loginFailed', { message }));
+    } finally {
+      loginPending = '';
+    }
+  }
+
+  function openOverlay(): void {
+    window.open('/overlay', '_blank', 'noopener');
+  }
+
+  onMount(() => {
+    void loadAll();
+    const timer = window.setInterval(() => void pollState(), 2500);
+    return () => window.clearInterval(timer);
+  });
+</script>
+
+<div class="min-h-screen bg-background">
+  <header class="sticky top-0 z-30 border-b bg-background">
+    <div class="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+      <div class="flex min-w-0 items-center gap-2.5">
+        <div class="flex size-8 shrink-0 items-center justify-center rounded-md border bg-card">
+          <Activity class="size-4 text-primary" />
+        </div>
+        <div class="flex min-w-0 items-baseline gap-2">
+          <span class="text-sm font-semibold tracking-tight">live-rechat</span>
+          <span class="hidden text-xs text-muted-foreground sm:inline">{t('app.controlCenter')}</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <div class="hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
+          <span class={cn('size-1.5 rounded-full', onlineCount > 0 ? 'bg-[var(--success)]' : 'bg-muted-foreground/50')}></span>
+          {onlineCount > 0 ? t('app.onlineSources', { count: onlineCount }) : t('app.noOnlineSources')}
+        </div>
+        <Button variant="outline" size="sm" onclick={openOverlay}>
+          <ExternalLink class="size-3.5" />
+          <span class="hidden sm:inline">{t('app.openOverlay')}</span>
+        </Button>
+        <Button size="sm" disabled={!dirty || saving || loading} onclick={() => void save()}>
+          {#if saving}
+            <LoaderCircle class="size-3.5 animate-spin" />
+          {:else}
+            <Save class="size-3.5" />
+          {/if}
+          {t('app.save')}
+        </Button>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-6xl px-4 py-7 sm:px-6">
+    {#if loading}
+      <div class="flex min-h-80 items-center justify-center gap-2 text-sm text-muted-foreground">
+        <LoaderCircle class="size-4 animate-spin" />
+        {t('app.loading')}
+      </div>
+    {:else if loadError || !config}
+      <div class="rounded-xl border bg-card p-8 text-center">
+        <CircleAlert class="mx-auto size-5 text-destructive" />
+        <h1 class="mt-3 text-base font-semibold">{t('app.loadFailed')}</h1>
+        <p class="mt-1.5 text-sm text-muted-foreground">{loadError || t('app.loadFailedHint')}</p>
+        <Button variant="outline" size="sm" class="mt-4" onclick={() => void loadAll()}>{t('app.retry')}</Button>
+      </div>
+    {:else}
+      <div class="mb-6 flex flex-wrap items-start justify-between gap-3">
+        <div class="space-y-1">
+          <h1 class="text-2xl font-semibold tracking-tight">{headings[activeTab].title}</h1>
+          <p class="max-w-2xl text-sm text-muted-foreground">{headings[activeTab].description}</p>
+        </div>
+        <span class="text-xs text-muted-foreground">{dirty ? t('app.unsaved') : t('app.saved')}</span>
+      </div>
+
+      {#if restartRequired.length > 0}
+        <div class="mb-5 flex items-start gap-2 rounded-lg border bg-card px-3.5 py-3 text-sm">
+          <CircleAlert class="mt-0.5 size-4 shrink-0 text-[var(--warning)]" />
+          <span>{t('app.restartRequired')}</span>
+        </div>
+      {/if}
+
+      <Tabs bind:value={activeTab} onValueChange={selectTab} class="gap-5">
+        <TabsList class="w-full justify-start overflow-x-auto sm:w-fit">
+          <TabsTrigger value="platforms" class="flex-none gap-2 px-3">
+            <RadioTower class="size-3.5" />
+            {t('tab.platforms')}
+          </TabsTrigger>
+          <TabsTrigger value="styles" class="flex-none gap-2 px-3">
+            <Palette class="size-3.5" />
+            {t('tab.styles')}
+          </TabsTrigger>
+          <TabsTrigger value="output" class="flex-none gap-2 px-3">
+            <MonitorPlay class="size-3.5" />
+            {t('tab.output')}
+          </TabsTrigger>
+          <TabsTrigger value="settings" class="flex-none gap-2 px-3">
+            <Settings2 class="size-3.5" />
+            {t('tab.settings')}
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="platforms">
+          <InputTab {config} {liveState} {loginPending} onLogin={login} {notify} />
+        </TabsContent>
+        <TabsContent value="styles">
+          <MiddlewareTab {config} {notify} />
+        </TabsContent>
+        <TabsContent value="output">
+          <ConsumersTab {config} {liveState} {notify} {dirty} />
+        </TabsContent>
+        <TabsContent value="settings">
+          <SettingsTab {config} {runtime} {liveState} {notify} />
+        </TabsContent>
+      </Tabs>
+    {/if}
+  </main>
+
+  <div class="pointer-events-none fixed right-4 bottom-4 z-50 flex w-[min(92vw,380px)] flex-col gap-2">
+    {#each toasts as toast (toast.id)}
+      <div class="pointer-events-auto flex items-start gap-2.5 rounded-lg border bg-popover px-3.5 py-3 text-sm text-popover-foreground shadow-lg">
+        {#if toast.kind === 'error'}
+          <CircleAlert class="mt-0.5 size-4 shrink-0 text-destructive" />
+        {:else if toast.kind === 'success'}
+          <CircleCheck class="mt-0.5 size-4 shrink-0 text-[var(--success)]" />
+        {:else}
+          <Info class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+        {/if}
+        <span class="flex-1">{toast.text}</span>
+        <button type="button" class="text-muted-foreground hover:text-foreground" onclick={() => dismiss(toast.id)} aria-label={t('app.dismiss')}>
+          <X class="size-3.5" />
+        </button>
+      </div>
+    {/each}
+  </div>
+</div>

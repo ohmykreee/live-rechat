@@ -1,0 +1,105 @@
+# live-rechat 示例配置
+# 程序首次启动时会在同目录生成 config.toml；修改后重启或点击“保存”生效。
+# 设置页和本文件使用同一份配置。
+
+schema_version = 1
+
+[app]
+debug = false
+log_level = "info"
+
+[server]
+# 默认仅本机可访问。改为 0.0.0.0 可让局域网设备访问，但不提供登录保护。
+host = "127.0.0.1"
+port = 8420
+auto_open = true
+open_path = "/"
+
+[storage]
+# 留空时使用 config.toml 同目录下的 data 文件夹和 live-rechat.db。
+# 也可以通过启动参数或环境变量覆盖。
+data_dir = ""
+database_path = ""
+
+[sources.bilibili]
+enabled = false
+# web：直播间连接；official：主播身份码。
+method = "web"
+room_id = ""
+# 可选。遇到消息读取受限时，可在设置页的“直播平台”中登录获取。
+cookie = ""
+identity_code = ""
+app_id = "1651388990835"
+# 身份码会发送到这个签名服务。请使用你信任的服务。
+sign_url = "https://soft.ceve-market.org/bopen/sign"
+user_agent = ""
+
+[sources.kuaishou]
+enabled = false
+# web：直接连接；relay：接收转发服务。
+method = "web"
+room = ""
+cookie = ""
+relay_url = "ws://127.0.0.1:8888"
+relay_token = ""
+
+[middleware]
+# 多平台消息同时到达时，等待多久再按时间排序（毫秒）。
+reorder_window_ms = 30
+history_size = 200
+present_ttl_seconds = 900
+present_limit = 50
+
+[consumers.web]
+enabled = true
+max_messages = 60
+show_present = true
+font_size = 18
+animation = true
+compact = false
+
+[consumers.web.filters.bilibili]
+message = true
+paid_top = true
+gift = true
+interaction = false
+membership = true
+enter = true
+
+[consumers.web.filters.kuaishou]
+message = true
+paid_top = true
+gift = true
+interaction = false
+membership = true
+enter = true
+
+[consumers.osc]
+enabled = false
+host = "127.0.0.1"
+port = 9000
+address_prefix = "/avatar/parameters/"
+# 示例规则：收到任意平台的礼物时，把 GiftTrigger 设为 true，1 秒后恢复为 false。
+# 在设置页中“显示与互动 → VRChat 互动”可以可视化编辑。
+[[consumers.osc.rules]]
+id = "rule-gift-trigger"
+name = "礼物触发"
+enabled = false
+platform = "*"
+kind = "gift"
+mapping_id = ""
+param = "GiftTrigger"
+value_type = "bool"
+value = "true"
+min_amount = 0
+max_amount = 0
+reset_after_ms = 1000
+reset_value = "false"
+
+[browser]
+# 留空时自动寻找 Chrome 或 Edge。
+executable = ""
+# 留空时保存在数据目录中，用于记住登录状态。
+user_data_dir = ""
+login_timeout_ms = 120000
+debug_port = 9333

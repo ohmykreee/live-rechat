@@ -1,0 +1,174 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/BurntSushi/toml"
+
+	"ohmykreee/live-rechat/internal/domain"
+)
+
+func TestDefaultConfigIsValid(t *testing.T) {
+	cfg := Default()
+	normalize(&cfg)
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("default config should be valid: %v", err)
+	}
+}
+
+func TestValidation(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(*Config)
+		want   string
+	}{
+		{"port", func(c *Config) { c.Server.Port = 0 }, "网页端口"},
+		{"bilibili room", func(c *Config) { c.Sources.Bilibili.Enabled = true; c.Sources.Bilibili.Method = "web" }, "直播间号"},
+		{"bilibili method", func(c *Config) { c.Sources.Bilibili.Enabled = true; c.Sources.Bilibili.Method = "invalid" }, "B 站采集方式"},
+		{"kuaishou relay", func(c *Config) {
+			c.Sources.Kuaishou.Enabled = true
+			c.Sources.Kuaishou.Method = "relay"
+			c.Sources.Kuaishou.RelayURL = "http://example.com"
+		}, "快手转发地址"},
+		{"osc value", func(c *Config) {
+			c.Consumers.OSC.Enabled = true
+			c.Consumers.OSC.Rules = []OSCRule{{ID: "x", Name: "x", Param: "Gift", ValueType: "int", Value: "abc"}}
+		}, "触发值与类型不匹配"},
+		{"osc param", func(c *Config) {
+			c.Consumers.OSC.Enabled = true
+			c.Consumers.OSC.Rules = []OSCRule{{ID: "x", Name: "x", Param: "Gift Trigger", ValueType: "bool", Value: "true"}}
+		}, "参数名"},
+		{"osc amount", func(c *Config) {
+			c.Consumers.OSC.Enabled = true
+			c.Consumers.OSC.Rules = []OSCRule{{ID: "x", Name: "x", Param: "Gift", ValueType: "bool", Value: "true", MinAmount: 9, MaxAmount: 2}}
+		}, "最低金额"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := Default()
+			test.mutate(&cfg)
+			err := cfg.Validate()
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("expected error containing %q, got %v", test.want, err)
+			}
+		})
+	}
+}
+
+func TestSaveAndLoad(t *testing.T) {
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "config.toml")
+	dataDir := filepath.Join(dir, "custom-data")
+	autoOpen := false
+	cfg, rt, err := Load(Overrides{
+		ConfigPath: configPath,
+		DataDir:    dataDir,
+		PortSet:    true,
+		Port:       19001,
+		AutoOpen:   &autoOpen,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rt.CreatedConfig {
+		t.Fatal("expected a default config file to be created")
+	}
+	if cfg.Server.Port != 19001 {
+		t.Fatalf("CLI port override not applied: %d", cfg.Server.Port)
+	}
+	if cfg.Server.AutoOpen {
+		t.Fatal("CLI auto-open override not applied")
+	}
+	if rt.DataDir != dataDir {
+		t.Fatalf("unexpected data dir %q", rt.DataDir)
+	}
+	if rt.DatabasePath != filepath.Join(dataDir, "live-rechat.db") {
+		t.Fatalf("unexpected db path %q", rt.DatabasePath)
+	}
+	for _, path := range []string{configPath, dataDir, rt.DatabasePath} {
+		if path == rt.DatabasePath {
+			if _, err := os.Stat(filepath.Dir(path)); err != nil {
+				t.Fatalf("database dir missing: %v", err)
+			}
+			continue
+		}
+		if _, err := os.Stat(path); err != nil {
+			t.Fatalf("missing %s: %v", path, err)
+		}
+	}
+
+	var persisted Config
+	if _, err := toml.DecodeFile(configPath, &persisted); err != nil {
+		t.Fatal(err)
+	}
+	if persisted.Sources.Bilibili.Method == "" || persisted.SchemaVersion == 0 {
+		t.Fatalf("unexpected persisted config: %+v", persisted)
+	}
+
+	cfg.Sources.Bilibili.Method = "official"
+	cfg.Sources.Bilibili.IdentityCode = "secret"
+	if err := Save(configPath, cfg); err != nil {
+		t.Fatal(err)
+	}
+	var reloaded Config
+	if _, err := toml.DecodeFile(configPath, &reloaded); err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.Sources.Bilibili.IdentityCode != "secret" {
+		t.Fatal("saved value not reloaded")
+	}
+}
+
+func TestEnvironmentAndCLIPrecedence(t *testing.T) {
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "config.toml")
+	t.Setenv("LIVE_RECHAT_HOST", "0.0.0.0")
+	t.Setenv("LIVE_RECHAT_PORT", "18000")
+	port := 18001
+	cfg, _, err := Load(Overrides{ConfigPath: configPath, PortSet: true, Port: port})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Server.Host != "0.0.0.0" {
+		t.Fatalf("environment host not applied: %q", cfg.Server.Host)
+	}
+	if cfg.Server.Port != 18001 {
+		t.Fatalf("CLI should win over environment: %d", cfg.Server.Port)
+	}
+}
+
+func TestHostIsLoopback(t *testing.T) {
+	if !HostIsLoopback("127.0.0.1") || !HostIsLoopback("localhost") || !HostIsLoopback("::1") {
+		t.Fatal("expected loopback addresses")
+	}
+	if HostIsLoopback("0.0.0.0") || HostIsLoopback("192.168.1.5") {
+		t.Fatal("unexpected loopback address")
+	}
+}
+
+func TestFilterDefaults(t *testing.T) {
+	cfg := Default()
+	if cfg.FiltersFor("bilibili", domain.KindMessage) != true {
+		t.Fatal("messages should be shown by default")
+	}
+	if cfg.FiltersFor("bilibili", domain.KindInteraction) != false {
+		t.Fatal("high-frequency interactions should be hidden by default")
+	}
+}
+
+func TestExampleConfig(t *testing.T) {
+	var cfg Config
+	if _, err := toml.DecodeFile(filepath.Join("..", "..", "config.example.toml"), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	normalize(&cfg)
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("example config should be valid: %v", err)
+	}
+	if cfg.Server.Port != DefaultPort {
+		t.Fatalf("unexpected example port %d", cfg.Server.Port)
+	}
+}
