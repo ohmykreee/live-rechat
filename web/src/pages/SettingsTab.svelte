@@ -1,8 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Activity from '@lucide/svelte/icons/activity';
-  import Check from '@lucide/svelte/icons/check';
-  import Copy from '@lucide/svelte/icons/copy';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
   import Gift from '@lucide/svelte/icons/gift';
   import Globe from '@lucide/svelte/icons/globe';
@@ -18,6 +16,7 @@
   import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
   import { Input } from '$lib/components/ui/input';
   import { Label } from '$lib/components/ui/label';
+  import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '$lib/components/ui/select';
   import { Separator } from '$lib/components/ui/separator';
   import { Switch } from '$lib/components/ui/switch';
   import { Tabs, TabsContent, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
@@ -35,8 +34,6 @@
   let diagnostics = $state<Diagnostics | null>(null);
   let loadingDiagnostics = $state(false);
   let diagnosticError = $state('');
-  let copied = $state(false);
-  let copyTimer: number | undefined;
   let refreshingGifts = $state(false);
   const loginTimeoutSeconds = $derived(Math.max(10, Math.round(config.browser.login_timeout_ms / 1000)));
 
@@ -93,27 +90,13 @@
     }
   }
 
-  async function copyDiagnostics(): Promise<void> {
-    if (!diagnostics) return;
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(diagnostics, null, 2));
-      copied = true;
-      notify('success', t('settings.diagnostics.copied'));
-      window.clearTimeout(copyTimer);
-      copyTimer = window.setTimeout(() => (copied = false), 2000);
-    } catch {
-      notify('error', t('settings.copyFailed'));
-    }
-  }
-
   onMount(() => {
     void loadDiagnostics();
-    return () => window.clearTimeout(copyTimer);
   });
 </script>
 
 <Tabs bind:value={sectionTab} class="gap-4">
-  <TabsList variant="line" class="w-full justify-start overflow-x-auto overflow-y-hidden border-b pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+  <TabsList variant="line" class="w-full justify-start overflow-x-auto overflow-y-hidden border-b pb-[5px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
     <TabsTrigger value="general" class="flex-none gap-2 px-3">
       <Settings2 class="size-3.5" />
       {t('settings.generalTitle')}
@@ -147,17 +130,52 @@
           <Switch bind:checked={config.app.debug} aria-label={t('settings.debug')} />
         </div>
 
-        <div class="grid gap-3 sm:grid-cols-[1fr_170px]">
+        <Separator />
+
+        <div class="space-y-3">
+          <Badge variant="outline" class="w-fit">{t('settings.restartBadge')}</Badge>
+          <p class="text-sm font-medium">{t('settings.logTitle')}</p>
           <div class="space-y-2">
-            <Label for="server-host">{t('settings.host')}</Label>
-            <Input id="server-host" bind:value={config.server.host} class="font-mono" />
+            <Label for="log-output">{t('settings.logOutput')}</Label>
+            <Select type="single" bind:value={config.app.log_output}>
+              <SelectTrigger id="log-output" class="w-full">
+                <SelectValue>
+                  {config.app.log_output === 'stdout' ? t('settings.logOutputStdout') : t('settings.logOutputFile')}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="file" label={t('settings.logOutputFile')}>{t('settings.logOutputFile')}</SelectItem>
+                <SelectItem value="stdout" label={t('settings.logOutputStdout')}>{t('settings.logOutputStdout')}</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
-          <div class="space-y-2">
-            <div class="flex flex-wrap items-center justify-between gap-1">
-              <Label for="server-port">{t('settings.port')}</Label>
-              <Badge variant="outline">{t('settings.restartBadge')}</Badge>
+          {#if config.app.log_output === 'file'}
+            <div class="space-y-2">
+              <Label for="log-dir">{t('settings.logDir')}</Label>
+              <Input id="log-dir" bind:value={config.app.log_dir} placeholder={t('settings.logDirPlaceholder')} class="font-mono text-xs" />
+              <p class="text-xs text-muted-foreground">{t('settings.logDirHint')}</p>
             </div>
-            <Input id="server-port" type="number" min="1" max="65535" bind:value={config.server.port} />
+            <div class="space-y-2">
+              <Label for="log-max">{t('settings.logMax')}</Label>
+              <Input id="log-max" type="number" min="1" max="1024" bind:value={config.app.log_max_mb} />
+              <p class="text-xs text-muted-foreground">{t('settings.logMaxHint')}</p>
+            </div>
+          {/if}
+        </div>
+
+        <Separator />
+
+        <div class="space-y-3">
+          <Badge variant="outline" class="w-fit">{t('settings.restartBadge')}</Badge>
+          <div class="grid gap-3 sm:grid-cols-[1fr_170px]">
+            <div class="space-y-2">
+              <Label for="server-host">{t('settings.host')}</Label>
+              <Input id="server-host" bind:value={config.server.host} class="font-mono" />
+            </div>
+            <div class="space-y-2">
+              <Label for="server-port">{t('settings.port')}</Label>
+              <Input id="server-port" type="number" min="1" max="65535" bind:value={config.server.port} />
+            </div>
           </div>
         </div>
         <p class="text-xs text-muted-foreground">{t('settings.hostHint')} {t('settings.restartNeededHint')}</p>
@@ -261,10 +279,6 @@
       <CardAction class="flex items-center gap-2">
         <Button variant="outline" size="icon-sm" disabled={loadingDiagnostics} onclick={() => void loadDiagnostics()} aria-label={t('settings.diagnostics.refresh')}>
           {#if loadingDiagnostics}<LoaderCircle class="size-3.5 animate-spin" />{:else}<RefreshCw class="size-3.5" />{/if}
-        </Button>
-        <Button variant="outline" size="sm" disabled={!diagnostics} onclick={() => void copyDiagnostics()}>
-          {#if copied}<Check class="size-3.5" />{:else}<Copy class="size-3.5" />{/if}
-          {t('settings.diagnostics.copy')}
         </Button>
       </CardAction>
     </CardHeader>

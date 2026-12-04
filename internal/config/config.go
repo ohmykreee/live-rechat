@@ -37,8 +37,11 @@ type Config struct {
 }
 
 type AppConfig struct {
-	Debug    bool   `toml:"debug" json:"debug"`
-	LogLevel string `toml:"log_level" json:"log_level"`
+	Debug     bool   `toml:"debug" json:"debug"`
+	LogLevel  string `toml:"log_level" json:"log_level"`
+	LogOutput string `toml:"log_output" json:"log_output"` // stdout | file
+	LogDir    string `toml:"log_dir" json:"log_dir"`
+	LogMaxMB  int    `toml:"log_max_mb" json:"log_max_mb"`
 }
 
 type ServerConfig struct {
@@ -161,12 +164,15 @@ type Overrides struct {
 	PortSet      bool
 	Debug        *bool
 	Browser      string
+	Log          string
+	LogMaxMB     int
+	LogMaxMBSet  bool
 }
 
 func Default() Config {
 	return Config{
 		SchemaVersion: 1,
-		App:           AppConfig{LogLevel: "info"},
+		App:           AppConfig{LogLevel: "info", LogOutput: "file", LogMaxMB: 20},
 		Server: ServerConfig{
 			Host: "127.0.0.1",
 			Port: DefaultPort,
@@ -371,6 +377,16 @@ func applyEnvironment(cfg *Config, rt *Runtime) {
 			rt.Overrides = append(rt.Overrides, "app.debug（环境变量）")
 		}
 	}
+	if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_LOG")); v != "" {
+		applyLogTarget(cfg, v)
+		rt.Overrides = append(rt.Overrides, "app.log_output（环境变量）")
+	}
+	if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_LOG_MAX_MB")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.App.LogMaxMB = n
+			rt.Overrides = append(rt.Overrides, "app.log_max_mb（环境变量）")
+		}
+	}
 	if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_BROWSER")); v != "" {
 		cfg.Browser.Executable = v
 		rt.Overrides = append(rt.Overrides, "browser.executable（环境变量）")
@@ -390,10 +406,29 @@ func applyOverrides(cfg *Config, overrides Overrides, rt *Runtime) {
 		cfg.App.Debug = *overrides.Debug
 		rt.Overrides = append(rt.Overrides, "app.debug（命令行）")
 	}
+	if overrides.Log != "" {
+		applyLogTarget(cfg, overrides.Log)
+		rt.Overrides = append(rt.Overrides, "app.log_output（命令行）")
+	}
+	if overrides.LogMaxMBSet {
+		cfg.App.LogMaxMB = overrides.LogMaxMB
+		rt.Overrides = append(rt.Overrides, "app.log_max_mb（命令行）")
+	}
 	if overrides.Browser != "" {
 		cfg.Browser.Executable = overrides.Browser
 		rt.Overrides = append(rt.Overrides, "browser.executable（命令行）")
 	}
+}
+
+func applyLogTarget(cfg *Config, value string) {
+	value = strings.TrimSpace(value)
+	if strings.EqualFold(value, "stdout") {
+		cfg.App.LogOutput = "stdout"
+		cfg.App.LogDir = ""
+		return
+	}
+	cfg.App.LogOutput = "file"
+	cfg.App.LogDir = value
 }
 
 // normalizePlatforms trims and deduplicates the selected platforms.
@@ -417,6 +452,12 @@ func normalize(cfg *Config) {
 	}
 	if cfg.App.LogLevel == "" {
 		cfg.App.LogLevel = "info"
+	}
+	if cfg.App.LogOutput == "" {
+		cfg.App.LogOutput = "file"
+	}
+	if cfg.App.LogMaxMB <= 0 {
+		cfg.App.LogMaxMB = 20
 	}
 	if cfg.Server.Host == "" {
 		cfg.Server.Host = "127.0.0.1"
@@ -561,6 +602,12 @@ func (c Config) Validate() error {
 	}
 	if strings.TrimSpace(c.Server.Host) == "" {
 		problems = append(problems, "网页监听地址不能为空")
+	}
+	if c.App.LogOutput != "file" && c.App.LogOutput != "stdout" {
+		problems = append(problems, "日志输出方式需为控制台或文件")
+	}
+	if c.App.LogMaxMB < 1 || c.App.LogMaxMB > 1024 {
+		problems = append(problems, "日志大小上限需在 1–1024 MB 之间")
 	}
 	if net.ParseIP(c.Server.Host) == nil && strings.TrimSpace(c.Server.Host) != "localhost" {
 		if strings.ContainsAny(c.Server.Host, " /:") {

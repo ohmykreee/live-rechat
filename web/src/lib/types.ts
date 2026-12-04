@@ -4,7 +4,13 @@ export type OSCRuleValueType = 'bool' | 'int' | 'float';
 
 export interface AppConfig {
   schema_version: number;
-  app: { debug: boolean; log_level: string };
+  app: {
+    debug: boolean;
+    log_level: string;
+    log_output: 'stdout' | 'file';
+    log_dir: string;
+    log_max_mb: number;
+  };
   server: { host: string; port: number };
   storage: { data_dir: string; database_path: string };
   sources: {

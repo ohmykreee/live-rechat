@@ -7,6 +7,12 @@ schema_version = 1
 [app]
 debug = false
 log_level = "info"
+# stdout：仅控制台；file：控制台和日志文件。
+log_output = "file"
+# 留空使用程序目录下的 logs 文件夹；相对路径相对程序目录。
+log_dir = ""
+# 日志文件总大小上限，超出后删除最早日志。
+log_max_mb = 20
 
 [server]
 # 默认仅本机可访问。改为 0.0.0.0 可让局域网设备访问，但不提供登录保护。

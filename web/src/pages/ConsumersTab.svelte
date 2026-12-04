@@ -256,7 +256,7 @@
 
 <div class="space-y-5">
   <Tabs bind:value={sectionTab} class="gap-4">
-    <TabsList variant="line" class="w-full justify-start border-b pb-0">
+    <TabsList variant="line" class="w-full justify-start overflow-x-auto overflow-y-hidden border-b pb-[5px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <TabsTrigger value="web" class="flex-none gap-2 px-3">
         <MessagesSquare class="size-3.5" />
         {t('consumers.web.title')}

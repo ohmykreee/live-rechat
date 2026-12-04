@@ -61,7 +61,7 @@
 
 <div class="space-y-5">
   <Tabs bind:value={platformTab} class="gap-4">
-    <TabsList variant="line" class="w-full justify-start border-b pb-0">
+    <TabsList variant="line" class="w-full justify-start overflow-x-auto overflow-y-hidden border-b pb-[5px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <TabsTrigger value="bilibili" class="flex-none gap-2 px-3">
         <PlatformIcon platform="bilibili" />
         {t('platform.bilibili')}

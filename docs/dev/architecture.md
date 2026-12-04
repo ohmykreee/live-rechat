@@ -76,4 +76,7 @@ Go 入口在 `main.go`，装配代码在 `internal/app`，HTTP 路由在 `intern
 ## 日志与关闭
 
 - 日志级别运行时可从 Settings 修改。
+- 日志输出支持仅 stdout，或每次启动创建一个 `.log` 文件（默认 `logs` 目录）。文件模式同时镜像到 stdout。
+- 文件模式按总大小上限删除最早的 `.log`；当前正在写入的文件不删除。
+- `--log` / `LIVE_RECHAT_LOG` 可覆盖为 `stdout` 或目录；日志目标修改需要重启。
 - 收到 Ctrl+C 或 SIGTERM 后：停止源代码、关闭引擎、停止 OSC、关闭数据库，然后结束 HTTP 服务。

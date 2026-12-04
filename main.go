@@ -7,7 +7,6 @@ import (
 	"flag"
 	"fmt"
 	"io/fs"
-	"log/slog"
 	"os"
 	"os/signal"
 	"strings"
@@ -38,6 +37,8 @@ func main() {
 		port       = flag.Int("port", 0, "网页监听端口")
 		debug      = flag.Bool("debug", false, "输出调试日志")
 		open       = flag.Bool("open", false, "启动后打开控制台")
+		logTarget  = flag.String("log", "", "日志输出：stdout 或文件夹路径")
+		logMaxMB   = flag.Int("log-max-mb", 0, "日志总大小上限（MB）")
 		browserExe = flag.String("browser", "", "浏览器可执行文件路径")
 	)
 	flag.Usage = usage
@@ -51,6 +52,8 @@ func main() {
 		Port:         *port,
 		PortSet:      false,
 		Browser:      *browserExe,
+		Log:          *logTarget,
+		LogMaxMB:     *logMaxMB,
 	}
 	flag.Visit(func(f *flag.Flag) {
 		switch f.Name {
@@ -59,6 +62,8 @@ func main() {
 		case "debug":
 			value := *debug
 			overrides.Debug = &value
+		case "log-max-mb":
+			overrides.LogMaxMBSet = true
 		}
 	})
 
@@ -70,15 +75,21 @@ func main() {
 	}
 
 	logging.Configure(cfg.App.Debug)
-	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
-		Level: logging.Level,
-		ReplaceAttr: func(_ []string, attr slog.Attr) slog.Attr {
-			if attr.Key == slog.TimeKey {
-				return slog.String(slog.TimeKey, time.Now().Format("15:04:05"))
-			}
-			return attr
-		},
-	}))
+	logger, logCloser, logPath, logErr := logging.New(logging.Options{
+		Output:   cfg.App.LogOutput,
+		Dir:      cfg.App.LogDir,
+		ExeDir:   rt.ExeDir,
+		MaxBytes: int64(cfg.App.LogMaxMB) * 1024 * 1024,
+	})
+	if logCloser != nil {
+		defer logCloser.Close()
+	}
+	if logErr != nil {
+		logger.Warn("无法初始化日志文件，已改为仅输出到控制台", "error", logErr)
+	}
+	if logPath != "" {
+		logger.Info("日志文件已创建", "path", logPath)
+	}
 
 	application, err := app.New(cfg, rt, logger)
 	if err != nil {
@@ -168,11 +179,12 @@ func usage() {
 	fmt.Fprintln(os.Stderr)
 	fmt.Fprintln(os.Stderr, "环境变量：LIVE_RECHAT_CONFIG、LIVE_RECHAT_DATA_DIR、LIVE_RECHAT_DB_PATH、")
 	fmt.Fprintln(os.Stderr, "          LIVE_RECHAT_HOST、LIVE_RECHAT_PORT、LIVE_RECHAT_DEBUG、")
-	fmt.Fprintln(os.Stderr, "          LIVE_RECHAT_BROWSER")
+	fmt.Fprintln(os.Stderr, "          LIVE_RECHAT_LOG、LIVE_RECHAT_LOG_MAX_MB、LIVE_RECHAT_BROWSER")
 	fmt.Fprintln(os.Stderr)
 	fmt.Fprintln(os.Stderr, "示例：")
 	fmt.Fprintln(os.Stderr, "  live-rechat --port 8420")
 	fmt.Fprintln(os.Stderr, "  live-rechat --config config.toml --data-dir data --open")
+	fmt.Fprintln(os.Stderr, "  live-rechat --log logs --log-max-mb 50")
 }
 
 func waitForKey() {

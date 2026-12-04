@@ -85,7 +85,8 @@ async function main() {
   const child = spawn(executable, [
     '--config', path.join(workDir, 'config.toml'),
     '--data-dir', path.join(workDir, 'data'),
-    '--port', String(port)
+    '--port', String(port),
+    '--log', 'stdout'
   ], { cwd: root, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   child.stdout.on('data', (chunk) => logs.push(chunk.toString()));
   child.stderr.on('data', (chunk) => logs.push(chunk.toString()));

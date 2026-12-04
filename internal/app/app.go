@@ -223,6 +223,9 @@ func (a *App) UpdateConfig(next config.Config) ([]string, error) {
 	if next.Server.Port != a.cfg.Server.Port {
 		restart = append(restart, "server.port")
 	}
+	if next.App.LogOutput != a.cfg.App.LogOutput || next.App.LogDir != a.cfg.App.LogDir || next.App.LogMaxMB != a.cfg.App.LogMaxMB {
+		restart = append(restart, "app.log")
+	}
 	a.cfg = next
 	logging.Configure(next.App.Debug)
 	a.engine.SetConfig(time.Duration(next.Middleware.ReorderWindowMS)*time.Millisecond, next.Middleware.HistorySize, time.Duration(next.Middleware.PresentTTLSeconds)*time.Second, next.Middleware.PresentLimit)
