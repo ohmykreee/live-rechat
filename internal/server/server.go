@@ -3,6 +3,7 @@ package server
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,6 +26,8 @@ type Server struct {
 	handler   http.Handler
 	http      *http.Server
 	listener  net.Listener
+	tlsConfig *tls.Config
+	proxy     proxyResolver
 	assets    fs.FS
 	demoIndex atomic.Uint64
 }
@@ -38,6 +41,7 @@ func New(application *app.App, logger *slog.Logger, assets fs.FS) *Server {
 	s := &Server{
 		app:    application,
 		logger: logger,
+		proxy:  newProxyResolver(application.Config().Server.TrustedProxies),
 		assets: assets,
 	}
 	s.handler = s.routes()
@@ -73,60 +77,118 @@ func (s *Server) routes() http.Handler {
 
 func (s *Server) middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		recorder := &accessWriter{ResponseWriter: w}
 		defer func() {
 			if recovered := recover(); recovered != nil {
 				s.logger.Error("HTTP 处理异常", "error", recovered, "path", r.URL.Path)
 				if strings.HasPrefix(r.URL.Path, "/api/") {
-					writeError(w, http.StatusInternalServerError, "internal", "服务暂时不可用，请稍后重试")
+					writeError(recorder, http.StatusInternalServerError, "internal", "服务暂时不可用，请稍后重试")
 				}
 			}
+			s.logAccess(r, recorder, time.Since(start))
 		}()
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			if origin := r.Header.Get("Origin"); origin != "" && !sameOriginHost(origin, r.Host) {
-				writeError(w, http.StatusForbidden, "origin_rejected", "请求来源未被允许")
+				writeError(recorder, http.StatusForbidden, "origin_rejected", "请求来源未被允许")
 				return
 			}
 		}
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Referrer-Policy", "same-origin")
-		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+		recorder.Header().Set("X-Content-Type-Options", "nosniff")
+		recorder.Header().Set("Referrer-Policy", "same-origin")
+		recorder.Header().Set("X-Frame-Options", "SAMEORIGIN")
 		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/ws" {
-			w.Header().Set("Cache-Control", "no-store")
+			recorder.Header().Set("Cache-Control", "no-store")
 		}
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(recorder, r)
 	})
+}
+
+// logAccess writes one info record per request. The direct peer address is
+// always reported; when that peer is a configured trusted reverse proxy, the
+// forwarded address from a common header is reported as client_ip and via.
+// These values are informational only and never affect access control.
+func (s *Server) logAccess(r *http.Request, recorder *accessWriter, elapsed time.Duration) {
+	direct := remoteIP(r)
+	client := direct
+	via := ""
+	if forwarded, header := s.proxy.clientIP(r); forwarded != nil {
+		client = forwarded
+		via = header
+	}
+	args := []any{
+		"method", r.Method,
+		"path", r.URL.Path,
+		"status", recorder.statusCode(),
+		"bytes", recorder.bytes,
+		"duration_ms", elapsed.Milliseconds(),
+		"host", r.Host,
+		"remote_ip", ipText(direct),
+		"client_ip", ipText(client),
+	}
+	if via != "" {
+		args = append(args, "via", via)
+	}
+	s.logger.Info("HTTP 访问", args...)
+}
+
+func ipText(ip net.IP) string {
+	if ip == nil {
+		return ""
+	}
+	return ip.String()
 }
 
 func (s *Server) Listen() (string, error) {
 	cfg := s.app.Config()
+	var tlsConfig *tls.Config
+	if cfg.Server.HTTPS {
+		certificate, err := tls.X509KeyPair([]byte(cfg.Server.TLSCertPEM), []byte(cfg.Server.TLSKeyPEM))
+		if err != nil {
+			return "", fmt.Errorf("无法启用 HTTPS：证书和私钥无法读取；请重新导入 PEM 格式、未加密的证书和私钥后重启")
+		}
+		tlsConfig = &tls.Config{
+			Certificates: []tls.Certificate{certificate},
+			MinVersion:   tls.VersionTLS12,
+		}
+	}
 	address := net.JoinHostPort(cfg.Server.Host, fmt.Sprintf("%d", cfg.Server.Port))
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
 		return "", fmt.Errorf("无法监听 %s：%v；请关闭占用该端口的程序，或修改网页端口", address, err)
 	}
 	s.listener = listener
+	s.proxy = newProxyResolver(cfg.Server.TrustedProxies)
 	s.http = &http.Server{
 		Handler:           s.handler,
+		TLSConfig:         tlsConfig,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      3 * time.Minute,
 		IdleTimeout:       70 * time.Second,
 	}
-	urlHost := cfg.Server.Host
-	if urlHost == "0.0.0.0" || urlHost == "::" || urlHost == "" {
-		urlHost = "127.0.0.1"
+	s.tlsConfig = tlsConfig
+	baseURL := cfg.BaseURL()
+	args := []any{"url", baseURL, "listen", listener.Addr().String(), "https", cfg.Server.HTTPS}
+	if cfg.Server.HTTPS {
+		if domains := config.CertificateDomains(cfg.Server.TLSCertPEM); len(domains) > 0 {
+			args = append(args, "certificate_domains", strings.Join(domains, ","))
+		}
 	}
-	if strings.Contains(urlHost, ":") {
-		urlHost = "[" + urlHost + "]"
-	}
-	return fmt.Sprintf("http://%s:%d", urlHost, cfg.Server.Port), nil
+	s.logger.Info("HTTP 服务已启动", args...)
+	return baseURL, nil
 }
 
 func (s *Server) Serve() error {
 	if s.listener == nil {
 		return errors.New("服务器尚未监听")
 	}
-	err := s.http.Serve(s.listener)
+	var err error
+	if s.tlsConfig != nil {
+		err = s.http.ServeTLS(s.listener, "", "")
+	} else {
+		err = s.http.Serve(s.listener)
+	}
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}
@@ -208,16 +270,4 @@ func writePlain(w http.ResponseWriter, status int, message string) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(status)
 	_, _ = w.Write([]byte(message))
-}
-
-func (s *Server) configRestartRequired(next config.Config) []string {
-	current := s.app.Config()
-	fields := []string{}
-	if current.Server.Host != next.Server.Host {
-		fields = append(fields, "server.host")
-	}
-	if current.Server.Port != next.Server.Port {
-		fields = append(fields, "server.port")
-	}
-	return fields
 }

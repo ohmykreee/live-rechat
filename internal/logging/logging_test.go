@@ -1,6 +1,7 @@
 package logging
 
 import (
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -82,5 +83,25 @@ func TestDefaultDirIsExeLogs(t *testing.T) {
 	logger.Debug("ignored at info level")
 	if filepath.Dir(path) != filepath.Join(root, "logs") {
 		t.Fatalf("unexpected default dir: %q", path)
+	}
+}
+
+func TestConfigureLevels(t *testing.T) {
+	previous := Level.Level()
+	defer Level.Set(previous)
+	for _, test := range []struct {
+		level string
+		want  slog.Level
+	}{
+		{"debug", slog.LevelDebug},
+		{"info", slog.LevelInfo},
+		{"warn", slog.LevelWarn},
+		{"ERROR", slog.LevelError},
+		{"verbose", slog.LevelInfo},
+	} {
+		Configure(test.level)
+		if got := Level.Level(); got != test.want {
+			t.Fatalf("Configure(%q) = %v, want %v", test.level, got, test.want)
+		}
 	}
 }

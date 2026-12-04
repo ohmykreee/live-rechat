@@ -223,11 +223,17 @@ func (a *App) UpdateConfig(next config.Config) ([]string, error) {
 	if next.Server.Port != a.cfg.Server.Port {
 		restart = append(restart, "server.port")
 	}
+	if next.Server.HTTPS != a.cfg.Server.HTTPS || next.Server.TLSCertPEM != a.cfg.Server.TLSCertPEM || next.Server.TLSKeyPEM != a.cfg.Server.TLSKeyPEM {
+		restart = append(restart, "server.https")
+	}
+	if next.Server.TrustedProxies != a.cfg.Server.TrustedProxies {
+		restart = append(restart, "server.trusted_proxies")
+	}
 	if next.App.LogOutput != a.cfg.App.LogOutput || next.App.LogDir != a.cfg.App.LogDir || next.App.LogMaxMB != a.cfg.App.LogMaxMB {
 		restart = append(restart, "app.log")
 	}
 	a.cfg = next
-	logging.Configure(next.App.Debug)
+	logging.Configure(next.App.LogLevel)
 	a.engine.SetConfig(time.Duration(next.Middleware.ReorderWindowMS)*time.Millisecond, next.Middleware.HistorySize, time.Duration(next.Middleware.PresentTTLSeconds)*time.Second, next.Middleware.PresentLimit)
 	a.web.Apply(next.Consumers.Web)
 	if err := a.osc.Apply(next.Consumers.OSC); err != nil {

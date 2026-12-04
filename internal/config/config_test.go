@@ -1,10 +1,18 @@
 package config
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"math/big"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/BurntSushi/toml"
 
@@ -244,5 +252,110 @@ func TestOSCScopesRoundTrip(t *testing.T) {
 	}
 	if rule.Kind != "gift" {
 		t.Fatalf("unexpected kind after round trip: %q", rule.Kind)
+	}
+}
+
+func TestServerValidation(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(*Config)
+		want   string
+	}{
+		{"log level", func(c *Config) { c.App.LogLevel = "verbose" }, "日志级别"},
+		{"trusted proxy", func(c *Config) { c.Server.TrustedProxies = "127.0.0.1, nope" }, "可信反向代理"},
+		{"https without certificate", func(c *Config) { c.Server.HTTPS = true }, "启用 HTTPS 前"},
+		{"certificate without key", func(c *Config) { c.Server.TLSCertPEM = "cert" }, "同时导入"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := Default()
+			test.mutate(&cfg)
+			err := cfg.Validate()
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("expected error containing %q, got %v", test.want, err)
+			}
+		})
+	}
+}
+
+func TestHTTPSConfig(t *testing.T) {
+	certPEM, keyPEM := testCertificate(t, "example.com")
+	cfg := Default()
+	cfg.Server.HTTPS = true
+	cfg.Server.TLSCertPEM = certPEM
+	cfg.Server.TLSKeyPEM = keyPEM
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("valid certificate should pass: %v", err)
+	}
+	if got := cfg.BaseURL(); !strings.HasPrefix(got, "https://127.0.0.1:") {
+		t.Fatalf("unexpected HTTPS base URL: %q", got)
+	}
+	domains := CertificateDomains(certPEM)
+	if len(domains) != 2 || domains[0] != "example.com" || domains[1] != "www.example.com" {
+		t.Fatalf("unexpected certificate domains: %#v", domains)
+	}
+	redacted := cfg.Redacted()
+	if redacted.Server.TLSCertPEM != "已配置" || redacted.Server.TLSKeyPEM != "已配置" {
+		t.Fatalf("certificate material was not redacted: %+v", redacted.Server)
+	}
+}
+
+func TestMismatchedKeyIsRejected(t *testing.T) {
+	certPEM, _ := testCertificate(t, "example.com")
+	_, otherKey := testCertificate(t, "other.example.com")
+	cfg := Default()
+	cfg.Server.HTTPS = true
+	cfg.Server.TLSCertPEM = certPEM
+	cfg.Server.TLSKeyPEM = otherKey
+	err := cfg.Validate()
+	if err == nil || !strings.Contains(err.Error(), "无法配对") {
+		t.Fatalf("expected mismatched key error, got %v", err)
+	}
+}
+
+func testCertificate(t *testing.T, commonName string) (string, string) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: commonName},
+		DNSNames:     []string{commonName, "www." + commonName},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
+	return string(certPEM), string(keyPEM)
+}
+
+func TestLogLevelTOMLName(t *testing.T) {
+	cfg := Default()
+	cfg.App.LogLevel = "warn"
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `loglevel = "warn"`) {
+		t.Fatalf("loglevel was not written:\n%s", data)
+	}
+	if strings.Contains(string(data), "log_level") || strings.Contains(string(data), "debug =") {
+		t.Fatalf("legacy log fields were written:\n%s", data)
 	}
 }

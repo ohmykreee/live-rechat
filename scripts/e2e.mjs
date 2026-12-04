@@ -259,6 +259,10 @@ async function main() {
     await page.getByRole('tab', { name: '设置' }).click();
     await page.getByRole('heading', { name: '设置', level: 1 }).waitFor();
     await page.getByText('礼物列表', { exact: true }).first().waitFor();
+    await page.getByText('日志级别', { exact: true }).waitFor();
+    await page.getByRole('tab', { name: '连接设置' }).click();
+    await page.getByText('证书（公钥）', { exact: true }).waitFor();
+    await page.getByText('可信反向代理', { exact: true }).first().waitFor();
     await page.getByRole('tab', { name: '系统诊断' }).click();
     await page.getByText('系统诊断').last().waitFor();
     if (screenshots) await page.screenshot({ path: path.join(screenshotDir, 'config-settings.png'), fullPage: true });

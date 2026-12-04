@@ -30,7 +30,7 @@ type Diagnostics struct {
 	Overrides     []string           `json:"overrides"`
 	Host          string             `json:"host"`
 	Port          int                `json:"port"`
-	Debug         bool               `json:"debug"`
+	LogLevel      string             `json:"loglevel"`
 	Config        config.Config      `json:"config"`
 	Sources       []source.Status    `json:"sources"`
 	Engine        pipeline.Stats     `json:"engine"`
@@ -67,7 +67,7 @@ func (a *App) Diagnostics() Diagnostics {
 		UptimeSeconds: int64(a.Uptime().Seconds()), StartedAt: a.StartedAt(),
 		ConfigPath: rt.ConfigPath, DataDir: rt.DataDir, DatabasePath: rt.DatabasePath,
 		Executable: rt.ExecutablePath, Overrides: rt.Overrides,
-		Host: cfg.Server.Host, Port: cfg.Server.Port, Debug: cfg.App.Debug,
+		Host: cfg.Server.Host, Port: cfg.Server.Port, LogLevel: cfg.App.LogLevel,
 		Config:  cfg.Redacted(),
 		Sources: sources, Engine: a.engine.Stats(), WebConsumer: a.web.Status(), OSCConsumer: a.osc.Snapshot(),
 		MappingCounts: counts, MappingTotal: total, DatabaseBytes: size,

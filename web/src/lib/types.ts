@@ -2,18 +2,25 @@ export type Kind = 'message' | 'paid_top' | 'gift' | 'interaction' | 'membership
 export type ThemePreference = 'auto' | 'light' | 'dark';
 export type Platform = 'bilibili' | 'kuaishou' | 'demo';
 export type OSCRuleValueType = 'bool' | 'int' | 'float';
+export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
 export interface AppConfig {
   schema_version: number;
   app: {
-    debug: boolean;
     theme: ThemePreference;
-    log_level: string;
+    loglevel: LogLevel;
     log_output: 'stdout' | 'file';
     log_dir: string;
     log_max_mb: number;
   };
-  server: { host: string; port: number };
+  server: {
+    host: string;
+    port: number;
+    https: boolean;
+    tls_cert_pem: string;
+    tls_key_pem: string;
+    trusted_proxies: string;
+  };
   storage: { data_dir: string; database_path: string };
   sources: {
     bilibili: {
@@ -240,7 +247,8 @@ export interface StateResponse {
   server: {
     host: string;
     port: number;
-    debug: boolean;
+    https: boolean;
+    loglevel: LogLevel;
     config_path: string;
     database_path: string;
     data_dir: string;
@@ -277,7 +285,7 @@ export interface Diagnostics {
   overrides: string[];
   host: string;
   port: number;
-  debug: boolean;
+  loglevel: LogLevel;
   config: AppConfig;
   sources: SourceStatus[];
   engine: EngineStats;

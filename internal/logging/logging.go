@@ -21,12 +21,23 @@ const (
 
 var Level = new(slog.LevelVar)
 
-func Configure(debug bool) {
-	if debug {
-		Level.Set(slog.LevelDebug)
-		return
+// ParseLevel converts the configured level name to a slog level. Unknown names
+// fall back to info so a hand-edited config never silences the application.
+func ParseLevel(level string) slog.Level {
+	switch strings.ToLower(strings.TrimSpace(level)) {
+	case "debug":
+		return slog.LevelDebug
+	case "warn", "warning":
+		return slog.LevelWarn
+	case "error":
+		return slog.LevelError
+	default:
+		return slog.LevelInfo
 	}
-	Level.Set(slog.LevelInfo)
+}
+
+func Configure(level string) {
+	Level.Set(ParseLevel(level))
 }
 
 // Options selects console-only logging or one text file per process using a

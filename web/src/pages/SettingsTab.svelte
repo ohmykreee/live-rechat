@@ -1,12 +1,16 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Activity from '@lucide/svelte/icons/activity';
+  import Cable from '@lucide/svelte/icons/cable';
+  import FileKey from '@lucide/svelte/icons/file-key';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
   import Gift from '@lucide/svelte/icons/gift';
   import Globe from '@lucide/svelte/icons/globe';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Settings2 from '@lucide/svelte/icons/settings-2';
+  import Trash from '@lucide/svelte/icons/trash';
+  import Upload from '@lucide/svelte/icons/upload';
   import { api } from '$lib/api';
   import { formatDuration, t } from '$lib/i18n';
   import type { AppConfig, Diagnostics, RuntimeInfo, StateResponse } from '$lib/types';
@@ -36,7 +40,12 @@
   let loadingDiagnostics = $state(false);
   let diagnosticError = $state('');
   let refreshingGifts = $state(false);
+  let certInput: HTMLInputElement | undefined = $state();
+  let keyInput: HTMLInputElement | undefined = $state();
+  let certFileName = $state('');
+  let keyFileName = $state('');
   const loginTimeoutSeconds = $derived(Math.max(10, Math.round(config.browser.login_timeout_ms / 1000)));
+  const httpsIncomplete = $derived(config.server.https && (!config.server.tls_cert_pem || !config.server.tls_key_pem));
 
   const paths = $derived({
     config: runtime?.config_path ?? liveState?.server.config_path ?? '—',
@@ -91,6 +100,57 @@
     }
   }
 
+  function logLevelLabel(level: string): string {
+    const key = `settings.logLevel${level.charAt(0).toUpperCase()}${level.slice(1)}`;
+    const value = t(key);
+    return value === key ? level : value;
+  }
+
+  async function importCertificate(event: Event, kind: 'cert' | 'key'): Promise<void> {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    if (file.size > 512 * 1024) {
+      notify('error', t('settings.certReadFailed', { message: t('settings.certTooLarge') }));
+      return;
+    }
+    let text = '';
+    try {
+      text = await file.text();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      notify('error', t('settings.certReadFailed', { message }));
+      return;
+    }
+    const normalized = text.replace(/\r\n?/g, '\n').trim();
+    if (kind === 'cert' && !normalized.includes('-----BEGIN CERTIFICATE-----')) {
+      notify('error', t('settings.certInvalid'));
+      return;
+    }
+    if (kind === 'key' && !/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(normalized)) {
+      notify('error', t('settings.keyInvalid'));
+      return;
+    }
+    if (kind === 'cert') {
+      config.server.tls_cert_pem = `${normalized}\n`;
+      certFileName = file.name;
+    } else {
+      config.server.tls_key_pem = `${normalized}\n`;
+      keyFileName = file.name;
+    }
+    notify('info', t('settings.certImportedHint'));
+  }
+
+  function clearCertificate(): void {
+    config.server.tls_cert_pem = '';
+    config.server.tls_key_pem = '';
+    config.server.https = false;
+    certFileName = '';
+    keyFileName = '';
+    notify('info', t('settings.certCleared'));
+  }
+
   onMount(() => {
     void loadDiagnostics();
   });
@@ -101,6 +161,10 @@
     <TabsTrigger value="general" class="flex-none gap-2 px-3">
       <Settings2 class="size-3.5" />
       {t('settings.generalTitle')}
+    </TabsTrigger>
+    <TabsTrigger value="connection" class="flex-none gap-2 px-3">
+      <Cable class="size-3.5" />
+      {t('settings.connectionTitle')}
     </TabsTrigger>
     <TabsTrigger value="browser" class="flex-none gap-2 px-3">
       <Globe class="size-3.5" />
@@ -132,8 +196,28 @@
         <Separator />
 
         <div class="space-y-3">
-          <Badge variant="outline" class="w-fit">{t('settings.restartBadge')}</Badge>
           <p class="text-sm font-medium">{t('settings.logTitle')}</p>
+          <div class="space-y-2">
+            <Label for="log-level">{t('settings.logLevel')}</Label>
+            <Select type="single" bind:value={config.app.loglevel}>
+              <SelectTrigger id="log-level" class="w-full sm:w-56">
+                <SelectValue>{logLevelLabel(config.app.loglevel)}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="debug" label={t('settings.logLevelDebug')}>{t('settings.logLevelDebug')}</SelectItem>
+                <SelectItem value="info" label={t('settings.logLevelInfo')}>{t('settings.logLevelInfo')}</SelectItem>
+                <SelectItem value="warn" label={t('settings.logLevelWarn')}>{t('settings.logLevelWarn')}</SelectItem>
+                <SelectItem value="error" label={t('settings.logLevelError')}>{t('settings.logLevelError')}</SelectItem>
+              </SelectContent>
+            </Select>
+            <p class="text-xs text-muted-foreground">{t('settings.logLevelHint')}</p>
+          </div>
+        </div>
+
+        <Separator />
+
+        <div class="space-y-3">
+          <Badge variant="outline" class="w-fit">{t('settings.restartBadge')}</Badge>
           <div class="space-y-2">
             <Label for="log-output">{t('settings.logOutput')}</Label>
             <Select type="single" bind:value={config.app.log_output}>
@@ -160,31 +244,7 @@
               <p class="text-xs text-muted-foreground">{t('settings.logMaxHint')}</p>
             </div>
           {/if}
-          <div class="flex items-center gap-4">
-            <div>
-              <p class="text-sm font-medium">{t('settings.debug')}</p>
-              <p class="mt-0.5 text-xs text-muted-foreground">{t('settings.debugHint')}</p>
-            </div>
-            <Switch bind:checked={config.app.debug} aria-label={t('settings.debug')} />
-          </div>
         </div>
-
-        <Separator />
-
-        <div class="space-y-3">
-          <Badge variant="outline" class="w-fit">{t('settings.restartBadge')}</Badge>
-          <div class="grid gap-3 sm:grid-cols-[1fr_170px]">
-            <div class="space-y-2">
-              <Label for="server-host">{t('settings.host')}</Label>
-              <Input id="server-host" bind:value={config.server.host} class="font-mono" />
-            </div>
-            <div class="space-y-2">
-              <Label for="server-port">{t('settings.port')}</Label>
-              <Input id="server-port" type="number" min="1" max="65535" bind:value={config.server.port} />
-            </div>
-          </div>
-        </div>
-        <p class="text-xs text-muted-foreground">{t('settings.hostHint')} {t('settings.restartNeededHint')}</p>
 
         <Separator />
 
@@ -201,6 +261,114 @@
             {/if}
             {refreshingGifts ? t('settings.giftsRefreshing') : t('settings.refreshGifts')}
           </Button>
+        </div>
+      </CardContent>
+    </Card>
+  </TabsContent>
+
+  <TabsContent value="connection">
+    <Card>
+      <CardHeader>
+        <CardTitle>{t('settings.connectionTitle')}</CardTitle>
+        <CardDescription>{t('settings.connectionHint')}</CardDescription>
+      </CardHeader>
+      <CardContent class="space-y-4">
+        <Badge variant="outline" class="w-fit">{t('settings.restartBadge')}</Badge>
+
+        <div class="grid gap-3 sm:grid-cols-[1fr_170px]">
+          <div class="space-y-2">
+            <Label for="server-host">{t('settings.host')}</Label>
+            <Input id="server-host" bind:value={config.server.host} class="font-mono" />
+          </div>
+          <div class="space-y-2">
+            <Label for="server-port">{t('settings.port')}</Label>
+            <Input id="server-port" type="number" min="1" max="65535" bind:value={config.server.port} />
+          </div>
+        </div>
+        <p class="text-xs text-muted-foreground">{t('settings.hostHint')} {t('settings.portHint')}</p>
+
+        <Separator />
+
+        <div class="space-y-3">
+          <div class="space-y-1">
+            <div class="flex items-center gap-4">
+              <p class="text-sm font-medium">{t('settings.httpsTitle')}</p>
+              <Switch bind:checked={config.server.https} aria-label={t('settings.httpsEnabled')} />
+            </div>
+            <p class="text-xs text-muted-foreground">{t('settings.httpsHint')}</p>
+          </div>
+          {#if httpsIncomplete}
+            <p class="text-xs text-destructive">{t('settings.httpsMissing')}</p>
+          {/if}
+          <div class="space-y-3 rounded-lg border px-3 py-3">
+            <div class="flex items-center gap-2">
+              <FileKey class="size-4 text-muted-foreground" />
+              <p class="text-sm font-medium">{t('settings.certTitle')}</p>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-sm">{t('settings.certLabel')}</p>
+                <p class="truncate text-xs text-muted-foreground">
+                  {config.server.tls_cert_pem ? certFileName || t('settings.certImported') : t('settings.certNotImported')}
+                </p>
+              </div>
+              <Button variant="outline" size="sm" aria-label={`${t('settings.certLabel')}${t('settings.certChoose')}`} onclick={() => certInput?.click()}>
+                <Upload class="size-3.5" />
+                {t('settings.certChoose')}
+              </Button>
+            </div>
+            <input
+              bind:this={certInput}
+              class="hidden"
+              type="file"
+              accept=".pem,.crt,.cer"
+              onchange={(event) => void importCertificate(event, 'cert')}
+            />
+            <Separator />
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-sm">{t('settings.keyLabel')}</p>
+                <p class="truncate text-xs text-muted-foreground">
+                  {config.server.tls_key_pem ? keyFileName || t('settings.certImported') : t('settings.certNotImported')}
+                </p>
+              </div>
+              <Button variant="outline" size="sm" aria-label={`${t('settings.keyLabel')}${t('settings.certChoose')}`} onclick={() => keyInput?.click()}>
+                <Upload class="size-3.5" />
+                {t('settings.certChoose')}
+              </Button>
+            </div>
+            <input
+              bind:this={keyInput}
+              class="hidden"
+              type="file"
+              accept=".pem,.key"
+              onchange={(event) => void importCertificate(event, 'key')}
+            />
+            <div class="flex flex-wrap items-end justify-between gap-2">
+              <p class="text-xs text-muted-foreground">{t('settings.certHint')}</p>
+              {#if config.server.tls_cert_pem || config.server.tls_key_pem}
+                <Button variant="ghost" size="sm" class="text-destructive" onclick={clearCertificate}>
+                  <Trash class="size-3.5" />
+                  {t('settings.certClear')}
+                </Button>
+              {/if}
+            </div>
+          </div>
+        </div>
+
+        <Separator />
+
+        <div class="space-y-2">
+          <p class="text-sm font-medium">{t('settings.proxyTitle')}</p>
+          <Label for="trusted-proxies">{t('settings.trustedProxies')}</Label>
+          <Input
+            id="trusted-proxies"
+            bind:value={config.server.trusted_proxies}
+            placeholder={t('settings.trustedProxiesPlaceholder')}
+            class="font-mono text-xs"
+          />
+          <p class="text-xs text-muted-foreground">{t('settings.trustedProxiesHint')}</p>
+          <p class="text-xs text-muted-foreground">{t('settings.trustedProxiesNote')}</p>
         </div>
       </CardContent>
     </Card>

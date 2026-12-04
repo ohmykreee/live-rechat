@@ -29,7 +29,8 @@ func (s *Server) handleState(w http.ResponseWriter, _ *http.Request) {
 		"server": map[string]any{
 			"host":           cfg.Server.Host,
 			"port":           cfg.Server.Port,
-			"debug":          cfg.App.Debug,
+			"https":          cfg.Server.HTTPS,
+			"loglevel":       cfg.App.LogLevel,
 			"config_path":    s.app.RuntimeInfo().ConfigPath,
 			"database_path":  s.app.RuntimeInfo().DatabasePath,
 			"data_dir":       s.app.RuntimeInfo().DataDir,

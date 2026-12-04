@@ -7,8 +7,10 @@ import (
 	"flag"
 	"fmt"
 	"io/fs"
+	"net"
 	"os"
 	"os/signal"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -35,7 +37,8 @@ func main() {
 		dbPath     = flag.String("db", "", "数据库文件路径")
 		host       = flag.String("host", "", "网页监听地址")
 		port       = flag.Int("port", 0, "网页监听端口")
-		debug      = flag.Bool("debug", false, "输出调试日志")
+		logLevel   = flag.String("loglevel", "", "日志级别：debug、info、warn、error")
+		debug      = flag.Bool("debug", false, "输出调试日志（等同 --loglevel debug）")
 		open       = flag.Bool("open", false, "启动后打开控制台")
 		logTarget  = flag.String("log", "", "日志输出：stdout 或文件夹路径")
 		logMaxMB   = flag.Int("log-max-mb", 0, "日志总大小上限（MB）")
@@ -51,6 +54,7 @@ func main() {
 		Host:         *host,
 		Port:         *port,
 		PortSet:      false,
+		LogLevel:     *logLevel,
 		Browser:      *browserExe,
 		Log:          *logTarget,
 		LogMaxMB:     *logMaxMB,
@@ -74,7 +78,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	logging.Configure(cfg.App.Debug)
+	logging.Configure(cfg.App.LogLevel)
 	logger, logCloser, logPath, logErr := logging.New(logging.Options{
 		Output:   cfg.App.LogOutput,
 		Dir:      cfg.App.LogDir,
@@ -111,9 +115,8 @@ func main() {
 		os.Exit(1)
 	}
 	consoleURL := strings.TrimRight(baseURL, "/") + "/"
-	overlayURL := strings.TrimRight(baseURL, "/") + "/overlay"
 
-	printBanner(cfg, rt, consoleURL, overlayURL)
+	printBanner(cfg, rt, consoleURL, logPath)
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
@@ -153,19 +156,122 @@ func printVersion() {
 	fmt.Printf("运行环境：%s\n", version.GoVersion())
 }
 
-func printBanner(cfg config.Config, rt config.Runtime, consoleURL, overlayURL string) {
-	fmt.Println()
-	fmt.Println("  live-rechat · 直播消息汇流")
-	fmt.Println("  ─────────────────────────────────")
-	fmt.Printf("  控制台   %s\n", consoleURL)
-	fmt.Printf("  弹幕层   %s\n", overlayURL)
-	fmt.Printf("  配置文件 %s\n", rt.ConfigPath)
-	fmt.Printf("  数据库   %s\n", rt.DatabasePath)
-	if !config.HostIsLoopback(cfg.Server.Host) {
-		fmt.Println("  提示     当前监听地址可被其他设备访问，请确认网络环境安全。")
+func printBanner(cfg config.Config, rt config.Runtime, consoleURL, logPath string) {
+	for _, line := range bannerLines(cfg, rt, consoleURL, logPath) {
+		fmt.Println(line)
 	}
-	fmt.Println("  按 Ctrl+C 退出")
-	fmt.Println()
+}
+
+const bannerDivider = "  ─────────────────────────────────"
+
+func bannerLines(cfg config.Config, rt config.Runtime, consoleURL, logPath string) []string {
+	lines := []string{
+		"",
+		"  live-rechat · 直播消息汇流",
+		bannerDivider,
+		fmt.Sprintf("  控制台   %s", consoleURL),
+	}
+	for _, domainURL := range certificateConsoleURLs(cfg) {
+		lines = append(lines, fmt.Sprintf("           %s", domainURL))
+	}
+	for _, externalURL := range externalConsoleURLs(cfg) {
+		lines = append(lines, fmt.Sprintf("           %s", externalURL))
+	}
+	logLabel := logPath
+	if logLabel == "" {
+		logLabel = "仅控制台"
+	}
+	lines = append(lines,
+		fmt.Sprintf("  配置文件 %s", rt.ConfigPath),
+		fmt.Sprintf("  数据库   %s", rt.DatabasePath),
+		fmt.Sprintf("  日志     %s", logLabel),
+	)
+	if config.HostIsLoopback(cfg.Server.Host) {
+		lines = append(lines, bannerDivider)
+	} else {
+		lines = append(lines, bannerDivider, "  提示     当前监听地址可被其他设备访问，请确认网络环境安全。")
+	}
+	lines = append(lines, "  按 Ctrl+C 退出", "")
+	return lines
+}
+
+// certificateConsoleURLs lists HTTPS console URLs from the imported
+// certificate. Without HTTPS enabled the certificate is inactive, so the
+// banner must not suggest an HTTPS address that the server is not serving.
+func certificateConsoleURLs(cfg config.Config) []string {
+	if !cfg.Server.HTTPS || cfg.Server.TLSCertPEM == "" {
+		return nil
+	}
+	domains := config.CertificateDomains(cfg.Server.TLSCertPEM)
+	urls := make([]string, 0, len(domains))
+	for _, domain := range domains {
+		urls = append(urls, fmt.Sprintf("https://%s:%d/", domain, cfg.Server.Port))
+	}
+	return urls
+}
+
+// externalConsoleURLs lists the machine's non-loopback addresses that are
+// reachable through a wildcard listener. A listener bound to one specific
+// address already has that address as its console URL.
+func externalConsoleURLs(cfg config.Config) []string {
+	host := strings.TrimSpace(cfg.Server.Host)
+	if host == "" || strings.EqualFold(host, "localhost") {
+		return nil
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	if ip == nil || !ip.IsUnspecified() {
+		return nil
+	}
+	scheme := "http"
+	if cfg.Server.HTTPS {
+		scheme = "https"
+	}
+	addresses := externalInterfaceIPs()
+	urls := make([]string, 0, len(addresses))
+	for _, address := range addresses {
+		hostPart := address.String()
+		if address.To4() == nil {
+			hostPart = "[" + hostPart + "]"
+		}
+		urls = append(urls, fmt.Sprintf("%s://%s:%d/", scheme, hostPart, cfg.Server.Port))
+	}
+	return urls
+}
+
+func externalInterfaceIPs() []net.IP {
+	addresses, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	var ipv4 []net.IP
+	var ipv6 []net.IP
+	for _, address := range addresses {
+		network, ok := address.(*net.IPNet)
+		if !ok {
+			continue
+		}
+		ip := network.IP
+		if ip == nil || ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() {
+			continue
+		}
+		if v4 := ip.To4(); v4 != nil {
+			ip = v4
+		}
+		key := ip.String()
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		if ip.To4() != nil {
+			ipv4 = append(ipv4, ip)
+		} else {
+			ipv6 = append(ipv6, ip)
+		}
+	}
+	sort.Slice(ipv4, func(i, j int) bool { return ipv4[i].String() < ipv4[j].String() })
+	sort.Slice(ipv6, func(i, j int) bool { return ipv6[i].String() < ipv6[j].String() })
+	return append(ipv4, ipv6...)
 }
 
 func usage() {
@@ -178,8 +284,9 @@ func usage() {
 	flag.PrintDefaults()
 	fmt.Fprintln(os.Stderr)
 	fmt.Fprintln(os.Stderr, "环境变量：LIVE_RECHAT_CONFIG、LIVE_RECHAT_DATA_DIR、LIVE_RECHAT_DB_PATH、")
-	fmt.Fprintln(os.Stderr, "          LIVE_RECHAT_HOST、LIVE_RECHAT_PORT、LIVE_RECHAT_DEBUG、")
-	fmt.Fprintln(os.Stderr, "          LIVE_RECHAT_LOG、LIVE_RECHAT_LOG_MAX_MB、LIVE_RECHAT_BROWSER")
+	fmt.Fprintln(os.Stderr, "          LIVE_RECHAT_HOST、LIVE_RECHAT_PORT、LIVE_RECHAT_LOGLEVEL、")
+	fmt.Fprintln(os.Stderr, "          LIVE_RECHAT_DEBUG、LIVE_RECHAT_LOG、LIVE_RECHAT_LOG_MAX_MB、")
+	fmt.Fprintln(os.Stderr, "          LIVE_RECHAT_BROWSER")
 	fmt.Fprintln(os.Stderr)
 	fmt.Fprintln(os.Stderr, "示例：")
 	fmt.Fprintln(os.Stderr, "  live-rechat --port 8420")

@@ -5,10 +5,10 @@
 schema_version = 1
 
 [app]
-debug = false
 # auto 跟随浏览器；light / dark 固定主题。
 theme = "auto"
-log_level = "info"
+# 日志级别：debug、info、warn、error。
+loglevel = "info"
 # stdout：仅控制台；file：控制台和日志文件。
 log_output = "file"
 # 留空使用程序目录下的 logs 文件夹；相对路径相对程序目录。
@@ -20,6 +20,13 @@ log_max_mb = 20
 # 默认仅本机可访问。改为 0.0.0.0 可让局域网设备访问，但不提供登录保护。
 host = "127.0.0.1"
 port = 8420
+# 启用 HTTPS 需要同时填好证书和私钥；通常通过设置页导入。
+https = false
+tls_cert_pem = ""
+tls_key_pem = ""
+# 只有来自这些地址的请求会读取转发来源，并在访问日志中记录真实访客地址。
+# 多个 IP 或 IP 段用英文逗号分隔；这只影响日志，不影响访问权限。
+trusted_proxies = ""
 
 [storage]
 # 留空时使用 config.toml 同目录下的 data 文件夹和 live-rechat.db。

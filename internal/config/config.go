@@ -1,6 +1,7 @@
 package config
 
 import (
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"math"
@@ -40,17 +41,26 @@ type Config struct {
 }
 
 type AppConfig struct {
-	Debug     bool   `toml:"debug" json:"debug"`
 	Theme     string `toml:"theme" json:"theme"` // auto | light | dark
-	LogLevel  string `toml:"log_level" json:"log_level"`
+	LogLevel  string `toml:"loglevel" json:"loglevel"`
 	LogOutput string `toml:"log_output" json:"log_output"` // stdout | file
 	LogDir    string `toml:"log_dir" json:"log_dir"`
 	LogMaxMB  int    `toml:"log_max_mb" json:"log_max_mb"`
 }
 
 type ServerConfig struct {
+	// Host is the socket bind address (an IP or localhost), not an access
+	// allowlist. 0.0.0.0 and :: bind every interface.
 	Host string `toml:"host" json:"host"`
 	Port int    `toml:"port" json:"port"`
+	// HTTPS serves the UI and /ws over TLS. The certificate and private key are
+	// stored inline so the portable app has no external certificate files.
+	HTTPS      bool   `toml:"https" json:"https"`
+	TLSCertPEM string `toml:"tls_cert_pem" json:"tls_cert_pem"`
+	TLSKeyPEM  string `toml:"tls_key_pem" json:"tls_key_pem"`
+	// TrustedProxies is a comma-separated IP/CIDR list. It only enables reading
+	// forwarded headers for access logging; it never grants or denies access.
+	TrustedProxies string `toml:"trusted_proxies" json:"trusted_proxies"`
 }
 
 type StorageConfig struct {
@@ -189,6 +199,7 @@ type Overrides struct {
 	Host         string
 	Port         int
 	PortSet      bool
+	LogLevel     string
 	Debug        *bool
 	Browser      string
 	Log          string
@@ -403,10 +414,13 @@ func applyEnvironment(cfg *Config, rt *Runtime) {
 			rt.Overrides = append(rt.Overrides, "server.port（环境变量）")
 		}
 	}
-	if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_DEBUG")); v != "" {
-		if b, err := strconv.ParseBool(v); err == nil {
-			cfg.App.Debug = b
-			rt.Overrides = append(rt.Overrides, "app.debug（环境变量）")
+	if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_LOGLEVEL")); v != "" {
+		cfg.App.LogLevel = v
+		rt.Overrides = append(rt.Overrides, "app.loglevel（环境变量）")
+	} else if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_DEBUG")); v != "" {
+		if b, err := strconv.ParseBool(v); err == nil && b {
+			cfg.App.LogLevel = "debug"
+			rt.Overrides = append(rt.Overrides, "app.loglevel（环境变量）")
 		}
 	}
 	if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_LOG")); v != "" {
@@ -434,9 +448,12 @@ func applyOverrides(cfg *Config, overrides Overrides, rt *Runtime) {
 		cfg.Server.Port = overrides.Port
 		rt.Overrides = append(rt.Overrides, "server.port（命令行）")
 	}
-	if overrides.Debug != nil {
-		cfg.App.Debug = *overrides.Debug
-		rt.Overrides = append(rt.Overrides, "app.debug（命令行）")
+	if overrides.LogLevel != "" {
+		cfg.App.LogLevel = overrides.LogLevel
+		rt.Overrides = append(rt.Overrides, "app.loglevel（命令行）")
+	} else if overrides.Debug != nil && *overrides.Debug {
+		cfg.App.LogLevel = "debug"
+		rt.Overrides = append(rt.Overrides, "app.loglevel（命令行）")
 	}
 	if overrides.Log != "" {
 		applyLogTarget(cfg, overrides.Log)
@@ -491,6 +508,11 @@ func normalize(cfg *Config) {
 	if cfg.App.LogLevel == "" {
 		cfg.App.LogLevel = "info"
 	}
+	cfg.App.LogLevel = strings.ToLower(strings.TrimSpace(cfg.App.LogLevel))
+	if cfg.App.LogLevel == "warning" {
+		cfg.App.LogLevel = "warn"
+	}
+	cfg.Server.TrustedProxies = strings.TrimSpace(cfg.Server.TrustedProxies)
 	if cfg.App.LogOutput == "" {
 		cfg.App.LogOutput = "file"
 	}
@@ -658,6 +680,11 @@ func (c Config) Validate() error {
 	if c.App.LogOutput != "file" && c.App.LogOutput != "stdout" {
 		problems = append(problems, "日志输出方式需为控制台或文件")
 	}
+	switch c.App.LogLevel {
+	case "debug", "info", "warn", "error":
+	default:
+		problems = append(problems, "日志级别需为调试、信息、警告或错误")
+	}
 	if c.App.LogMaxMB < 1 || c.App.LogMaxMB > 1024 {
 		problems = append(problems, "日志大小上限需在 1–1024 MB 之间")
 	}
@@ -670,6 +697,20 @@ func (c Config) Validate() error {
 	if net.ParseIP(c.Server.Host) == nil && strings.TrimSpace(c.Server.Host) != "localhost" {
 		if strings.ContainsAny(c.Server.Host, " /:") {
 			problems = append(problems, "网页监听地址格式不正确，请填写 127.0.0.1 或 0.0.0.0")
+		}
+	}
+	if _, err := ParseIPRanges(c.Server.TrustedProxies); err != nil {
+		problems = append(problems, "可信反向代理地址无效："+err.Error())
+	}
+	certSet := strings.TrimSpace(c.Server.TLSCertPEM) != ""
+	keySet := strings.TrimSpace(c.Server.TLSKeyPEM) != ""
+	if c.Server.HTTPS && (!certSet || !keySet) {
+		problems = append(problems, "启用 HTTPS 前请导入证书和私钥")
+	} else if certSet != keySet {
+		problems = append(problems, "证书和私钥需要同时导入")
+	} else if certSet {
+		if _, err := tls.X509KeyPair([]byte(c.Server.TLSCertPEM), []byte(c.Server.TLSKeyPEM)); err != nil {
+			problems = append(problems, "证书和私钥无法配对，请重新导入 PEM 格式、未加密的证书和私钥")
 		}
 	}
 	bili := c.Sources.Bilibili
@@ -828,7 +869,11 @@ func (c Config) BaseURL() string {
 	if strings.Contains(host, ":") {
 		host = "[" + host + "]"
 	}
-	return fmt.Sprintf("http://%s:%d", host, c.Server.Port)
+	scheme := "http"
+	if c.Server.HTTPS {
+		scheme = "https"
+	}
+	return fmt.Sprintf("%s://%s:%d", scheme, host, c.Server.Port)
 }
 
 // FiltersFor reports whether the web consumer may display platform/kind.
@@ -862,6 +907,12 @@ func (c Config) Redacted() Config {
 	}
 	if copy.Sources.Kuaishou.RelayToken != "" {
 		copy.Sources.Kuaishou.RelayToken = "已配置"
+	}
+	if copy.Server.TLSCertPEM != "" {
+		copy.Server.TLSCertPEM = "已配置"
+	}
+	if copy.Server.TLSKeyPEM != "" {
+		copy.Server.TLSKeyPEM = "已配置"
 	}
 	return copy
 }

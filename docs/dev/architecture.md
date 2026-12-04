@@ -54,7 +54,9 @@ Go 入口在 `main.go`，装配代码在 `internal/app`，HTTP 路由在 `intern
 
 - 默认配置名 `config.toml`。默认在可执行文件旁查找；不存在时再看当前目录；两者都没有则在可执行文件旁创建。
 - 默认数据目录是配置目录下的 `data`；数据库默认是数据目录下的 `live-rechat.db`。
-- 配置文件、数据目录、数据库路径可通过参数/环境变量覆盖。网页监听地址和端口只能在重启后生效。
+- 配置文件、数据目录、数据库路径可通过参数/环境变量覆盖。网页监听地址、端口、HTTPS、证书和可信反向代理只能在重启后生效。
+- HTTPS 证书与私钥以 PEM 原文（私钥未加密）保存在 `server.tls_cert_pem` / `server.tls_key_pem`，由设置页导入，不读取外部证书文件。诊断接口使用 `Config.Redacted` 隐藏它们。启动横幅只在 `server.https=true` 时列出证书中的 DNS 名称，并一律使用 https URL；绑定通配地址时再列出所有非回环接口地址（跳过回环、链路本地和组播）。
+- `server.trusted_proxies` 是逗号分隔的 IP/CIDR 列表，只决定是否读取转发头。直接连接地址不在列表内时忽略所有转发头；即使在列表内，转发头也只写访问日志，不参与访问控制。读取顺序为 `CF-Connecting-IP`、`True-Client-IP`、`CloudFront-Viewer-Address`、`X-Azure-ClientIP`、`Fastly-Client-IP`、`Fly-Client-IP`、`X-Real-IP`、`X-Envoy-External-Address`、`X-ARR-Client-IP`、`X-Client-IP`、`X-Original-IP`、`X-Original-Forwarded-For`、`X-Forwarded-For`、`Forwarded`、`X-Forwarded`、`Proxy-Client-IP`、`WL-Proxy-Client-IP`、`X-Cluster-Client-IP`，取第一个有效地址并记录 `via`。
 - 配置启动后会被规范化并写入 TOML；首次运行生成默认文件。
 - 配置的 JSON 字段必须与 TOML 标签同步维护，前端类型在 `web/src/lib/types.ts`。
 
@@ -73,12 +75,13 @@ Go 入口在 `main.go`，装配代码在 `internal/app`，HTTP 路由在 `intern
 - `POST /api/gifts/refresh`：手动刷新已开启平台的礼物目录，会重连对应平台。
 - `GET /ws`：网页弹幕实时快照与增量消息。
 
-除只读接口外，服务会拒绝跨站请求来源。默认只监听 loopback；非 loopback 监听没有认证。
+除只读接口外，服务会拒绝跨站请求来源。默认只监听 loopback；非 loopback 监听没有认证。启用 `server.https` 后，HTTP 服务和 `/ws` 使用配置中的 PEM 证书；WebSocket 客户端根据页面协议自动使用 `wss`。
 
 ## 日志与关闭
 
-- 日志级别运行时可从 Settings 修改。
+- 日志级别为 `debug|info|warn|error`，配置键 `app.loglevel`，可在 Settings 中修改，保存后立即生效；`--loglevel` 或 `LIVE_RECHAT_LOGLEVEL` 可覆盖，`--debug` 等同 `--loglevel debug`。
 - 日志输出支持仅 stdout，或每次启动创建一个 `.log` 文件（默认 `logs` 目录）。文件模式同时镜像到 stdout。
 - 文件模式按总大小上限删除最早的 `.log`；当前正在写入的文件不删除。
 - `--log` / `LIVE_RECHAT_LOG` 可覆盖为 `stdout` 或目录；日志目标修改需要重启。
+- info 级别记录每次 HTTP 访问：方法、路径、状态、字节数、耗时、`Host`、直接连接地址 `remote_ip` 和访客地址 `client_ip`。`client_ip` 只有在直接连接地址属于 `server.trusted_proxies` 时才从常见转发头读取，并同时记录 `via`；它只用于日志。
 - 收到 Ctrl+C 或 SIGTERM 后：停止源代码、关闭引擎、停止 OSC、关闭数据库，然后结束 HTTP 服务。
