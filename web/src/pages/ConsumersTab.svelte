@@ -672,17 +672,17 @@
       <TabsTrigger value="web" class="flex-none gap-2 px-3">
         <MessagesSquare class="size-3.5" />
         {t('consumers.web.title')}
-        <span class={cn('size-2 rounded-full', config.consumers.web.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={config.consumers.web.enabled ? t('common.enabled') : t('status.disabled')} title={config.consumers.web.enabled ? t('common.enabled') : t('status.disabled')}></span>
+        <span class={cn('size-2 rounded-full', liveState?.web.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={liveState?.web.enabled ? t('common.enabled') : t('status.disabled')} title={liveState?.web.enabled ? t('common.enabled') : t('status.disabled')}></span>
       </TabsTrigger>
       <TabsTrigger value="vrchat" class="flex-none gap-2 px-3">
         <Gamepad2 class="size-3.5" />
         {t('consumers.osc.title')}
-        <span class={cn('size-2 rounded-full', config.consumers.osc.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={config.consumers.osc.enabled ? t('common.enabled') : t('status.disabled')} title={config.consumers.osc.enabled ? t('common.enabled') : t('status.disabled')}></span>
+        <span class={cn('size-2 rounded-full', liveState?.osc.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={liveState?.osc.enabled ? t('common.enabled') : t('status.disabled')} title={liveState?.osc.enabled ? t('common.enabled') : t('status.disabled')}></span>
       </TabsTrigger>
       <TabsTrigger value="webhook" class="flex-none gap-2 px-3">
         <Webhook class="size-3.5" />
         {t('consumers.webhook.title')}
-        <span class={cn('size-2 rounded-full', config.consumers.webhook.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={config.consumers.webhook.enabled ? t('common.enabled') : t('status.disabled')} title={config.consumers.webhook.enabled ? t('common.enabled') : t('status.disabled')}></span>
+        <span class={cn('size-2 rounded-full', liveState?.webhook.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={liveState?.webhook.enabled ? t('common.enabled') : t('status.disabled')} title={liveState?.webhook.enabled ? t('common.enabled') : t('status.disabled')}></span>
       </TabsTrigger>
     </TabsList>
 
@@ -964,8 +964,8 @@
         </CardHeader>
         <CardContent class="space-y-5">
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-            <Badge variant={config.consumers.osc.enabled ? 'secondary' : 'outline'}>
-              {config.consumers.osc.enabled ? t('common.enabled') : t('status.disabled')}
+            <Badge variant={liveState?.osc.enabled ? 'secondary' : 'outline'}>
+              {liveState?.osc.enabled ? t('common.enabled') : t('status.disabled')}
             </Badge>
             <span class="font-mono">{oscStatus?.target || `${config.consumers.osc.host}:${config.consumers.osc.port}`}</span>
             <span>·</span>
@@ -1145,8 +1145,8 @@
         </CardHeader>
         <CardContent class="space-y-5">
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-            <Badge variant={config.consumers.webhook.enabled ? 'secondary' : 'outline'}>
-              {config.consumers.webhook.enabled ? t('common.enabled') : t('status.disabled')}
+            <Badge variant={liveState?.webhook.enabled ? 'secondary' : 'outline'}>
+              {liveState?.webhook.enabled ? t('common.enabled') : t('status.disabled')}
             </Badge>
             <span>{t('consumers.webhook.deliveredStatus', { count: webhookStatus?.delivered ?? 0 })}</span>
             <span>·</span>

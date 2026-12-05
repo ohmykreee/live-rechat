@@ -41,14 +41,17 @@
   const kuaishouStatus = $derived(platformStatus('kuaishou'));
 
   function platformStatus(id: 'bilibili' | 'kuaishou'): { dot: string; label: string } {
-    if (!config.sources[id].enabled) {
+    const source = liveState?.sources.find((item) => item.id === id);
+    if (!source) {
+      return { dot: 'bg-muted-foreground/40', label: t('common.unknown') };
+    }
+    if (source.state === 'disabled') {
       return { dot: 'bg-muted-foreground/40', label: t('status.disabled') };
     }
-    const source = liveState?.sources.find((item) => item.id === id);
-    if (source?.state === 'online') {
+    if (source.state === 'online') {
       return { dot: 'bg-[var(--success)]', label: t('status.online') };
     }
-    const key = source?.state ? `status.${source.state}` : 'status.error';
+    const key = `status.${source.state}`;
     const label = t(key);
     return { dot: 'bg-destructive', label: label === key ? t('status.error') : label };
   }
