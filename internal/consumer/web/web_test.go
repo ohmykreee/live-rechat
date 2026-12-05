@@ -165,3 +165,15 @@ func TestApplyResetsHighlights(t *testing.T) {
 		t.Fatal("messages must not match after rules change")
 	}
 }
+
+func TestOverlayConfigCarriesSanitizedCSSOverride(t *testing.T) {
+	consumer := New(config.WebConfig{Enabled: true, CSSOverride: ".lr-chat-text { color: red; }"}, testLogger())
+	if got := consumer.snapshotLocked().Config.CSSOverride; got != ".lr-chat-text { color: red; }" {
+		t.Fatalf("css override not forwarded: %q", got)
+	}
+
+	consumer = New(config.WebConfig{Enabled: true, CSSOverride: `</style><script>alert(1)</script>`}, testLogger())
+	if got := consumer.snapshotLocked().Config.CSSOverride; got != "" {
+		t.Fatalf("unsafe css override should be dropped, got %q", got)
+	}
+}

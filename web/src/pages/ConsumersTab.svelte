@@ -32,6 +32,7 @@
   import { Label } from '$lib/components/ui/label';
   import { Switch } from '$lib/components/ui/switch';
   import { Tabs, TabsContent, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
+  import { Textarea } from '$lib/components/ui/textarea';
 
   type Props = {
     config: AppConfig;
@@ -76,6 +77,7 @@
   const webhookRules = $derived(config.consumers.webhook.rules);
   const oscStatus = $derived(liveState?.osc);
   const webhookStatus = $derived(liveState?.webhook);
+  const cssOverrideActive = $derived((config.consumers.web.css_override ?? '').trim().length > 0);
 
   function nextRuleID(): string {
     const suffix = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID().slice(0, 8) : String(Date.now());
@@ -922,6 +924,28 @@
               {/if}
             </div>
             <p class="mt-3 text-xs text-muted-foreground">{t('consumers.web.highlightSaveHint')}{t('common.ruleOrderHint')}</p>
+          </div>
+
+          <div class="rounded-lg border p-4">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div class="min-w-0">
+                <Label for="web-css-override" class="text-sm font-medium">{t('consumers.web.cssOverrideTitle')}</Label>
+                <p class="mt-1 max-w-2xl text-xs text-muted-foreground">{t('consumers.web.cssOverrideDescription')}</p>
+              </div>
+              <Badge variant={cssOverrideActive ? 'secondary' : 'outline'}>
+                {cssOverrideActive ? t('consumers.web.cssOverrideOn') : t('consumers.web.cssOverrideOff')}
+              </Badge>
+            </div>
+            <Textarea
+              id="web-css-override"
+              class="mt-3 min-h-40 font-mono text-xs leading-relaxed"
+              spellcheck="false"
+              placeholder={t('consumers.web.cssOverridePlaceholder')}
+              bind:value={config.consumers.web.css_override}
+              aria-label={t('consumers.web.cssOverrideTitle')}
+              aria-describedby="web-css-override-hint"
+            />
+            <p id="web-css-override-hint" class="mt-2 text-xs text-muted-foreground">{t('consumers.web.cssOverrideHint')}</p>
           </div>
         </CardContent>
       </Card>

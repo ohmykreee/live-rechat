@@ -1,5 +1,6 @@
 import { mount } from 'svelte';
 import './app.css';
+import './overlay/overlay.css';
 import App from './App.svelte';
 import Overlay from './overlay/Overlay.svelte';
 

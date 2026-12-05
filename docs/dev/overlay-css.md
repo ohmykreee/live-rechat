@@ -1,0 +1,186 @@
+# 弹幕层 CSS 覆写
+
+“显示与互动 → 网页弹幕”最下方的“CSS 样式覆写”可以把一段样式追加到弹幕层。它只影响 `/overlay`，不影响配置页和其他消费层。
+
+## 行为
+
+- 文本为空（或只有空白）时关闭覆写；有内容时启用。
+- 内容保存在 `consumers.web.css_override`（TOML `[consumers.web] css_override`），保存后立即推送给已打开的弹幕层。
+- 覆写内容作为一段纯文本写进 `<style id="lr-css-override">`，再追加到 `document.head` 末尾；不会作为 HTML 解析。覆写被清空时该元素被移除。
+- 单项上限 64 KiB。超过上限、或包含不安全写法时，保存会被拒绝并给出提示。
+- 配置页在保存前用同一组关键字做一次快速检查；后端在保存、加载配置文件和生成弹幕层数据时都会再处理一次，手改配置文件同样会被清洗。
+
+## 安全边界
+
+覆写内容属于样式，不进入 HTML。后端用 [bluemonday](https://github.com/microcosm-cc/bluemonday) 处理：
+
+- 把文本包进 `<style>` 重新解析和序列化；结果必须是“恰好一个不带属性的 `<style>` 元素”，出现额外的 HTML 结构时整段丢弃，界面显示为未开启覆写；
+- 样式文本里仍出现标签形状的内容（例如 `<svg …>`、`<script …>`）时同样整段丢弃；
+- 另外移除 `@import`、`expression(`、`javascript:` / `vbscript:`、`-moz-binding`、`behavior:` 等旧式写法。
+
+弹幕层在 CSP `style-src 'self' 'unsafe-inline'` 下运行，外部样式表本来就无法加载。覆写只用于改变外观，不能执行脚本。
+
+## 样式层叠
+
+弹幕层内置样式在 `web/src/overlay/overlay.css`，是**全局、未分层**的普通 CSS；元素类名固定，Svelte 不会改写。覆写样式表在运行时最后追加，因此：
+
+- 直接写 `.lr-chat-text { ... }` 这类单类选择器即可覆盖内置声明；同名类、同等特异性时后写入的覆写胜出。
+- 内置的主题变体和紧凑模式用 `:where()` 把特异性保持在一个类，避免 `light` 主题压过覆写。
+- 需要覆盖已经使用多个类的内置规则时，写更高特异性的选择器（例如 `.lr-theme-light .lr-chat-text`），或使用 `!important`。
+- 不要依赖 Tailwind 工具类或 Svelte 自动添加的作用域类，它们不是稳定接口。
+
+### 可读取的变量
+
+| 变量 | 位置 | 说明 |
+|---|---|---|
+| `--lr-font-size` | `.lr-overlay` 行内样式 | 用户在设置页选择的文字大小，单位 px。 |
+| `--lr-accent` | `.lr-chat-line`、`.lr-message-card`、`.lr-highlight-card`、`.lr-present-chip` 行内样式 | 当前消息/观众的颜色（来自消息样式）。 |
+
+这两个变量由行内样式写入，优先级高于普通 CSS 声明，因此覆写时不要试图重新定义同名变量；应直接覆盖 `font-size`、`color`、`background` 等属性。需要沿用消息颜色时读取变量即可：
+
+```css
+.lr-chat-text {
+  color: var(--lr-accent);
+  font-size: calc(var(--lr-font-size) + 2px);
+}
+```
+
+## 类名
+
+所有弹幕层元素都有 `lr-` 前缀的固定类名，同一类元素共用一个类。修饰类与区域类叠加使用。
+
+### 根与主题
+
+| 类名 | 元素 | 说明 |
+|---|---|---|
+| `lr-overlay` | `<main>` | 弹幕层根容器，透明、铺满窗口。 |
+| `lr-theme-dark` / `lr-theme-light` | `<main>` | 当前主题，二选一。 |
+
+### 在场栏
+
+| 类名 | 元素/组件 | 说明 |
+|---|---|---|
+| `lr-present-bar` | 在场栏 `<header>` | 顶部胶囊容器。 |
+| `lr-present-stats` | 平台状态容器 | 有在线人数时替代标题显示。 |
+| `lr-stat-pill` | 单个平台状态胶囊 | 哔哩哔哩/快手的在线信息。 |
+| `lr-stat-platform` | 状态胶囊内平台名 | |
+| `lr-stat-metric` | 状态胶囊内指标名 | 在线/观看/热度。 |
+| `lr-stat-value` | 状态胶囊内数值 | |
+| `lr-present-title` | 在场标题 | 没有平台状态时显示。 |
+| `lr-present-label` | 在场标题文字 | |
+| `lr-present-count` | 在场人数 | |
+| `lr-present-scroll` | 在场人员容器 | 横向排列的胶囊。 |
+| `lr-present-chip` | 单个在场人员 | 携带该人员的 `--lr-accent`。 |
+| `lr-present-avatar` | 头像圆 | 没有头像图片时显示首字。 |
+| `lr-present-avatar-initials` | 头像首字 | |
+| `lr-present-avatar-image` | 头像图片层 | 行内 `background-image`。 |
+| `lr-present-name` | 人员名称 | 使用 `--lr-accent`。 |
+| `lr-present-role` | 人员身份标签 | |
+| `lr-present-more` | “还有 N 人”胶囊 | 与 `lr-present-chip` 叠加。 |
+
+### 舞台与消息流
+
+| 类名 | 元素/组件 | 说明 |
+|---|---|---|
+| `lr-stage` | 舞台容器 | 弹幕与醒目区分栏的父级。 |
+| `lr-columns` | 左右分栏 | 醒目区关闭时只有左栏。 |
+| `lr-stream` | 左侧弹幕流 | |
+| `lr-state-card` | “弹幕层已关闭”卡片 | 消费层关闭时显示。 |
+| `lr-state-title` | 状态卡片标题 | |
+| `lr-state-hint` | 状态卡片提示 | |
+| `lr-empty-notice` | 空消息提示 | 没有消息时存在，与 `lr-sr-only` 叠加。 |
+| `lr-sr-only` | 视觉隐藏工具类 | 元素仍保留给读屏软件，不显示在画面上。 |
+| `lr-message-stack` | 弹幕滚动容器 | 超出高度时滚动。 |
+| `lr-message-stack-inner` | 弹幕列表 | 从下往上排列。 |
+| `lr-compact` | 紧凑模式修饰 | 与 `lr-message-stack-inner` 叠加。 |
+| `lr-icon` | Lucide / 平台图标 | 所有 SVG 图标共用。 |
+
+### 普通弹幕（`lr-chat-line`）
+
+| 类名 | 元素 | 说明 |
+|---|---|---|
+| `lr-chat-line` | `<article>` | 普通弹幕行。 |
+| `lr-chat-glow` | 左侧色条 | 背景使用 `--lr-accent`。 |
+| `lr-chat-body` | 内容容器 | |
+| `lr-chat-meta` | 名称行 | |
+| `lr-chat-name` | 发送者名称 | 使用 `--lr-accent`。 |
+| `lr-chat-role` | 身份标签 | |
+| `lr-chat-platform` | 平台名 | |
+| `lr-chat-text` | 弹幕正文 | 字号使用 `--lr-font-size`。 |
+
+### 事件卡片（礼物、醒目留言、上舰、进场等）
+
+事件卡片与右侧醒目区共用同一套内部类。
+
+| 类名 | 元素 | 说明 |
+|---|---|---|
+| `lr-message-card` | `<article>` | 弹幕流中的事件卡片。 |
+| `lr-event-icon` | 事件图标容器 | 颜色使用 `--lr-accent`。 |
+| `lr-message-main` | 内容容器 | |
+| `lr-message-heading` | 名称行 | |
+| `lr-user-name` | 发送者名称 | 使用 `--lr-accent`。 |
+| `lr-role-tag` | 身份标签 | |
+| `lr-mapping-tag` | 消息样式名 | 背景使用 `--lr-accent`。 |
+| `lr-amount-tag` | 金额 | |
+| `lr-message-text` | 事件文字 | 字号基于 `--lr-font-size`。 |
+
+### 醒目消息区
+
+| 类名 | 元素 | 说明 |
+|---|---|---|
+| `lr-highlight-panel` | `<aside>` | 右侧醒目区。 |
+| `lr-highlight-head` | 醒目区标题栏 | |
+| `lr-highlight-title` | “醒目消息”标题 | |
+| `lr-highlight-count` | 醒目消息条数 | |
+| `lr-highlight-empty` | 空状态 | |
+| `lr-highlight-empty-label` | 空状态文字 | |
+| `lr-highlight-stack` | 醒目消息滚动容器 | |
+| `lr-highlight-stack-inner` | 醒目消息列表 | |
+| `lr-highlight-card` | `<article>` | 单条醒目消息，内部类同事件卡片。 |
+
+### 连接状态
+
+| 类名 | 元素 | 说明 |
+|---|---|---|
+| `lr-status-pill` | 状态胶囊 | 连接中或已断开时显示。 |
+| `lr-status-error` | 状态修饰 | 与 `lr-status-pill` 叠加，表示已断开。 |
+| `lr-status-text` | 状态文字 | |
+
+### 修饰类
+
+| 类名 | 元素 | 说明 |
+|---|---|---|
+| `lr-kind-message`、`lr-kind-paid_top`、`lr-kind-gift`、`lr-kind-interaction`、`lr-kind-membership`、`lr-kind-enter` | `lr-chat-line`、`lr-message-card`、`lr-highlight-card` | 消息类型。 |
+| `lr-platform-bilibili`、`lr-platform-kuaishou`、`lr-platform-demo` | 同上 | 消息来源平台。 |
+| `lr-theme-dark`、`lr-theme-light` | 根容器 | 当前主题。 |
+| `lr-compact` | `lr-message-stack-inner` | 紧凑排版。 |
+| `lr-status-error` | `lr-status-pill` | 连接错误。 |
+
+## 示例
+
+```css
+/* 放大弹幕正文，并让所有名字跟随消息颜色 */
+.lr-chat-text {
+  font-size: 22px;
+}
+
+.lr-user-name,
+.lr-chat-name {
+  color: var(--lr-accent);
+}
+
+/* 礼物事件用金色边框 */
+.lr-message-card.lr-kind-gift {
+  border-color: #f5c451;
+}
+
+/* 亮色主题下加深正文 */
+.lr-theme-light .lr-chat-text {
+  color: #1f2937;
+}
+
+/* 隐藏顶部在场栏 */
+.lr-present-bar {
+  display: none;
+}
+```

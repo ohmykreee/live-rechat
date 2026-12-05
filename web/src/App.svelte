@@ -12,6 +12,7 @@
   import Settings2 from '@lucide/svelte/icons/settings-2';
   import X from '@lucide/svelte/icons/x';
   import { api, ApiError } from '$lib/api';
+  import { hasUnsafeCSSOverride } from '$lib/css-override';
   import { t } from '$lib/i18n';
   import type { AppConfig, RuntimeInfo, StateResponse } from '$lib/types';
   import { cn } from '$lib/utils';
@@ -102,6 +103,15 @@
 
   async function save(): Promise<void> {
     if (!config || saving) return;
+    const override = config.consumers.web.css_override?.trim() ?? '';
+    if (override && hasUnsafeCSSOverride(override)) {
+      notify('error', t('consumers.web.cssOverrideUnsafe'));
+      return;
+    }
+    if (override && new TextEncoder().encode(override).length > 64 * 1024) {
+      notify('error', t('consumers.web.cssOverrideTooLong'));
+      return;
+    }
     saving = true;
     restartRequired = [];
     try {

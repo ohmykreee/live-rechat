@@ -75,6 +75,9 @@ present_limit = 50
 font_size = 18
 animation = true
 compact = false
+# 弹幕层样式覆写。留空表示不覆写；填写 CSS 后会覆盖内置样式。
+# 可用类名见 docs/dev/overlay-css.md。保存时会拦截标签、脚本和 @import 等内容。
+css_override = ""
 
 [consumers.web.filters.bilibili]
 message = true

@@ -83,6 +83,8 @@ VRChat 互动和 Webhook 推送的状态条位于主开关下方、目标字段�
 - 左侧弹幕流和右侧醒目区在内容超出高度时使用独立滚动区域，默认跟随最新消息；仅向上滚动后暂停跟随。
 - 重新连接时使用快照，不依赖旧消息。
 - 弹幕层可被任意来源的页面通过 `iframe` 嵌入（响应不设置 `X-Frame-Options`）；控制台页面与接口保持 `SAMEORIGIN`。
+- 弹幕层样式在 `web/src/overlay/overlay.css`，全局、未分层；元素类名固定为 `lr-` 前缀，Svelte 不会改写。主题和紧凑模式用 `:where()` 保持单类特异性，便于外部覆写。
+- `consumers.web.css_override` 为空时关闭覆写；非空时弹幕层把后端清洗后的内容写入 `<style id="lr-css-override">`，停在 `head` 末尾。后端在加载配置、保存和生成 WebSocket 数据时都会清洗，规则与类名表见 [弹幕层 CSS 覆写](overlay-css.md)。
 
 ## 登录
 

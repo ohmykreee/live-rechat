@@ -60,6 +60,7 @@ export interface AppConfig {
       compact: boolean;
       filters: Record<string, Record<Kind, boolean>>;
       highlight: WebHighlightConfig;
+      css_override: string;
     };
     osc: {
       enabled: boolean;
@@ -166,6 +167,7 @@ export interface OverlayConfig {
   max_messages: number;
   highlight_enabled: boolean;
   highlight_history: number;
+  css_override: string;
 }
 
 export interface User {

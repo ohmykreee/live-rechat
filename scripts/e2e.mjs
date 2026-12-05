@@ -224,6 +224,32 @@ async function main() {
     if (screenshots) await overlay.screenshot({ path: path.join(screenshotDir, 'overlay.png'), omitBackground: true });
 
     await putConfig(baseURL, (config) => {
+      config.consumers.web.css_override = '.lr-chat-text { font-size: 30px; }';
+    });
+    await overlay.locator('#lr-css-override').waitFor({ state: 'attached', timeout: 5000 });
+    const overriddenFont = await overlay.evaluate(() => {
+      const element = document.querySelector('.lr-chat-text');
+      return element ? getComputedStyle(element).fontSize : '';
+    });
+    if (overriddenFont !== '30px') fail(`CSS 覆写没有生效：${overriddenFont}`);
+
+    const unsafeConfig = (await (await fetch(`${baseURL}/api/config`)).json()).config;
+    unsafeConfig.consumers.web.css_override = '</style><script>alert(1)</script>';
+    const unsafeResponse = await fetch(`${baseURL}/api/config`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ config: unsafeConfig })
+    });
+    if (unsafeResponse.status !== 400) {
+      fail(`不安全的 CSS 覆写没有被拒绝：${unsafeResponse.status}`);
+    }
+
+    await putConfig(baseURL, (config) => {
+      config.consumers.web.css_override = '';
+    });
+    await overlay.locator('#lr-css-override').waitFor({ state: 'detached', timeout: 5000 });
+
+    await putConfig(baseURL, (config) => {
       config.consumers.web.highlight = {
         enabled: true,
         history: 20,
@@ -234,16 +260,16 @@ async function main() {
         }]
       };
     });
-    await overlay.locator('.highlight-panel').waitFor({ timeout: 5000 });
+    await overlay.locator('.lr-highlight-panel').waitFor({ timeout: 5000 });
     await demoEvent(baseURL, 1);
-    await overlay.locator('.highlight-card').first().waitFor({ timeout: 5000 });
+    await overlay.locator('.lr-highlight-card').first().waitFor({ timeout: 5000 });
     for (let i = 0; i < 5; i += 1) await demoEvent(baseURL, 1);
-    await waitCount(overlay.locator('.highlight-card'), 6);
+    await waitCount(overlay.locator('.lr-highlight-card'), 6);
     await overlay.reload({ waitUntil: 'networkidle' });
-    await overlay.locator('.highlight-panel').waitFor({ timeout: 5000 });
-    await waitCount(overlay.locator('.highlight-card'), 6);
+    await overlay.locator('.lr-highlight-panel').waitFor({ timeout: 5000 });
+    await waitCount(overlay.locator('.lr-highlight-card'), 6);
     for (let i = 0; i < 20; i += 1) await demoEvent(baseURL, 1);
-    await waitCount(overlay.locator('.highlight-card'), 20);
+    await waitCount(overlay.locator('.lr-highlight-card'), 20);
     const stackOverflow = await overlay.evaluate(() => {
       const read = (selector) => {
         const element = document.querySelector(selector);
@@ -253,7 +279,7 @@ async function main() {
           clientHeight: element.clientHeight
         } : null;
       };
-      return { left: read('.message-stack'), right: read('.highlight-stack') };
+      return { left: read('.lr-message-stack'), right: read('.lr-highlight-stack') };
     });
     for (const [side, stack] of Object.entries(stackOverflow)) {
       if (!stack || stack.overflowY !== 'auto' || stack.scrollHeight <= stack.clientHeight) {
@@ -265,14 +291,21 @@ async function main() {
     await putConfig(baseURL, (config) => {
       config.consumers.web.highlight.enabled = false;
     });
-    await overlay.locator('.highlight-panel').waitFor({ state: 'detached', timeout: 5000 });
-    if ((await overlay.locator('.message-stack article').count()) === 0) {
+    await overlay.locator('.lr-highlight-panel').waitFor({ state: 'detached', timeout: 5000 });
+    if ((await overlay.locator('.lr-message-stack article').count()) === 0) {
       fail('关闭醒目消息区后左侧弹幕流不应消失。');
     }
 
     await page.getByRole('tab', { name: '显示与互动' }).click();
     await page.getByRole('tab', { name: '网页弹幕' }).click();
     await page.getByText('醒目消息', { exact: true }).first().waitFor();
+    const cssOverrideBox = page.getByLabel('CSS 样式覆写');
+    await cssOverrideBox.waitFor();
+    if (screenshots) await page.screenshot({ path: path.join(screenshotDir, 'config-web-css.png'), fullPage: true });
+    await cssOverrideBox.fill('.lr-chat-text { color: red }</style><script>alert(1)</script>');
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await page.getByText('CSS 覆写包含不安全或不受支持的内容', { exact: false }).waitFor({ timeout: 5000 });
+    await cssOverrideBox.fill('');
     await page.getByRole('tab', { name: '设置' }).click();
     await page.getByRole('heading', { name: '设置', level: 1 }).waitFor();
     await page.getByText('礼物列表', { exact: true }).first().waitFor();

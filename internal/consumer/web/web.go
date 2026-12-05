@@ -46,6 +46,7 @@ type OverlayConfig struct {
 	MaxMessages      int    `json:"max_messages"`
 	Highlight        bool   `json:"highlight_enabled"`
 	HighlightHistory int    `json:"highlight_history"`
+	CSSOverride      string `json:"css_override"`
 }
 
 type Snapshot struct {
@@ -308,6 +309,7 @@ func overlayConfig(cfg config.WebConfig) OverlayConfig {
 		MaxMessages:      cfg.MaxMessages,
 		Highlight:        cfg.Highlight.Enabled && highlightActive(cfg.Highlight.Rules),
 		HighlightHistory: cfg.Highlight.History,
+		CSSOverride:      config.SanitizeCSSOverride(cfg.CSSOverride),
 	}
 }
 

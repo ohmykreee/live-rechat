@@ -127,6 +127,9 @@ type WebConfig struct {
 	KeepHistory       bool                       `toml:"keep_history" json:"keep_history"`
 	Filters           map[string]map[string]bool `toml:"filters" json:"filters"`
 	Highlight         WebHighlightConfig         `toml:"highlight" json:"highlight"`
+	// CSSOverride is a stylesheet extension for the overlay. An empty value
+	// disables the feature.
+	CSSOverride string `toml:"css_override" json:"css_override"`
 }
 
 // WebHighlightConfig controls the persistent right-hand highlight panel.
@@ -594,6 +597,7 @@ func normalize(cfg *Config) {
 	if cfg.Consumers.Web.FontSize <= 0 || cfg.Consumers.Web.FontSize > 64 {
 		cfg.Consumers.Web.FontSize = 18
 	}
+	cfg.Consumers.Web.CSSOverride = SanitizeCSSOverride(cfg.Consumers.Web.CSSOverride)
 	defaults := defaultFilters()
 	if cfg.Consumers.Web.Filters == nil {
 		cfg.Consumers.Web.Filters = defaults
@@ -756,6 +760,13 @@ func (c Config) Validate() error {
 	}
 	if c.Consumers.Web.Theme != "auto" && c.Consumers.Web.Theme != "light" && c.Consumers.Web.Theme != "dark" {
 		problems = append(problems, "弹幕层主题需为自动、亮色或暗色")
+	}
+	if css := c.Consumers.Web.CSSOverride; strings.TrimSpace(css) != "" {
+		if len(css) > CSSOverrideMaxBytes {
+			problems = append(problems, "CSS 覆写内容超过 64 KB，请精简后重试")
+		} else if SanitizeCSSOverride(css) != normalizeCSSNewlines(css) {
+			problems = append(problems, "CSS 覆写内容包含不支持的写法（如 style/script 标签、@import、javascript:），请删除后重新保存")
+		}
 	}
 	if net.ParseIP(c.Server.Host) == nil && strings.TrimSpace(c.Server.Host) != "localhost" {
 		if strings.ContainsAny(c.Server.Host, " /:") {

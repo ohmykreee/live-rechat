@@ -67,7 +67,7 @@ node scripts/osc-mock.mjs --listen 127.0.0.1:9000
 ## 前端约束
 
 - Svelte 5 runes + TypeScript 6 + Vite + Tailwind CSS 4。
-- 组件直接使用 shadcn-svelte 生成并维护的组件：Button、Card、Dialog、Input、Label、Select、Separator、Switch、Tabs、Badge。不要手写另一套按钮或卡片视觉。
+- 组件直接使用 shadcn-svelte 生成并维护的组件：Button、Card、Dialog、Input、Label、Select、Separator、Switch、Tabs、Textarea、Badge。不要手写另一套按钮或卡片视觉。
 - 界面图标全部使用 `@lucide/svelte`。不要提交手绘 SVG 图标。
 - 平台品牌标识使用 `simple-icons` 的 `siBilibili` / `siKuaishou`。应用图标与应用图标源文件为 `assets/icon.svg`，网页 favicon 由它复制，Windows 可执行文件使用 `assets/app.ico`。
 - 使用 shadcn 的 Mira / Mist / Emerald 主题为基线，主色为克制的绿色。不要加入发光、玻璃拟态、彩色渐变卡片等额外装饰。
@@ -75,6 +75,7 @@ node scripts/osc-mock.mjs --listen 127.0.0.1:9000
 - “直播平台”内部用哔哩哔哩 / 快手小标签；“显示与互动”内部用网页弹幕 / VRChat 互动 / Webhook 推送小标签。
 - 页面或卡片的主要开关（如消费层开关、HTTPS）与标题同一行，提示文字放在标题下方，不要把开关推到整行最右侧。
 - 所有用户可见文字（含按钮、标题、提示、空状态、错误辅助文字和无障碍标签）必须放在 `web/src/lib/i18n/index.ts` 的 key 中。当前只有中文文案，但要保持可增加英文文件的结构。不得在组件中写中文字符串。
+- 弹幕层元素类名统一使用 `lr-` 前缀并保持稳定，外部 CSS 覆写依赖这些类名；新增或改名时同步 `docs/dev/overlay-css.md`。
 - 配置页不出现演示数据入口、演示消息按钮、OSC 模拟接收器命令或相关提示。
 - 登录信息、代理密钥等字段使用密码输入；不要在日志中打印完整凭据。
 
@@ -118,6 +119,7 @@ node scripts/osc-mock.mjs --listen 127.0.0.1:9000
 | [docs/dev/architecture.md](docs/dev/architecture.md) | 三层数据流、包职责、配置优先级、HTTP API |
 | [docs/dev/platforms.md](docs/dev/platforms.md) | 哔哩哔哩和快手连接方式、协议约束、登录与测试边界 |
 | [docs/dev/frontend.md](docs/dev/frontend.md) | Svelte 配置页、shadcn 组件、主题、i18n、弹幕层 |
+| [docs/dev/overlay-css.md](docs/dev/overlay-css.md) | 弹幕层 CSS 覆写、安全边界、类名与元素对应表 |
 | [docs/dev/osc.md](docs/dev/osc.md) | OSC 编码、规则匹配、金额换算、开发用模拟接收器 |
 | [docs/dev/webhook.md](docs/dev/webhook.md) | Webhook 配置、推送行为、JSON 格式与示例、接收端示例 |
 
