@@ -147,34 +147,12 @@
     return Number.isFinite(Number(value));
   }
 
-  function matchErrorText(error: Exclude<ReturnType<typeof validateMatchFields>, null>, prefix: 'osc' | 'highlight' | 'webhook'): string {
-    if (prefix === 'highlight') {
-      const keys = {
-        platform: 'consumers.web.highlightPlatformRequired',
-        kind: 'consumers.web.highlightKindRequired',
-        regexRequired: 'consumers.web.highlightRegexRequired',
-        regexInvalid: 'consumers.web.highlightRegexInvalid',
-        amountNegative: 'consumers.web.highlightAmountInvalid',
-        amountFlow: 'consumers.web.highlightAmountInvalid'
-      };
-      return t(keys[error]);
-    }
-    if (prefix === 'webhook') {
-      const keys = {
-        platform: 'consumers.webhook.platformRequired',
-        kind: 'consumers.webhook.kindRequired',
-        regexRequired: 'consumers.webhook.regexRequired',
-        regexInvalid: 'consumers.webhook.regexInvalid',
-        amountNegative: 'validation.amount',
-        amountFlow: 'validation.amountFlow'
-      };
-      return t(keys[error]);
-    }
+  function matchErrorText(error: Exclude<ReturnType<typeof validateMatchFields>, null>): string {
     const keys = {
-      platform: 'consumers.osc.platformRequired',
-      kind: 'consumers.osc.kindRequired',
-      regexRequired: 'consumers.osc.regexRequired',
-      regexInvalid: 'consumers.osc.regexInvalid',
+      platform: 'rule.platformRequired',
+      kind: 'rule.kindRequired',
+      regexRequired: 'rule.regexRequired',
+      regexInvalid: 'rule.regexInvalid',
       amountNegative: 'validation.amount',
       amountFlow: 'validation.amountFlow'
     };
@@ -185,7 +163,7 @@
     const param = rule.param.trim();
     if (!param) return t('validation.param');
     const matchError = validateMatchFields(rule);
-    if (matchError) return matchErrorText(matchError, 'osc');
+    if (matchError) return matchErrorText(matchError);
     if (!/^[A-Za-z0-9_.]+$/.test(param) || param.length > 64) return t('validation.paramName');
     if (!validValue(rule.value_type, rule.value)) return t('consumers.osc.invalidValue');
     if (rule.reset_value.trim() && !validValue(rule.value_type, rule.reset_value)) return t('consumers.osc.invalidValue');
@@ -380,7 +358,7 @@
 
   function validateHighlightRule(rule: WebHighlightRule): string | null {
     const matchError = validateMatchFields(rule);
-    return matchError ? matchErrorText(matchError, 'highlight') : null;
+    return matchError ? matchErrorText(matchError) : null;
   }
 
   function saveHighlight(): void {
@@ -494,7 +472,7 @@
 
   function validateWebhookRule(rule: WebhookRule): string | null {
     const matchError = validateMatchFields(rule);
-    if (matchError) return matchErrorText(matchError, 'webhook');
+    if (matchError) return matchErrorText(matchError);
     if (!rule.url.trim()) return t('consumers.webhook.urlRequired');
     if (!validWebhookURL(rule.url)) return t('consumers.webhook.urlInvalid');
     return null;
@@ -714,12 +692,34 @@
               <div class="space-y-3">
                 <div class="space-y-2">
                   <Label for="web-max">{t('consumers.web.maxMessages')}</Label>
-                  <Input id="web-max" type="number" min="5" max="500" bind:value={config.consumers.web.max_messages} />
+                  <Input
+                    id="web-max"
+                    type="number"
+                    min="5"
+                    max="500"
+                    step="1"
+                    bind:value={config.consumers.web.max_messages}
+                    onblur={() => {
+                      const value = config.consumers.web.max_messages;
+                      if (Number.isFinite(value)) config.consumers.web.max_messages = Math.trunc(value);
+                    }}
+                  />
                   <p class="text-xs text-muted-foreground">{t('consumers.web.maxMessagesHint')}</p>
                 </div>
                 <div class="space-y-2">
                   <Label for="web-font">{t('consumers.web.fontSize')}</Label>
-                  <Input id="web-font" type="number" min="10" max="48" bind:value={config.consumers.web.font_size} />
+                  <Input
+                    id="web-font"
+                    type="number"
+                    min="10"
+                    max="48"
+                    step="1"
+                    bind:value={config.consumers.web.font_size}
+                    onblur={() => {
+                      const value = config.consumers.web.font_size;
+                      if (Number.isFinite(value)) config.consumers.web.font_size = Math.trunc(value);
+                    }}
+                  />
                   <p class="text-xs text-muted-foreground">{t('consumers.web.fontSizeHint')}</p>
                 </div>
                 <div class="flex items-center gap-4">
@@ -738,12 +738,34 @@
                 </div>
                 <div class="space-y-2">
                   <Label for="web-present-ttl">{t('consumers.web.presentTtl')}</Label>
-                  <Input id="web-present-ttl" type="number" min="30" max="86400" bind:value={config.consumers.web.present_ttl_seconds} />
+                  <Input
+                    id="web-present-ttl"
+                    type="number"
+                    min="30"
+                    max="86400"
+                    step="1"
+                    bind:value={config.consumers.web.present_ttl_seconds}
+                    onblur={() => {
+                      const value = config.consumers.web.present_ttl_seconds;
+                      if (Number.isFinite(value)) config.consumers.web.present_ttl_seconds = Math.trunc(value);
+                    }}
+                  />
                   <p class="text-xs text-muted-foreground">{t('consumers.web.presentTtlHint')}</p>
                 </div>
                 <div class="space-y-2">
                   <Label for="web-present-limit">{t('consumers.web.presentLimit')}</Label>
-                  <Input id="web-present-limit" type="number" min="1" max="500" bind:value={config.consumers.web.present_limit} />
+                  <Input
+                    id="web-present-limit"
+                    type="number"
+                    min="1"
+                    max="500"
+                    step="1"
+                    bind:value={config.consumers.web.present_limit}
+                    onblur={() => {
+                      const value = config.consumers.web.present_limit;
+                      if (Number.isFinite(value)) config.consumers.web.present_limit = Math.trunc(value);
+                    }}
+                  />
                   <p class="text-xs text-muted-foreground">{t('consumers.web.presentLimitHint')}</p>
                 </div>
               </div>
@@ -824,7 +846,21 @@
                     <Label for="web-highlight-history">{t('consumers.web.highlightHistory')}</Label>
                     <p class="mt-1.5 text-xs text-muted-foreground">{t('consumers.web.highlightHistoryHint')}</p>
                   </div>
-                  <Input id="web-highlight-history" class="h-8 w-20 shrink-0" type="number" min="1" max="50" bind:value={config.consumers.web.highlight.history} />
+                  <Input
+                    id="web-highlight-history"
+                    class="h-8 w-20 shrink-0"
+                    type="number"
+                    min="1"
+                    max="50"
+                    step="1"
+                    bind:value={config.consumers.web.highlight.history}
+                    onblur={() => {
+                      const value = config.consumers.web.highlight.history;
+                      if (Number.isFinite(value)) {
+                        config.consumers.web.highlight.history = Math.min(50, Math.max(1, Math.trunc(value)));
+                      }
+                    }}
+                  />
                 </div>
               </div>
             </div>
@@ -983,7 +1019,18 @@
             </div>
             <div class="space-y-2">
               <Label for="osc-port">{t('consumers.osc.port')}</Label>
-              <Input id="osc-port" type="number" min="1" max="65535" bind:value={config.consumers.osc.port} />
+              <Input
+                id="osc-port"
+                type="number"
+                min="1"
+                max="65535"
+                step="1"
+                bind:value={config.consumers.osc.port}
+                onblur={() => {
+                  const value = config.consumers.osc.port;
+                  if (Number.isFinite(value)) config.consumers.osc.port = Math.trunc(value);
+                }}
+              />
               <p class="text-xs text-muted-foreground">{t('consumers.osc.portHint')}</p>
             </div>
             <div class="space-y-2 sm:col-span-2">
@@ -1129,7 +1176,7 @@
                 {#if dragTargetIndex === rules.length}{@render ruleDropPlaceholder()}{/if}
               </div>
             {/if}
-            <p class="text-xs text-muted-foreground">{t('consumers.osc.saveHint')}{t('common.ruleOrderHint')}</p>
+            <p class="text-xs text-muted-foreground">{t('rule.saveHint')}{t('common.ruleOrderHint')}</p>
           </div>
         </CardContent>
       </Card>
@@ -1164,7 +1211,20 @@
 
           <div class="space-y-2 sm:max-w-xs">
             <Label for="webhook-timeout">{t('consumers.webhook.timeout')}</Label>
-            <Input id="webhook-timeout" type="number" min="100" max="60000" bind:value={config.consumers.webhook.timeout_ms} />
+            <Input
+              id="webhook-timeout"
+              type="number"
+              min="100"
+              max="60000"
+              step="1"
+              bind:value={config.consumers.webhook.timeout_ms}
+              onblur={() => {
+                const value = config.consumers.webhook.timeout_ms;
+                if (Number.isFinite(value)) {
+                  config.consumers.webhook.timeout_ms = Math.min(60000, Math.max(100, Math.trunc(value)));
+                }
+              }}
+            />
             <p class="text-xs text-muted-foreground">{t('consumers.webhook.timeoutHint')}</p>
           </div>
           {#if webhookStatus?.last_error}

@@ -45,6 +45,7 @@
   let certFileName = $state('');
   let keyFileName = $state('');
   const loginTimeoutSeconds = $derived(Math.max(10, Math.round(config.browser.login_timeout_ms / 1000)));
+
   const httpsIncomplete = $derived(config.server.https && (!config.server.tls_cert_pem || !config.server.tls_key_pem));
 
   const paths = $derived({
@@ -265,7 +266,18 @@
               </div>
               <div class="space-y-2">
                 <Label for="log-max">{t('settings.logMax')}</Label>
-                <Input id="log-max" type="number" min="1" max="1024" bind:value={config.app.log_max_mb} />
+                <Input
+                  id="log-max"
+                  type="number"
+                  min="1"
+                  max="1024"
+                  step="1"
+                  bind:value={config.app.log_max_mb}
+                  onblur={() => {
+                    const value = config.app.log_max_mb;
+                    if (Number.isFinite(value)) config.app.log_max_mb = Math.min(1024, Math.max(1, Math.trunc(value)));
+                  }}
+                />
                 <p class="text-xs text-muted-foreground">{t('settings.logMaxHint')}</p>
               </div>
             </div>
@@ -294,7 +306,18 @@
             <div class="flex h-5 items-center">
               <Label for="server-port">{t('settings.port')}</Label>
             </div>
-            <Input id="server-port" type="number" min="1" max="65535" bind:value={config.server.port} />
+            <Input
+              id="server-port"
+              type="number"
+              min="1"
+              max="65535"
+              step="1"
+              bind:value={config.server.port}
+              onblur={() => {
+                const value = config.server.port;
+                if (Number.isFinite(value)) config.server.port = Math.trunc(value);
+              }}
+            />
           </div>
         </div>
         <p class="text-xs text-muted-foreground">{t('settings.hostHint')}</p>
@@ -412,7 +435,7 @@
             min="10"
             step="1"
             value={loginTimeoutSeconds}
-            oninput={(event) => (config.browser.login_timeout_ms = Math.max(10, Number(event.currentTarget.value) || 10) * 1000)}
+            onchange={(event) => (config.browser.login_timeout_ms = Math.max(10, Math.trunc(Number(event.currentTarget.value) || 10)) * 1000)}
           />
           <p class="text-xs text-muted-foreground">{t('settings.loginTimeoutHint')}</p>
         </div>

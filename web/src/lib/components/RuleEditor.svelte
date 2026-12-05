@@ -1,18 +1,8 @@
 <script lang="ts">
   import type { Mapping, OSCRule } from '$lib/types';
-  import { KINDS, PLATFORMS } from '$lib/types';
   import { t } from '$lib/i18n';
-  import { contentRegexApplies, selectableMappings } from '$lib/match-rule';
-  import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle
-  } from '$lib/components/ui/dialog';
-  import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
+  import { wholeNumberText } from '$lib/utils';
   import { Label } from '$lib/components/ui/label';
   import {
     Select,
@@ -21,8 +11,8 @@
     SelectTrigger,
     SelectValue
   } from '$lib/components/ui/select';
-  import { Switch } from '$lib/components/ui/switch';
-  import MappingSelect from '$lib/components/MappingSelect.svelte';
+  import MatchRuleFields from '$lib/components/MatchRuleFields.svelte';
+  import RuleDialog from '$lib/components/RuleDialog.svelte';
 
   type Props = {
     open?: boolean;
@@ -36,35 +26,19 @@
 
   let { open = $bindable(false), rule, mappings, editing, onSave, onCancel, onDelete }: Props = $props();
 
-  const availableMappings = $derived(selectableMappings(mappings, rule.platforms, rule.kind));
-
-  function clearUnavailableMapping(): void {
-    if (!rule.mapping_name) return;
-    if (!availableMappings.some((mapping) => mapping.name === rule.mapping_name)) {
-      rule.mapping_name = '';
-      rule.mapping_id = '';
-    }
-  }
-
-  function togglePlatform(value: string): void {
-    rule.platforms = rule.platforms.includes(value)
-      ? rule.platforms.filter((item) => item !== value)
-      : [...rule.platforms, value];
-    clearUnavailableMapping();
-  }
-
-  function selectKind(value: string): void {
-    rule.kind = value;
-    if (!contentRegexApplies(value)) {
-      rule.content_regex = '';
-    }
-    clearUnavailableMapping();
-  }
+  // Without auto reset there is no moment to send the reset value.
+  const resetEnabled = $derived(rule.reset_after_ms > 0);
 
   function typeLabel(): string {
     if (rule.value_type === 'bool') return t('consumers.osc.valueTypeBool');
     if (rule.value_type === 'int') return t('consumers.osc.valueTypeInt');
     return t('consumers.osc.valueTypeFloat');
+  }
+
+  // Integer values are strings in the config, so only their fraction is dropped.
+  function dropIntFraction(field: 'value' | 'reset_value'): void {
+    if (rule.value_type !== 'int') return;
+    rule[field] = wholeNumberText(rule[field]);
   }
 
   function changeType(type: 'bool' | 'int' | 'float'): void {
@@ -74,214 +48,115 @@
   }
 </script>
 
-<Dialog bind:open>
-  <DialogContent class="sm:max-w-xl">
-    <DialogHeader>
-      <DialogTitle>{editing ? t('consumers.osc.dialogTitleEdit') : t('consumers.osc.dialogTitleNew')}</DialogTitle>
-      <DialogDescription>{t('consumers.osc.dialogDescription')}</DialogDescription>
-    </DialogHeader>
+<RuleDialog
+  bind:open
+  bind:enabled={rule.enabled}
+  bind:name={rule.name}
+  title={editing ? t('consumers.osc.dialogTitleEdit') : t('consumers.osc.dialogTitleNew')}
+  description={t('consumers.osc.dialogDescription')}
+  enabledLabel={t('rule.enabled')}
+  enabledHint={t('rule.saveHint')}
+  nameId="rule-name"
+  nameLabel={t('rule.name')}
+  namePlaceholder={t('consumers.osc.ruleNamePlaceholder')}
+  {editing}
+  saveDisabled={rule.platforms.length === 0 || !rule.kind || (rule.kind === 'message' && !rule.content_regex.trim())}
+  {onSave}
+  {onCancel}
+  {onDelete}
+>
+  <MatchRuleFields rule={rule} {mappings} idPrefix="rule" />
 
-    <div class="max-h-[60vh] space-y-5 overflow-y-auto pr-1">
-      <div class="flex items-center gap-4 rounded-lg border p-3">
-        <div>
-          <p class="text-sm font-medium">{t('consumers.osc.ruleEnabled')}</p>
-          <p class="mt-0.5 text-xs text-muted-foreground">{t('consumers.osc.saveHint')}</p>
-        </div>
-        <Switch bind:checked={rule.enabled} aria-label={t('consumers.osc.ruleEnabled')} />
-      </div>
+  <div class="h-px bg-border"></div>
 
-      <div class="grid gap-4 sm:grid-cols-2">
-        <div class="space-y-2 sm:col-span-2">
-          <Label for="rule-name">{t('consumers.osc.ruleName')}</Label>
-          <Input id="rule-name" bind:value={rule.name} placeholder={t('consumers.osc.ruleNamePlaceholder')} />
-        </div>
-
-        <div class="space-y-2 sm:col-span-2">
-          <div class="flex flex-wrap items-center justify-between gap-1">
-            <Label>{t('consumers.osc.rulePlatform')}</Label>
-            <span class="text-[11px] text-muted-foreground">{t('consumers.osc.scopeMultiHint')}</span>
-          </div>
-          <div class="flex flex-wrap gap-1.5" role="group" aria-label={t('consumers.osc.rulePlatform')}>
-            {#each PLATFORMS as platform}
-              <Button
-                type="button"
-                size="sm"
-                variant={rule.platforms.includes(platform) ? 'default' : 'outline'}
-                class="h-7 rounded-full px-3 text-xs"
-                aria-pressed={rule.platforms.includes(platform)}
-                onclick={() => togglePlatform(platform)}
-              >
-                {t(`platform.${platform}`)}
-              </Button>
-            {/each}
-          </div>
-          {#if rule.platforms.length === 0}
-            <p class="text-xs text-destructive">{t('consumers.osc.platformRequired')}</p>
-          {/if}
-        </div>
-
-        <div class="space-y-2 sm:col-span-2">
-          <div class="flex flex-wrap items-center justify-between gap-1">
-            <Label>{t('consumers.osc.ruleKind')}</Label>
-            <span class="text-[11px] text-muted-foreground">{t('consumers.osc.kindSingleHint')}</span>
-          </div>
-          <div class="flex flex-wrap gap-1.5" role="group" aria-label={t('consumers.osc.ruleKind')}>
-            {#each KINDS as kind}
-              <Button
-                type="button"
-                size="sm"
-                variant={rule.kind === kind ? 'default' : 'outline'}
-                class="h-7 rounded-full px-3 text-xs"
-                aria-pressed={rule.kind === kind}
-                onclick={() => selectKind(kind)}
-              >
-                {t(`kind.${kind}`)}
-              </Button>
-            {/each}
-          </div>
-          {#if !rule.kind}
-            <p class="text-xs text-destructive">{t('consumers.osc.kindRequired')}</p>
-          {/if}
-        </div>
-
-        <div class="space-y-2 sm:col-span-2">
-          <Label for="rule-mapping">{t('consumers.osc.ruleMapping')}</Label>
-          <MappingSelect
-            id="rule-mapping"
-            bind:value={rule.mapping_name}
-            onchange={() => (rule.mapping_id = '')}
-            {mappings}
-            platforms={rule.platforms}
-            kind={rule.kind}
-            legacyId={rule.mapping_id}
-            anyLabel={t('consumers.osc.mappingAny')}
-          />
-          <p class="text-xs text-muted-foreground">
-            {availableMappings.length === 0 ? t('consumers.osc.noMappings') : t('consumers.osc.ruleMappingHint')}
-          </p>
-        </div>
-
-        {#if rule.kind === 'message' || rule.kind === 'paid_top'}
-          <div class="space-y-2 sm:col-span-2">
-            <Label for="rule-regex">{t('consumers.osc.contentRegex')}</Label>
-            <Input
-              id="rule-regex"
-              bind:value={rule.content_regex}
-              class="font-mono"
-              placeholder={t('consumers.osc.contentRegexPlaceholder')}
-            />
-            <p class="text-xs text-muted-foreground">
-              {rule.kind === 'message' ? t('consumers.osc.messageRegexHint') : t('consumers.osc.paidTopRegexHint')}
-            </p>
-          </div>
-        {/if}
-      </div>
-
-      <div class="h-px bg-border"></div>
-
-      <div class="grid gap-4 sm:grid-cols-2">
-        <div class="space-y-2">
-          <Label for="rule-param">{t('consumers.osc.param')}</Label>
-          <Input id="rule-param" bind:value={rule.param} placeholder={t('consumers.osc.paramPlaceholder')} class="font-mono" />
-          <p class="text-xs text-muted-foreground">{t('consumers.osc.paramHint')}</p>
-        </div>
-
-        <div class="space-y-2">
-          <Label for="rule-type">{t('consumers.osc.valueType')}</Label>
-          <Select
-            type="single"
-            value={rule.value_type}
-            onValueChange={(value: string) => changeType(value as 'bool' | 'int' | 'float')}
-          >
-            <SelectTrigger id="rule-type" class="w-full">
-              <SelectValue>{typeLabel()}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="bool" label={t('consumers.osc.valueTypeBool')}>{t('consumers.osc.valueTypeBool')}</SelectItem>
-              <SelectItem value="int" label={t('consumers.osc.valueTypeInt')}>{t('consumers.osc.valueTypeInt')}</SelectItem>
-              <SelectItem value="float" label={t('consumers.osc.valueTypeFloat')}>{t('consumers.osc.valueTypeFloat')}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div class="space-y-2">
-          <Label for="rule-value">{t('consumers.osc.value')}</Label>
-          {#if rule.value_type === 'bool'}
-            <Select type="single" bind:value={rule.value}>
-              <SelectTrigger id="rule-value" class="w-full">
-                <SelectValue>{rule.value === 'true' ? 'true' : 'false'}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="true" label="true">true</SelectItem>
-                <SelectItem value="false" label="false">false</SelectItem>
-              </SelectContent>
-            </Select>
-          {:else}
-            <Input
-              id="rule-value"
-              bind:value={rule.value}
-              inputmode={rule.value_type === 'int' ? 'numeric' : 'decimal'}
-              placeholder={rule.value_type === 'int' ? t('consumers.osc.valueHintInt') : t('consumers.osc.valueHintFloat')}
-            />
-          {/if}
-        </div>
-
-        <div class="space-y-2">
-          <Label for="rule-reset-after">{t('consumers.osc.resetAfter')}</Label>
-          <Input id="rule-reset-after" type="number" min="0" bind:value={rule.reset_after_ms} />
-          <p class="text-xs text-muted-foreground">{t('consumers.osc.resetAfterHint')}</p>
-        </div>
-
-        <div class="space-y-2">
-          <Label for="rule-reset-value">{t('consumers.osc.resetValue')}</Label>
-          {#if rule.value_type === 'bool'}
-            <Select type="single" bind:value={rule.reset_value}>
-              <SelectTrigger id="rule-reset-value" class="w-full">
-                <SelectValue>{rule.reset_value === 'true' ? 'true' : 'false'}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="true" label="true">true</SelectItem>
-                <SelectItem value="false" label="false">false</SelectItem>
-              </SelectContent>
-            </Select>
-          {:else}
-            <Input
-              id="rule-reset-value"
-              bind:value={rule.reset_value}
-              inputmode={rule.value_type === 'int' ? 'numeric' : 'decimal'}
-              placeholder={rule.value_type === 'int' ? t('consumers.osc.valueHintInt') : t('consumers.osc.valueHintFloat')}
-            />
-          {/if}
-        </div>
-
-        <div class="space-y-2 sm:col-span-2">
-          <Label>{t('consumers.osc.amountHint')}</Label>
-          <div class="grid grid-cols-2 gap-3">
-            <div class="space-y-1.5">
-              <span class="text-xs text-muted-foreground">{t('consumers.osc.minAmount')}</span>
-              <Input type="number" min="0" step="0.01" bind:value={rule.min_amount} />
-            </div>
-            <div class="space-y-1.5">
-              <span class="text-xs text-muted-foreground">{t('consumers.osc.maxAmount')}</span>
-              <Input type="number" min="0" step="0.01" bind:value={rule.max_amount} />
-            </div>
-          </div>
-        </div>
-      </div>
+  <div class="grid gap-4 sm:grid-cols-2">
+    <div class="space-y-2">
+      <Label for="rule-param">{t('consumers.osc.param')}</Label>
+      <Input id="rule-param" bind:value={rule.param} placeholder={t('consumers.osc.paramPlaceholder')} class="font-mono" />
+      <p class="text-xs text-muted-foreground">{t('consumers.osc.paramHint')}</p>
     </div>
 
-    <DialogFooter>
-      {#if editing && onDelete}
-        <Button variant="ghost" size="sm" class="mr-auto text-destructive hover:text-destructive" onclick={() => onDelete?.()}>
-          {t('common.delete')}
-        </Button>
+    <div class="space-y-2">
+      <Label for="rule-type">{t('consumers.osc.valueType')}</Label>
+      <Select
+        type="single"
+        value={rule.value_type}
+        onValueChange={(value: string) => changeType(value as 'bool' | 'int' | 'float')}
+      >
+        <SelectTrigger id="rule-type" class="w-full">
+          <SelectValue>{typeLabel()}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="bool" label={t('consumers.osc.valueTypeBool')}>{t('consumers.osc.valueTypeBool')}</SelectItem>
+          <SelectItem value="int" label={t('consumers.osc.valueTypeInt')}>{t('consumers.osc.valueTypeInt')}</SelectItem>
+          <SelectItem value="float" label={t('consumers.osc.valueTypeFloat')}>{t('consumers.osc.valueTypeFloat')}</SelectItem>
+        </SelectContent>
+      </Select>
+    </div>
+
+    <div class="space-y-2">
+      <Label for="rule-value">{t('consumers.osc.value')}</Label>
+      {#if rule.value_type === 'bool'}
+        <Select type="single" bind:value={rule.value}>
+          <SelectTrigger id="rule-value" class="w-full">
+            <SelectValue>{rule.value === 'true' ? 'true' : 'false'}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="true" label="true">true</SelectItem>
+            <SelectItem value="false" label="false">false</SelectItem>
+          </SelectContent>
+        </Select>
+      {:else}
+        <Input
+          id="rule-value"
+          bind:value={rule.value}
+          inputmode={rule.value_type === 'int' ? 'numeric' : 'decimal'}
+          onblur={() => dropIntFraction('value')}
+          placeholder={rule.value_type === 'int' ? t('consumers.osc.valueHintInt') : t('consumers.osc.valueHintFloat')}
+        />
       {/if}
-      <Button variant="outline" size="sm" onclick={onCancel}>{t('common.cancel')}</Button>
-      <Button
-        size="sm"
-        disabled={rule.platforms.length === 0 || !rule.kind || (rule.kind === 'message' && !rule.content_regex.trim())}
-        onclick={onSave}
-      >{t('common.save')}</Button>
-    </DialogFooter>
-  </DialogContent>
-</Dialog>
+    </div>
+
+    <div class="space-y-2">
+      <Label for="rule-reset-after">{t('consumers.osc.resetAfter')}</Label>
+      <Input
+        id="rule-reset-after"
+        type="number"
+        min="0"
+        step="1"
+        bind:value={rule.reset_after_ms}
+        onblur={() => {
+          if (Number.isFinite(rule.reset_after_ms)) rule.reset_after_ms = Math.trunc(rule.reset_after_ms);
+        }}
+      />
+      <p class="text-xs text-muted-foreground">{t('consumers.osc.resetAfterHint')}</p>
+    </div>
+
+    <div class="space-y-2">
+      <Label for="rule-reset-value">{t('consumers.osc.resetValue')}</Label>
+      {#if rule.value_type === 'bool'}
+        <Select type="single" bind:value={rule.reset_value} disabled={!resetEnabled}>
+          <SelectTrigger id="rule-reset-value" class="w-full">
+            <SelectValue>{rule.reset_value === 'true' ? 'true' : 'false'}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="true" label="true">true</SelectItem>
+            <SelectItem value="false" label="false">false</SelectItem>
+          </SelectContent>
+        </Select>
+      {:else}
+        <Input
+          id="rule-reset-value"
+          bind:value={rule.reset_value}
+          disabled={!resetEnabled}
+          inputmode={rule.value_type === 'int' ? 'numeric' : 'decimal'}
+          onblur={() => dropIntFraction('reset_value')}
+          placeholder={rule.value_type === 'int' ? t('consumers.osc.valueHintInt') : t('consumers.osc.valueHintFloat')}
+        />
+      {/if}
+      {#if !resetEnabled}
+        <p class="text-xs text-muted-foreground">{t('consumers.osc.resetValueDisabledHint')}</p>
+      {/if}
+    </div>
+  </div>
+</RuleDialog>

@@ -2,6 +2,8 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -53,11 +55,18 @@ func (s *Server) handlePutConfig(w http.ResponseWriter, r *http.Request) {
 		Config config.Config `json:"config"`
 	}
 	if err := readJSON(w, r, &body, 2<<20); err != nil {
-		writeError(w, http.StatusBadRequest, "bad_json", "配置内容格式不正确，请刷新页面后重试")
+		field, message := describeConfigDecodeError(err)
+		args := []any{"error", err}
+		if field != "" {
+			args = append(args, "field", field)
+		}
+		s.logger.Warn("保存配置失败：内容无法解析", args...)
+		writeError(w, http.StatusBadRequest, "bad_json", message)
 		return
 	}
 	restart, err := s.app.UpdateConfig(body.Config)
 	if err != nil {
+		s.logger.Warn("保存配置失败：配置校验未通过", "error", err)
 		writeError(w, http.StatusBadRequest, "invalid_config", err.Error())
 		return
 	}
@@ -282,4 +291,26 @@ func validPlatform(platform string) bool {
 
 func storeFilter(platform, kind, query string, limit, offset int) store.ListFilter {
 	return store.ListFilter{Platform: platform, Kind: kind, Query: query, Limit: limit, Offset: offset}
+}
+
+// describeConfigDecodeError names the config field a decode failure came from so
+// the response tells the user which value to fix instead of a generic message.
+func describeConfigDecodeError(err error) (field, message string) {
+	var typeErr *json.UnmarshalTypeError
+	if errors.As(err, &typeErr) {
+		field = strings.TrimPrefix(typeErr.Field, "config.")
+		if field == "" {
+			return "", "配置内容格式不正确，请刷新页面后重试"
+		}
+		return field, fmt.Sprintf("配置项 %s 的值类型不正确：需要 %s，收到 %s", field, typeErr.Type, typeErr.Value)
+	}
+	var syntaxErr *json.SyntaxError
+	if errors.As(err, &syntaxErr) {
+		return "", "配置内容不是合法的 JSON，请刷新页面后重试"
+	}
+	if name, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
+		name = strings.Trim(name, `"`)
+		return name, fmt.Sprintf("配置里包含无法识别的字段「%s」，请刷新页面后重试", name)
+	}
+	return "", "配置内容格式不正确，请刷新页面后重试"
 }

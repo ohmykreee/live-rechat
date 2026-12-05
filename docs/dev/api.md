@@ -41,6 +41,7 @@
 - JSON 响应为 `{...}`；失败响应为 `{error: {code, message}}`，`message` 必须能指导用户下一步操作。
 - API 和 `/ws` 响应带 `Cache-Control: no-store`。
 - `PUT /api/config` 返回 `{ok, restart_required, config}`。`restart_required` 非空时界面显示重启提示；配置仍然已保存。
+- `PUT /api/config` 的 JSON 类型错误会指出具体字段和收到的值（如 `配置项 consumers.webhook.timeout_ms 的值类型不正确：需要 int，收到 number 100.5`），并同时写入日志；配置校验失败返回后端给出的中文原因。
 - `POST /api/browser/login` 是同步接口，默认最多等待 120 秒；浏览器窗口关闭或超时后返回失败。成功时只更新对应平台的登录字段，不覆盖页面中其他未保存修改。
 - `POST /api/gifts/refresh` 在没有可刷新平台时返回 400；成功时返回 `{ok, platforms}`，平台重连会中断当前连接。
 - `POST /api/demo/event` 接受可选的 `{index}`，用于固定演示事件。仅用于后端调试，配置页不显示入口。

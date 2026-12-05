@@ -41,6 +41,21 @@
   let editTemplate = $state('');
   let editSaving = $state(false);
 
+  const editNameError = $derived(
+    editName.trim() === '' ? t('validation.name') : [...editName.trim()].length > 100 ? t('validation.nameLong') : ''
+  );
+  const editTemplateError = $derived(
+    editTemplate.trim() === ''
+      ? t('validation.template')
+      : [...editTemplate.trim()].length > 500
+        ? t('validation.templateLong')
+        : ''
+  );
+  const editColorError = $derived(
+    /^#[0-9a-fA-F]{6}$/.test(editColor.trim()) ? '' : t('validation.mappingColor')
+  );
+  const editInvalid = $derived(editNameError !== '' || editTemplateError !== '' || editColorError !== '');
+
   let deleteOpen = $state(false);
   let deleting = $state<Mapping | null>(null);
   let deleteBusy = $state(false);
@@ -94,6 +109,10 @@
 
   async function saveEdit(): Promise<void> {
     if (!editing) return;
+    if (editInvalid) {
+      notify('error', editNameError || editTemplateError || editColorError);
+      return;
+    }
     editSaving = true;
     try {
       await api.updateMapping({ ...editing, name: editName.trim(), color: editColor, text_template: editTemplate });
@@ -263,12 +282,34 @@
     <CardContent class="grid gap-4 sm:grid-cols-2">
       <div class="space-y-2">
         <Label for="reorder-window">{t('middleware.reorderWindow')}</Label>
-        <Input id="reorder-window" type="number" min="0" max="2000" bind:value={config.middleware.reorder_window_ms} />
+        <Input
+          id="reorder-window"
+          type="number"
+          min="0"
+          max="2000"
+          step="1"
+          bind:value={config.middleware.reorder_window_ms}
+          onblur={() => {
+            const value = config.middleware.reorder_window_ms;
+            if (Number.isFinite(value)) config.middleware.reorder_window_ms = Math.trunc(value);
+          }}
+        />
         <p class="text-xs text-muted-foreground">{t('middleware.reorderWindowHint')}</p>
       </div>
       <div class="space-y-2">
         <Label for="history-size">{t('middleware.history')}</Label>
-        <Input id="history-size" type="number" min="10" max="5000" bind:value={config.middleware.history_size} />
+        <Input
+          id="history-size"
+          type="number"
+          min="10"
+          max="5000"
+          step="1"
+          bind:value={config.middleware.history_size}
+          onblur={() => {
+            const value = config.middleware.history_size;
+            if (Number.isFinite(value)) config.middleware.history_size = Math.trunc(value);
+          }}
+        />
         <p class="text-xs text-muted-foreground">{t('middleware.historyHint')}</p>
       </div>
     </CardContent>
@@ -284,23 +325,54 @@
     <div class="space-y-4">
       <div class="space-y-2">
         <Label for="mapping-name">{t('middleware.mappingName')}</Label>
-        <Input id="mapping-name" bind:value={editName} placeholder={t('middleware.mappingNamePlaceholder')} />
+        <Input
+          id="mapping-name"
+          bind:value={editName}
+          placeholder={t('middleware.mappingNamePlaceholder')}
+          aria-invalid={editNameError !== ''}
+        />
+        {#if editNameError}
+          <p class="text-xs text-destructive">{editNameError}</p>
+        {/if}
       </div>
       <div class="grid gap-3 sm:grid-cols-[96px_1fr]">
         <div class="space-y-2">
           <Label for="mapping-color">{t('middleware.mappingColor')}</Label>
-          <input id="mapping-color" type="color" bind:value={editColor} class="h-9 w-full cursor-pointer rounded-md border bg-transparent p-1" />
+          <input
+            id="mapping-color"
+            type="color"
+            bind:value={editColor}
+            class="h-9 w-full cursor-pointer rounded-md border bg-transparent p-1"
+            class:border-destructive={editColorError !== ''}
+          />
         </div>
         <div class="space-y-2">
           <Label for="mapping-hex">{t('middleware.mappingColorHex')}</Label>
-          <Input id="mapping-hex" bind:value={editColor} class="font-mono uppercase" />
+          <Input
+            id="mapping-hex"
+            bind:value={editColor}
+            class="font-mono uppercase"
+            aria-invalid={editColorError !== ''}
+          />
+          {#if editColorError}
+            <p class="text-xs text-destructive">{editColorError}</p>
+          {/if}
         </div>
       </div>
       <p class="text-xs text-muted-foreground">{t('middleware.mappingColorHint')}</p>
       <div class="space-y-2">
         <Label for="mapping-template">{t('middleware.mappingTemplate')}</Label>
-        <Input id="mapping-template" bind:value={editTemplate} placeholder={t('middleware.mappingTemplatePlaceholder')} />
-        <p class="text-xs text-muted-foreground">{t('middleware.mappingTemplateHint')}</p>
+        <Input
+          id="mapping-template"
+          bind:value={editTemplate}
+          placeholder={t('middleware.mappingTemplatePlaceholder')}
+          aria-invalid={editTemplateError !== ''}
+        />
+        {#if editTemplateError}
+          <p class="text-xs text-destructive">{editTemplateError}</p>
+        {:else}
+          <p class="text-xs text-muted-foreground">{t('middleware.mappingTemplateHint')}</p>
+        {/if}
       </div>
       {#if editing}
         <div class="space-y-1.5 border-t pt-4">
@@ -314,7 +386,7 @@
     </div>
     <DialogFooter>
       <Button variant="outline" size="sm" onclick={() => (editOpen = false)}>{t('common.cancel')}</Button>
-      <Button size="sm" disabled={editSaving} onclick={() => void saveEdit()}>
+      <Button size="sm" disabled={editSaving || editInvalid} onclick={() => void saveEdit()}>
         {#if editSaving}<LoaderCircle class="size-3.5 animate-spin" />{/if}
         {t('common.save')}
       </Button>

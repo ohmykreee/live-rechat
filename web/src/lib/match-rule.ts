@@ -10,6 +10,9 @@ export type MatchRuleFields = {
   max_amount: number;
 };
 
+// Match fields plus the display name used by the three rule dialogs.
+export type MatchRuleForm = MatchRuleFields & { mapping_name: string };
+
 export type MatchRuleError = 'platform' | 'kind' | 'regexRequired' | 'regexInvalid' | 'amountNegative' | 'amountFlow';
 
 export function contentRegexApplies(kind: string): boolean {

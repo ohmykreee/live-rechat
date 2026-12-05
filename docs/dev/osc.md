@@ -33,7 +33,7 @@ OSC 地址为 `<address_prefix><param>`，默认前缀 `/avatar/parameters/`。
 ## 恢复
 
 - `reset_after_ms > 0` 时，触发后发送恢复值；0 表示不恢复。
-- 恢复值默认按类型为 `false`、`0` 或 `0.0`，可通过 `reset_value` 覆盖。
+- 恢复值默认按类型为 `false`、`0` 或 `0.0`，可通过 `reset_value` 覆盖；`reset_after_ms` 为 0 时配置页禁用恢复值输入并说明不会发送。
 - 每条规则有代次计数；重新触发或再次测试会让旧的恢复定时器失效，避免旧定时器覆盖新状态。
 - 手动“发送测试”与真实事件走同一条发送路径：同样按 `reset_after_ms` 发送恢复值。
 

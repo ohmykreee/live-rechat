@@ -48,3 +48,11 @@ export function moveItemToIndex<T extends { id: string }>(items: T[], id: string
   next.splice(to, 0, item);
   return next;
 }
+
+// Integer fields keep the whole part only; text that is not a number is left
+// alone so the field's own validation can report it.
+export function wholeNumberText(value: string): string {
+  const trimmed = value.trim();
+  if (trimmed === '' || !Number.isFinite(Number(trimmed))) return value;
+  return String(Math.trunc(Number(trimmed)));
+}
