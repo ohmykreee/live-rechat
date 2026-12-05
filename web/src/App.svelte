@@ -53,6 +53,9 @@
     liveState?.sources.filter((source) => source.id !== 'demo' && source.state === 'online').length ?? 0
   );
 
+  const projectURL = 'https://github.com/ohmykreee/live-rechat';
+  const licenseURL = `${projectURL}/blob/main/LICENSE`;
+
   const headings: Record<Tab, { title: string; description: string }> = {
     platforms: { title: t('input.title'), description: t('input.description') },
     styles: { title: t('middleware.title'), description: t('middleware.description') },
@@ -297,6 +300,30 @@
         </TabsContent>
       </Tabs>
     {/if}
+
+    <footer class="mt-10 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 border-t pt-4 text-xs text-muted-foreground">
+      <span class="font-medium text-foreground">{t('app.footerTagline')}</span>
+      <a
+        class="inline-flex items-center gap-1 underline decoration-border underline-offset-2 transition-colors hover:text-foreground hover:decoration-foreground"
+        href={projectURL}
+        target="_blank"
+        rel="noreferrer"
+      >
+        {t('app.footerGitHub')}
+        <ExternalLink class="size-3" />
+      </a>
+      <a
+        class="underline decoration-border underline-offset-2 transition-colors hover:text-foreground hover:decoration-foreground"
+        href={licenseURL}
+        target="_blank"
+        rel="noreferrer"
+      >
+        {t('app.footerLicense')}
+      </a>
+      {#if liveState?.version_display}
+        <span>{t('app.footerVersion', { version: liveState.version_display })}</span>
+      {/if}
+    </footer>
   </main>
 
   <div class="pointer-events-none fixed right-4 bottom-4 z-50 flex w-[min(92vw,380px)] flex-col gap-2">

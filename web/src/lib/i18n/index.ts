@@ -13,6 +13,10 @@ export const messages = {
   "app.onlineSources": "{count} 个平台已连接",
   "app.noOnlineSources": "没有平台连接",
   "app.restartRequired": "部分设置已保存，需要重启程序后生效。",
+  "app.footerTagline": "ReChat · 本地直播互动聚合",
+  "app.footerGitHub": "GitHub",
+  "app.footerLicense": "MIT 许可证",
+  "app.footerVersion": "版本 {version}",
 
   "api.requestFailed": "请求失败（{status}）",
 

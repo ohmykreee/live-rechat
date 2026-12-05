@@ -20,15 +20,16 @@ import (
 func (s *Server) handleState(w http.ResponseWriter, _ *http.Request) {
 	cfg := s.app.Config()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"time":           time.Now(),
-		"version":        version.Version,
-		"commit":         version.Commit,
-		"uptime_seconds": int64(s.app.Uptime().Seconds()),
-		"sources":        s.app.SourceStatuses(),
-		"engine":         s.app.EngineStats(),
-		"web":            s.app.WebConsumer().Status(),
-		"osc":            s.app.OSC().Snapshot(),
-		"webhook":        s.app.Webhook().Snapshot(),
+		"time":            time.Now(),
+		"version":         version.Version,
+		"version_display": version.Display(),
+		"commit":          version.Commit,
+		"uptime_seconds":  int64(s.app.Uptime().Seconds()),
+		"sources":         s.app.SourceStatuses(),
+		"engine":          s.app.EngineStats(),
+		"web":             s.app.WebConsumer().Status(),
+		"osc":             s.app.OSC().Snapshot(),
+		"webhook":         s.app.Webhook().Snapshot(),
 		"server": map[string]any{
 			"host":           cfg.Server.Host,
 			"port":           cfg.Server.Port,

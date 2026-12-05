@@ -291,6 +291,7 @@ export interface EngineStats {
 export interface StateResponse {
   time: string;
   version: string;
+  version_display: string;
   commit: string;
   uptime_seconds: number;
   sources: SourceStatus[];
