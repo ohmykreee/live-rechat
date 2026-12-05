@@ -37,7 +37,7 @@ database_path = ""
 [sources.bilibili]
 enabled = false
 # web：直连直播间；official：主播身份码。
-method = "web"
+method = "official"
 room_id = ""
 # 可选。遇到消息读取受限时，可在设置页的“直播平台”中登录获取。
 cookie = ""
@@ -50,7 +50,7 @@ user_agent = ""
 [sources.kuaishou]
 enabled = false
 # web：直连直播间；relay：接收转发服务。
-method = "web"
+method = "relay"
 room = ""
 cookie = ""
 relay_url = "ws://127.0.0.1:8888"
