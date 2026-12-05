@@ -301,7 +301,6 @@
         <div class="lr-present-title">
           <Users class="lr-icon size-3.5" />
           <span class="lr-present-label">{t('overlay.presentTitle')}</span>
-          <span class="lr-present-count">{present.length}</span>
         </div>
       {/if}
       <div class="lr-present-scroll">

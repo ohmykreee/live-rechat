@@ -71,7 +71,6 @@
 | `lr-stat-value` | 状态胶囊内数值 | |
 | `lr-present-title` | 在场标题 | 没有平台状态时显示。 |
 | `lr-present-label` | 在场标题文字 | |
-| `lr-present-count` | 在场人数 | |
 | `lr-present-scroll` | 在场人员容器 | 横向排列的胶囊。 |
 | `lr-present-chip` | 单个在场人员 | 携带该人员的 `--lr-accent`。 |
 | `lr-present-avatar` | 头像圆 | 没有头像图片时显示首字。 |

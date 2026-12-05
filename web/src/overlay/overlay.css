@@ -81,17 +81,6 @@
   letter-spacing: 0.12em;
 }
 
-.lr-present-count {
-  min-width: 16px;
-  padding: 1px 5px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.07);
-  color: rgba(255, 255, 255, 0.58);
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-  letter-spacing: 0;
-}
-
 .lr-present-scroll {
   display: flex;
   min-width: 0;
@@ -532,7 +521,6 @@
   color: rgba(15, 23, 42, 0.55);
 }
 
-:where(.lr-theme-light) .lr-present-count,
 :where(.lr-theme-light) .lr-highlight-count {
   background: rgba(15, 23, 42, 0.06);
   color: rgba(15, 23, 42, 0.62);
