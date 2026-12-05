@@ -13,9 +13,9 @@ theme = "auto"
 loglevel = "info"
 # stdout：仅控制台；file：控制台和日志文件。
 log_output = "file"
-# 留空使用程序目录下的 logs 文件夹；相对路径相对程序目录。
+# 留空使用程序目录下的 logs 文件夹；相对路径基于程序目录。
 log_dir = ""
-# 日志文件总大小上限，超出后删除最早日志。
+# 日志文件大小上限，超出后清理最早日志。
 log_max_mb = 20
 
 [server]
@@ -54,7 +54,7 @@ user_agent = ""
 enabled = false
 # web：直连直播间；companion：读取快手直播伴侣；relay：接收转发服务。
 method = "companion"
-# companion 模式留空时自动探测；也可以填写 kwailive.exe 的完整路径。
+# companion 模式留空时自动查找；也可以填写 kwailive.exe 的完整路径。
 executable = ""
 # companion 模式是否通过注入读取；开启后启动按钮会附加调试参数。
 inject = false
@@ -69,7 +69,7 @@ enabled = false
 method = "official"
 # 直播间或视频地址；official 也支持频道地址和 @名称。
 target = ""
-# 仅 official 需要。在 Google Cloud 中为 YouTube Data API v3 创建的密钥。
+# 仅 official 需要。在 Google Cloud 创建 YouTube Data API v3 密钥。
 api_key = ""
 # 两次读取之间的最短间隔（毫秒），1000–60000。
 poll_interval_ms = 5000
@@ -78,7 +78,7 @@ poll_interval_ms = 5000
 enabled = false
 # eventsub：官方事件接口；irc：聊天服务器。
 method = "eventsub"
-# 频道名、频道地址或数字频道编号。
+# 频道名、频道链接或数字编号。
 channel = ""
 # EventSub 必填；Twitch 开发者后台创建应用后获取。
 client_id = ""
@@ -92,7 +92,7 @@ refresh_token = ""
 [middleware]
 # 多平台消息同时到达时，等待多久再按时间排序（毫秒）。
 reorder_window_ms = 30
-# 软件保存的最近消息条数。
+# 保存最近多少条消息。
 history_size = 200
 
 [consumers.web]
@@ -108,7 +108,7 @@ present_limit = 50
 font_size = 18
 animation = true
 compact = false
-# 弹幕层样式覆写。留空表示不覆写；填写 CSS 后会覆盖内置样式。
+# 网页弹幕的自定义 CSS。留空使用默认样式；填写后会覆盖内置样式。
 # 可用类名见 docs/dev/overlay-css.md。保存时会拦截标签、脚本和 @import 等内容。
 css_override = ""
 
@@ -146,7 +146,7 @@ membership = true
 enter = true
 
 [consumers.web.highlight]
-# 关闭时保持现有的单列弹幕流；开启后右侧增加醒目消息区。
+# 关闭后只显示单列弹幕流；开启后右侧增加醒目消息区。
 enabled = false
 # 右侧醒目区保留最近多少条。
 history = 5
@@ -207,7 +207,7 @@ mapping_name = ""
 content_regex = ""
 min_amount = 10
 max_amount = 0
-# 接收 POST 请求的 http:// 或 https:// 地址。
+# 可接收 POST 的 http:// 或 https:// 地址。
 url = "https://example.com/live-rechat/webhook"
 
 [browser]

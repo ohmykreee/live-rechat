@@ -170,7 +170,7 @@ async function main() {
     for (const platform of ['哔哩哔哩', '快手', 'YouTube', 'Twitch']) {
       await ruleDialog.getByRole('group', { name: '平台' }).getByRole('button', { name: platform, exact: true }).click();
     }
-    await ruleDialog.getByText('请至少选择一个平台。').waitFor();
+    await ruleDialog.getByText('至少选择一个平台。').waitFor();
     if (!(await ruleDialog.getByRole('button', { name: '保存', exact: true }).isDisabled())) {
       fail('saving an OSC rule without a platform should be disabled.');
     }
@@ -300,12 +300,12 @@ async function main() {
     await page.getByRole('tab', { name: '显示与互动' }).click();
     await page.getByRole('tab', { name: '网页弹幕' }).click();
     await page.getByText('醒目消息', { exact: true }).first().waitFor();
-    const cssOverrideBox = page.getByLabel('CSS 样式覆写');
+    const cssOverrideBox = page.getByLabel('自定义 CSS');
     await cssOverrideBox.waitFor();
     if (screenshots) await page.screenshot({ path: path.join(screenshotDir, 'config-web-css.png'), fullPage: true });
     await cssOverrideBox.fill('.lr-chat-text { color: red }</style><script>alert(1)</script>');
     await page.getByRole('button', { name: '保存', exact: true }).click();
-    await page.getByText('CSS 覆写包含不安全或不受支持的内容', { exact: false }).waitFor({ timeout: 5000 });
+    await page.getByText('CSS 含不安全或不支持的内容', { exact: false }).waitFor({ timeout: 5000 });
     await cssOverrideBox.fill('');
     await page.getByRole('tab', { name: '设置' }).click();
     await page.getByRole('heading', { name: '设置', level: 1 }).waitFor();

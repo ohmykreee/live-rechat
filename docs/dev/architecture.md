@@ -63,8 +63,8 @@ source.Manager
 
 1. 输入事件先进入重排窗口（`middleware.reorder_window_ms`，默认 30 ms），窗口内按 `OccurredAt` 排序；时间相同时按到达顺序。
 2. 所有可见事件以 `(platform, kind, source_id)` 查询持久化样式。普通弹幕的 `source_id` 为 `chat`；缺失时创建新样式。
-3. 创建样式时使用事件描述或默认模板生成名称、颜色和显示文字；礼物目录会预先创建礼物样式。
-4. 渲染显示文字，合并金额、数量与平台信息到 `metadata`，生成 `domain.Message`。
+3. 创建样式时使用事件描述或默认模板生成名称、颜色和展示文字；礼物目录会预先创建礼物样式。
+4. 渲染展示文字，合并金额、数量与平台信息到 `metadata`，生成 `domain.Message`。
 5. 进场和身份变化更新在场名单；其他事件只刷新已在场人员的最后出现时间。带 `metadata.presence_snapshot=true` 的事件只更新在场，不产生消息。
 6. 保留最近 `history_size` 条消息用于诊断，然后按顺序分发给所有消费层。
 

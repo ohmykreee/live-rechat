@@ -18,7 +18,7 @@
 | PUT | `/api/config` | 应用并保存整份配置 |
 | GET | `/api/diagnostics` | 诊断信息；配置为脱敏副本 |
 | GET | `/api/mappings` | 样式列表；支持 `platform`、`kind`、`q`、`limit`、`offset`、`include_demo` |
-| PATCH | `/api/mappings/{id}` | 修改名称、颜色和显示文字 |
+| PATCH | `/api/mappings/{id}` | 修改名称、颜色和消息模板 |
 | DELETE | `/api/mappings/{id}` | 删除样式；之后收到同类事件会重新生成 |
 | POST | `/api/sources/{id}/restart` | 重启一个输入层（`bilibili`、`kuaishou`、`youtube`、`twitch`、`demo`） |
 | POST | `/api/sources/kuaishou/companion/open` | 启动已安装的快手直播伴侣；已运行时直接返回 |

@@ -103,20 +103,20 @@
 
 ## YouTube
 
-### 官方接口（`method = "official"`）
+### 官方方式（`method = "official"`）
 
 1. 目标支持视频 ID、`watch?v=`、`youtu.be`、`/live/`、`/embed/` 地址，也支持 `/channel/UC...`、`/@handle`、`/user/` 和裸 `@handle`。
 2. 视频目标用 `videos.list?part=snippet,liveStreamingDetails`（1 单位）读取 `activeLiveChatId` 和 `concurrentViewers`；频道目标先用 `channels.list` 的 `forHandle` 或 `forUsername` 解析频道 ID（1 单位），再用 `search.list?eventType=live` 查找当前直播（占用每日 100 次的搜索配额）。
-3. 官方接口只在直播进行中返回 `activeLiveChatId`；未开播、已结束或聊天已关闭时返回可操作错误，并按 5 分钟（频道目标 15 分钟）间隔重试，避免反复查询消耗额度。
+3. 官方方式只在直播进行中返回 `activeLiveChatId`；未开播、已结束或聊天已关闭时返回可操作错误，并按 5 分钟（频道目标 15 分钟）间隔重试，避免反复查询消耗额度。
 4. 用 `liveChatMessages.list?part=id,snippet,authorDetails&maxResults=200` 读取。首次请求不带 `pageToken`，之后使用返回的 `nextPageToken`；只支持 API key 读取公开聊天，会员专属聊天需要 OAuth。
 5. 轮询间隔取配置值与响应 `pollingIntervalMillis` 的较大者；`403 rateLimitExceeded` 退避后继续，`403 quotaExceeded` 等待 5 分钟再返回错误。
 6. 每次读取固定消耗 5 个调用单位，默认每日 10000 单位；在线人数只在解析直播信息时更新。Google 没有提供查询剩余额度的接口，界面不显示剩余额度，只显示连接时消耗的估算值。
 7. 解析 `textMessageEvent`、`superChatEvent`、`superStickerEvent`、`newSponsorEvent`、`memberMilestoneChatEvent`、`membershipGiftingEvent`、`giftMembershipReceivedEvent`、`giftEvent`；`tombstone`、`userBannedEvent`、投票和仅会员模式切换不生成消息。
 8. `amountMicros` 是字符串微单位，折算为货币金额；`tier`、`memberMonth` 是数字。`publishedAt` 作为事件时间。
 
-### 网页接口（`method = "web"`）
+### 网页方式（`method = "web"`）
 
-1. 只接受视频 ID 或视频地址；频道地址需要改用官方接口。
+1. 只接受视频 ID 或视频地址；频道地址需要改用官方方式。
 2. 先用 oEmbed 的 `author_url` 取频道 ID，失败时依次读取 `/embed/<id>` 和移动版 watch 页的 `channelId`。
 3. 参考 [ThemeMasterOS/ThemeMasterChat](https://github.com/ThemeMasterOS/ThemeMasterChat)：按当前时间手工编码 protobuf continuation（外层字段 119693434，内层包含视频 ID、频道 ID、时间戳和 `clientVersion`），POST 到 `youtubei/v1/live_chat/get_live_chat`，请求体 `context.client` 固定为 `WEB`；该网页端点不要求 API key，请求中不携带任何密钥。
 4. 从响应的 `continuationContents.liveChatContinuation` 读取 `continuations[0]`，按 `invalidationContinuationData`、`timedContinuationData`、`reloadContinuationData`、`liveChatReplayContinuationData` 的顺序取下一个 continuation 和 `timeoutMs`；`playerSeekContinuationData`、空响应和 `responseContext.errors` 都视为结束或失败。
