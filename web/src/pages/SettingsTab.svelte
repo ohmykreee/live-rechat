@@ -483,6 +483,7 @@
           {#each [
             { label: t('settings.diagnostics.version'), value: diagnostics.version_display },
             { label: t('settings.diagnostics.commit'), value: diagnostics.commit },
+            { label: t('settings.diagnostics.buildTime'), value: diagnostics.build_time },
             { label: t('settings.diagnostics.go'), value: diagnostics.go_version },
             { label: t('settings.diagnostics.system'), value: `${diagnostics.os} / ${diagnostics.arch}` },
             { label: t('settings.diagnostics.uptime'), value: formatDuration(diagnostics.uptime_seconds) },
@@ -509,10 +510,7 @@
         <Separator />
 
         <div class="space-y-2">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <p class="text-sm font-medium">{t('settings.diagnostics.sourceStatus')}</p>
-            <span class="text-xs text-muted-foreground">{t('settings.diagnostics.buildTime')}：{diagnostics.build_time}</span>
-          </div>
+          <p class="text-sm font-medium">{t('settings.diagnostics.sourceStatus')}</p>
           {#if visibleSources.length === 0}
             <p class="text-sm text-muted-foreground">{t('settings.diagnostics.sourceNone')}</p>
           {:else}

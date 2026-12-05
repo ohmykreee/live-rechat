@@ -26,7 +26,7 @@ jobs:
         uses: actions/checkout@master
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           # The go directive in go.mod is the minimum version this project
           # supports; setup-go resolves the latest patch of that release.
