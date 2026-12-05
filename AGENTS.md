@@ -22,10 +22,12 @@ internal/server/              HTTP API、静态页面、内嵌界面
 internal/browser/             浏览器启动与登录信息读取
 web/                          Svelte 5 前端源码；web/dist 为 Vite 构建产物
 assets/                       应用图标源文件、PNG/ICO 与 Windows 资源
+.github/workflows/            checks、build 与 release 流程
+LICENSE                       MIT 许可证
 docs/dev/                     按领域拆分的开发文档
 ```
 
-Go module 为 `ohmykreee/live-rechat`。
+Go module 为 `github.com/ohmykreee/live-rechat`。
 
 ## 常用命令
 
@@ -42,6 +44,9 @@ pnpm --dir web build
 # 浏览器测试（首次先安装 Chromium；先完成构建）
 pnpm --dir web exec playwright install chromium
 node scripts/e2e.mjs
+
+# 交叉构建并打包一个发布目标（Windows zip，其余平台 tar.gz）
+bash scripts/build-ci.sh linux amd64
 
 # 运行开发用 OSC 接收器（无需构建）
 node scripts/osc-mock.mjs --listen 127.0.0.1:9000

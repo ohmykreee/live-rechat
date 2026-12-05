@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/domain"
 )
 
 // Runtime is handed to an input source for the duration of one connection.

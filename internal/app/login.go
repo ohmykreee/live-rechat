@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"ohmykreee/live-rechat/internal/browser"
-	"ohmykreee/live-rechat/internal/config"
+	"github.com/ohmykreee/live-rechat/internal/browser"
+	"github.com/ohmykreee/live-rechat/internal/config"
 )
 
 // cleanupBrowserProfiles removes old per-login profiles. A fresh profile keeps

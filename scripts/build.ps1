@@ -73,7 +73,7 @@ try {
 
     $out = Join-Path $root "dist"
     New-Item -ItemType Directory -Force -Path $out | Out-Null
-    $ldflags = "-s -w -X ohmykreee/live-rechat/internal/version.Version=$Version -X ohmykreee/live-rechat/internal/version.Channel=$channel -X ohmykreee/live-rechat/internal/version.Commit=$commit -X ohmykreee/live-rechat/internal/version.BuildTime=$buildTime"
+    $ldflags = "-s -w -X github.com/ohmykreee/live-rechat/internal/version.Version=$Version -X github.com/ohmykreee/live-rechat/internal/version.Channel=$channel -X github.com/ohmykreee/live-rechat/internal/version.Commit=$commit -X github.com/ohmykreee/live-rechat/internal/version.BuildTime=$buildTime"
 
     $versionLabel = if ($channel -eq "nightly") { "nightly v$Version" } else { "v$Version" }
     Write-Host "版本 $versionLabel（提交 $commit）"
@@ -93,6 +93,7 @@ try {
     }
     Get-ChildItem -LiteralPath $out -File -Filter "*.db*" | Remove-Item -Force
     Copy-Item (Join-Path $root "README.md") (Join-Path $out "README.md") -Force
+    Copy-Item (Join-Path $root "LICENSE") (Join-Path $out "LICENSE") -Force
 
     Write-Host ""
     Write-Host "构建完成：$out"

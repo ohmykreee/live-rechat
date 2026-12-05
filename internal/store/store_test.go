@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/domain"
 )
 
 func newTestStore(t *testing.T) *Store {

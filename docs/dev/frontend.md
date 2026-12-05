@@ -10,6 +10,7 @@
 - 网页标题与控制台中的应用名称显示为 ReChat。
 - `pnpm --dir web build` 输出到 `web/dist`；根包通过 `go:embed` 把该目录打进二进制，前端源码不进入 Go 包。
 - `web/dist` 的构建产物被忽略，只提交 `.gitkeep` 作为 `go:embed` 占位；Vite 构建结束时会自动补回。发布前必须运行构建脚本，否则二进制没有可用界面。
+- `web/pnpm-workspace.yaml` 固定供应链与工具链策略：`minimumReleaseAge: 7200` 只解析发布满五天的版本，`engineStrict: true` 让不匹配的 Node/pnpm 直接失败。`web/package.json` 的 `engines` 固定 Node 26.14.0 与 pnpm 12.8.1。新版本被冷静期挡住时降低依赖版本，不添加排除项。
 
 ## 页面
 

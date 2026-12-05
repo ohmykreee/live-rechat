@@ -5,7 +5,7 @@ package matcher
 import (
 	"regexp"
 
-	"ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/domain"
 )
 
 // Rule matches mapped messages by platform, kind, style, content and amount.

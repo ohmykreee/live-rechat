@@ -9,8 +9,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"ohmykreee/live-rechat/internal/domain"
-	"ohmykreee/live-rechat/internal/store"
+	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/store"
 )
 
 // Sink is implemented by output-layer consumers.

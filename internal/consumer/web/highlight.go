@@ -4,9 +4,9 @@ import (
 	"regexp"
 	"strings"
 
-	"ohmykreee/live-rechat/internal/config"
-	"ohmykreee/live-rechat/internal/domain"
-	"ohmykreee/live-rechat/internal/matcher"
+	"github.com/ohmykreee/live-rechat/internal/config"
+	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/matcher"
 )
 
 // compiledHighlightRule holds a validated highlight rule and its regex.

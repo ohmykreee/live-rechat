@@ -17,9 +17,9 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"ohmykreee/live-rechat/internal/app"
-	"ohmykreee/live-rechat/internal/config"
-	"ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/app"
+	"github.com/ohmykreee/live-rechat/internal/config"
+	"github.com/ohmykreee/live-rechat/internal/domain"
 )
 
 func newTestServer(t *testing.T) (*httptest.Server, *app.App) {

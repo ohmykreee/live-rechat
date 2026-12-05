@@ -4,8 +4,8 @@ import (
 	"context"
 	"log/slog"
 
-	"ohmykreee/live-rechat/internal/domain"
-	"ohmykreee/live-rechat/internal/source"
+	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/source"
 )
 
 type Config struct {

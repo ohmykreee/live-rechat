@@ -16,8 +16,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"ohmykreee/live-rechat/internal/app"
-	"ohmykreee/live-rechat/internal/config"
+	"github.com/ohmykreee/live-rechat/internal/app"
+	"github.com/ohmykreee/live-rechat/internal/config"
 )
 
 type Server struct {

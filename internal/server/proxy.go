@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"ohmykreee/live-rechat/internal/config"
+	"github.com/ohmykreee/live-rechat/internal/config"
 )
 
 // proxyResolver reads client addresses forwarded by trusted reverse proxies.

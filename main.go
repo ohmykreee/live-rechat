@@ -15,12 +15,12 @@ import (
 	"syscall"
 	"time"
 
-	"ohmykreee/live-rechat/internal/app"
-	"ohmykreee/live-rechat/internal/browser"
-	"ohmykreee/live-rechat/internal/config"
-	"ohmykreee/live-rechat/internal/logging"
-	"ohmykreee/live-rechat/internal/server"
-	"ohmykreee/live-rechat/internal/version"
+	"github.com/ohmykreee/live-rechat/internal/app"
+	"github.com/ohmykreee/live-rechat/internal/browser"
+	"github.com/ohmykreee/live-rechat/internal/config"
+	"github.com/ohmykreee/live-rechat/internal/logging"
+	"github.com/ohmykreee/live-rechat/internal/server"
+	"github.com/ohmykreee/live-rechat/internal/version"
 )
 
 //go:embed all:web/dist

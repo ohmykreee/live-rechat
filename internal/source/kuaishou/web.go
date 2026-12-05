@@ -13,7 +13,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"ohmykreee/live-rechat/internal/source"
+	"github.com/ohmykreee/live-rechat/internal/source"
 )
 
 func (s *Source) runWeb(ctx context.Context, rt source.Runtime) error {

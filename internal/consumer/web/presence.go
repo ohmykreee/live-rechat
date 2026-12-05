@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/domain"
 )
 
 // PresenceTracker keeps a bounded, expiring list of people currently known to

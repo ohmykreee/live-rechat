@@ -17,8 +17,8 @@ import (
 	"github.com/gorilla/websocket"
 	"google.golang.org/protobuf/encoding/protowire"
 
-	"ohmykreee/live-rechat/internal/domain"
-	"ohmykreee/live-rechat/internal/source"
+	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/source"
 )
 
 type fakeRuntime struct {

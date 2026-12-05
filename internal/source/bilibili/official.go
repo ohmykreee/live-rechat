@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"ohmykreee/live-rechat/internal/source"
+	"github.com/ohmykreee/live-rechat/internal/source"
 )
 
 type openStartResponse struct {

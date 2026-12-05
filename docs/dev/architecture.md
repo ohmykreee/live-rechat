@@ -63,9 +63,12 @@ Go 入口在 `main.go`，装配代码在 `internal/app`，HTTP 路由在 `intern
 
 ## 构建与版本
 
-- 版本元数据在 `internal/version`，构建脚本用链接参数写入：`scripts/build.ps1` 与 `scripts/build.sh` 通过 `-X ohmykreee/live-rechat/internal/version.<字段>` 覆盖 `Version`、`Channel`、`Commit`、`BuildTime`。直接 `go build` 时保留包内默认值。
+- 版本元数据在 `internal/version`，构建脚本用链接参数写入：`scripts/build.ps1` 与 `scripts/build.sh` 通过 `-X github.com/ohmykreee/live-rechat/internal/version.<字段>` 覆盖 `Version`、`Channel`、`Commit`、`BuildTime`。直接 `go build` 时保留包内默认值。
 - `Channel` 由当前提交是否带版本标签决定：`git describe --tags --exact-match HEAD` 成功记为 `release`，版本号取标签去掉 `v` 前缀；失败记为 `nightly`，版本号取脚本参数 `-Version`。
 - 展示文字由 `version.Display()` 统一生成：正式版为 `v0.1.0`，nightly 为 `nightly v0.1.0`。诊断接口的 `version_display` 与 `live-rechat version` 使用它；`version` 字段仍是不带前缀的版本号，Webhook 的 `User-Agent` 也用它。
+- `scripts/build-ci.sh <windows|linux|macos> <amd64|arm64>` 供 CI 使用：构建前端、按标签写入版本、用 `CGO_ENABLED=0` 交叉编译、为 Windows 生成图标资源，然后暂存 `live-rechat-<平台>-<架构>`（可执行文件、`config.toml`、`README.md`、`LICENSE`）。Windows 打包为 zip，Linux/macOS 为 tar.gz。
+- 六个目标（windows/linux/macos × amd64/arm64）都在 Ubuntu 上交叉编译，macOS 使用 `GOOS=darwin`。程序为纯 Go，SQLite 驱动为 `modernc.org/sqlite`，不依赖 cgo，所以 macOS 也不需要 macOS runner。
+- `.github/workflows/checks.yml` 是 `build.yml` 与 `release.yml` 共用的门禁：`pnpm install --frozen-lockfile`、`pnpm check`、`pnpm build`，然后 `go vet ./...`、`go test ./...`。`build.yml` 在 push 到 `main` 或手动运行时上传六个 artifact；`release.yml` 在创建 release 时把六个压缩包附加到该 release。
 
 ## HTTP API
 

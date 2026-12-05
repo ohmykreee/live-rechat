@@ -1,4 +1,4 @@
-module ohmykreee/live-rechat
+module github.com/ohmykreee/live-rechat
 
 go 1.26.0
 

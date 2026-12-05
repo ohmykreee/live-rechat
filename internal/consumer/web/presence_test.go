@@ -3,7 +3,7 @@ package web
 import (
 	"testing"
 
-	"ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/domain"
 )
 
 func TestPresenceStatsDeduplicatesAndOrders(t *testing.T) {

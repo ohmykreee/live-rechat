@@ -13,7 +13,7 @@ import (
 	"github.com/andybalholm/brotli"
 	"google.golang.org/protobuf/encoding/protowire"
 
-	"ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/domain"
 )
 
 func TestParseDanmaku(t *testing.T) {
@@ -231,7 +231,7 @@ func TestParseInteractWordV2(t *testing.T) {
 	payload = protowire.AppendBytes(payload, medal)
 
 	raw, err := json.Marshal(map[string]any{
-		"cmd": "INTERACT_WORD_V2",
+		"cmd":  "INTERACT_WORD_V2",
 		"data": map[string]any{"pb": base64.StdEncoding.EncodeToString(payload)},
 	})
 	if err != nil {

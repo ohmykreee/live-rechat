@@ -1,0 +1,117 @@
+# Publishing a release: build the portable archives and attach them to that
+# release.
+#
+# Triggered by `release: created` -- publishing a release is the act that says
+# "these artifacts are the release". `build.yml` covers the push-to-main case
+# and stops at the artifact; this one is the only place that writes to a
+# release.
+#
+# The matrix and the build step are identical to `build.yml`: every target is
+# cross-compiled on Ubuntu, macOS included (see the header there), and
+# `scripts/build-ci.sh` produces the same payload. The gate is the same
+# `checks.yml` file. Only the last job differs -- it attaches the archives.
+name: Release
+
+on:
+  release:
+    types: [created]
+  workflow_dispatch:
+
+permissions:
+  # Required for softprops/action-gh-release to upload assets to the release
+  # the event carries.
+  contents: write
+
+jobs:
+  checks:
+    name: checks
+    uses: ./.github/workflows/checks.yml
+
+  portable:
+    name: portable (${{ matrix.goos }}-${{ matrix.goarch }})
+    needs: checks
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: windows
+            goarch: amd64
+          - goos: windows
+            goarch: arm64
+          - goos: linux
+            goarch: amd64
+          - goos: linux
+            goarch: arm64
+          - goos: macos
+            goarch: amd64
+          - goos: macos
+            goarch: arm64
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@master
+        with:
+          # The release tag is what makes `git describe --exact-match` produce a
+          # release build with the tag as its version.
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 26.14.0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12.8.1
+
+      - name: Build (${{ matrix.goos }}-${{ matrix.goarch }})
+        run: bash scripts/build-ci.sh "${{ matrix.goos }}" "${{ matrix.goarch }}"
+
+      - name: Upload the build
+        uses: actions/upload-artifact@v7
+        with:
+          name: live-rechat-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/live-rechat-${{ matrix.goos }}-${{ matrix.goarch }}.*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  # The one job that makes this workflow different from `build.yml`. It runs on
+  # both triggers so a manual run still proves all six archives were produced
+  # and collected; only the upload itself is reserved for a real release event,
+  # because a dispatch carries no release to attach to.
+  attach:
+    name: attach to release
+    needs: portable
+    runs-on: ubuntu-latest
+    steps:
+      # One download step for all six archives, so they are attached in a
+      # single release update instead of six racing ones.
+      - name: Download the portable artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: live-rechat-*
+          path: dist
+          merge-multiple: true
+
+      - name: List what will be attached
+        run: ls -lh dist
+
+      - name: Attach to release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            dist/*.zip
+            dist/*.tar.gz
+          # A missing archive means a target silently produced nothing: fail
+          # rather than publish a release that is missing one of the six.
+          fail_on_unmatched_files: true

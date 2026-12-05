@@ -1,2 +1,11 @@
-minimumReleaseAgeExclude:
-  - svelte@5.60.2
+# Supply-chain guard: only resolve a version that has already been on the
+# registry for five days (7200 minutes), so a compromised fresh publish cannot
+# reach a routine install. A package that is still too new is downgraded to an
+# older release instead of being exempted here; bypass only when a broken
+# release must be skipped for one command with
+# `pnpm --config.minimumReleaseAge=0 ...`.
+minimumReleaseAge: 7200
+
+# `package.json` pins the toolchain in `engines`; with this on, a mismatched
+# Node or pnpm fails the install instead of printing a warning and continuing.
+engineStrict: true

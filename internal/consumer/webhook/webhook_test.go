@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"ohmykreee/live-rechat/internal/config"
-	"ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/config"
+	"github.com/ohmykreee/live-rechat/internal/domain"
 )
 
 type received struct {

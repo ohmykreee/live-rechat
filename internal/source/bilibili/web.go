@@ -17,8 +17,8 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"ohmykreee/live-rechat/internal/domain"
-	"ohmykreee/live-rechat/internal/source"
+	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/source"
 )
 
 const defaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"

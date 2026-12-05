@@ -13,8 +13,8 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"ohmykreee/live-rechat/internal/domain"
-	"ohmykreee/live-rechat/internal/source"
+	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/source"
 )
 
 const relaySource = "relay"

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"ohmykreee/live-rechat/internal/domain"
-	"ohmykreee/live-rechat/internal/store"
+	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/store"
 )
 
 func (e *Engine) resolveMapping(event domain.Event) (*domain.Mapping, bool) {

@@ -6,13 +6,13 @@ import (
 	"runtime"
 	"time"
 
-	"ohmykreee/live-rechat/internal/config"
-	"ohmykreee/live-rechat/internal/consumer/osc"
-	webconsumer "ohmykreee/live-rechat/internal/consumer/web"
-	"ohmykreee/live-rechat/internal/consumer/webhook"
-	"ohmykreee/live-rechat/internal/pipeline"
-	"ohmykreee/live-rechat/internal/source"
-	"ohmykreee/live-rechat/internal/version"
+	"github.com/ohmykreee/live-rechat/internal/config"
+	"github.com/ohmykreee/live-rechat/internal/consumer/osc"
+	webconsumer "github.com/ohmykreee/live-rechat/internal/consumer/web"
+	"github.com/ohmykreee/live-rechat/internal/consumer/webhook"
+	"github.com/ohmykreee/live-rechat/internal/pipeline"
+	"github.com/ohmykreee/live-rechat/internal/source"
+	"github.com/ohmykreee/live-rechat/internal/version"
 )
 
 type Diagnostics struct {

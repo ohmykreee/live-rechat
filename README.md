@@ -25,9 +25,13 @@
 
 第一次启动会在程序旁生成 `config.toml` 和 `data` 文件夹。设置页可以查看它们的实际位置。
 
+### 下载预编译版本
+
+在 [GitHub Releases](https://github.com/ohmykreee/live-rechat/releases) 下载对应系统的压缩包：Windows 为 `.zip`，Linux 和 macOS 为 `.tar.gz`。文件名中的 `amd64` 适用于 Intel 或 AMD 处理器，`arm64` 适用于 ARM 处理器（如 Apple 芯片）。解压后运行其中的 `live-rechat`（Windows 为 `live-rechat.exe`）。
+
 ### 从源码构建
 
-需要 Go 1.26 及以上、Node.js 22 及以上和 pnpm。缺少 Go 时可使用 vfox 安装。
+需要 Go 1.26 及以上、Node.js 26.14.0 和 pnpm 12.8.1。缺少 Go 时可使用 vfox 安装。
 
 ```powershell
 .\scripts\build.ps1
@@ -208,3 +212,7 @@
 | 数据库 | 数据目录下 `live-rechat.db` |
 
 可以使用启动参数或环境变量改变位置。设置页会显示当前实际路径。
+
+## 许可证
+
+[MIT](LICENSE)。

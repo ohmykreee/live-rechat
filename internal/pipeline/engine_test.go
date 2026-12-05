@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"ohmykreee/live-rechat/internal/consumer/web"
-	"ohmykreee/live-rechat/internal/domain"
-	"ohmykreee/live-rechat/internal/store"
+	"github.com/ohmykreee/live-rechat/internal/consumer/web"
+	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/store"
 )
 
 type captureSink struct {

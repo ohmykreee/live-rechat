@@ -1,0 +1,69 @@
+# The gate every other workflow starts with, in one place.
+#
+# `build.yml` (push to `main`, manual) and `release.yml` (release created)
+# both `uses:` this file, so the two cannot drift. Nothing here packages or
+# uploads a release; it is pass/fail only.
+#
+# Ubuntu only, on purpose. The Go tests and the frontend build are platform
+# independent, and the release binaries are cross-compiled from Ubuntu by
+# `build.yml` / `release.yml` (see the comment there). Running this gate again
+# on another runner would only duplicate work.
+name: Checks
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: go test + frontend checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@master
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          # The go directive in go.mod is the minimum version this project
+          # supports; setup-go resolves the latest patch of that release.
+          go-version-file: go.mod
+          cache: true
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          # Exact version, matching local development and the `engines` field:
+          # a floating `26` would let the compiler and its lib types drift.
+          node-version: 26.14.0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12.8.1
+
+      # `pnpm-workspace.yaml` sets `engineStrict` and `minimumReleaseAge`; an
+      # install on a mismatched toolchain fails here instead of producing a
+      # different dependency tree.
+      - name: Install frontend dependencies
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+
+      - name: Check the frontend
+        working-directory: web
+        run: pnpm check
+
+      # The Go build embeds web/dist; building it before go test keeps the
+      # gate identical to what a release build sees.
+      - name: Build the frontend
+        working-directory: web
+        run: pnpm build
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...

@@ -13,7 +13,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/domain"
 )
 
 const schema = `

@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"ohmykreee/live-rechat/internal/config"
-	"ohmykreee/live-rechat/internal/domain"
-	"ohmykreee/live-rechat/internal/source/demo"
-	"ohmykreee/live-rechat/internal/store"
-	"ohmykreee/live-rechat/internal/version"
+	"github.com/ohmykreee/live-rechat/internal/config"
+	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/source/demo"
+	"github.com/ohmykreee/live-rechat/internal/store"
+	"github.com/ohmykreee/live-rechat/internal/version"
 )
 
 func (s *Server) handleState(w http.ResponseWriter, _ *http.Request) {

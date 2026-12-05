@@ -17,10 +17,10 @@ import (
 	"sync"
 	"time"
 
-	"ohmykreee/live-rechat/internal/config"
-	"ohmykreee/live-rechat/internal/domain"
-	"ohmykreee/live-rechat/internal/matcher"
-	"ohmykreee/live-rechat/internal/version"
+	"github.com/ohmykreee/live-rechat/internal/config"
+	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/matcher"
+	"github.com/ohmykreee/live-rechat/internal/version"
 )
 
 // queueSize bounds pending deliveries so a slow or unreachable endpoint never

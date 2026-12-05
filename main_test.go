@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"ohmykreee/live-rechat/internal/config"
+	"github.com/ohmykreee/live-rechat/internal/config"
 )
 
 func TestCertificateConsoleURLsRequireHTTPS(t *testing.T) {

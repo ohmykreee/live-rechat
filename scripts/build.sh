@@ -46,7 +46,7 @@ fi
 BUILT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 OUT="$ROOT/dist"
 mkdir -p "$OUT"
-LDFLAGS="-s -w -X ohmykreee/live-rechat/internal/version.Version=$VERSION -X ohmykreee/live-rechat/internal/version.Channel=$CHANNEL -X ohmykreee/live-rechat/internal/version.Commit=$COMMIT -X ohmykreee/live-rechat/internal/version.BuildTime=$BUILT"
+LDFLAGS="-s -w -X github.com/ohmykreee/live-rechat/internal/version.Version=$VERSION -X github.com/ohmykreee/live-rechat/internal/version.Channel=$CHANNEL -X github.com/ohmykreee/live-rechat/internal/version.Commit=$COMMIT -X github.com/ohmykreee/live-rechat/internal/version.BuildTime=$BUILT"
 
 LABEL="v$VERSION"
 if [[ "$CHANNEL" == "nightly" ]]; then
@@ -56,6 +56,7 @@ echo "版本 $LABEL（提交 $COMMIT）"
 echo "构建 live-rechat..."
 "$GO" build -trimpath -ldflags "$LDFLAGS" -o "$OUT/live-rechat" .
 cp "$ROOT/README.md" "$OUT/README.md"
+cp "$ROOT/LICENSE" "$OUT/LICENSE"
 if [[ ! -f "$ROOT/config.example.toml" ]]; then
   echo "未找到 config.example.toml。" >&2
   exit 1

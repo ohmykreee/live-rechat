@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/domain"
 )
 
 const biliSource = "bilibili"

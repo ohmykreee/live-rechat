@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"time"
 
-	"ohmykreee/live-rechat/internal/domain"
-	"ohmykreee/live-rechat/internal/source"
+	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/source"
 )
 
 type Source struct {

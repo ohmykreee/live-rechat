@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"ohmykreee/live-rechat/internal/config"
-	"ohmykreee/live-rechat/internal/domain"
-	"ohmykreee/live-rechat/internal/matcher"
+	"github.com/ohmykreee/live-rechat/internal/config"
+	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/matcher"
 )
 
 func startReceiver(t *testing.T) (*net.UDPConn, int) {
