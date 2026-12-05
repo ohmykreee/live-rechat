@@ -111,7 +111,7 @@ node scripts/e2e.mjs
 node scripts/make-icon.mjs
 ```
 
-从 `assets/icon.svg` 生成 `assets/icon.png` 与 `assets/app.ico`。`assets/icon.png` 被 `.gitignore` 排除，只作为预览；应用图标源文件是 SVG，Windows 构建使用 ICO。
+从 `assets/icon.svg` 生成 `assets/icon.png`、`assets/app.ico` 和 README 顶部的 `assets/icon-readme.webp`。`icon-readme.webp` 是白底圆角、圆角外透明的展示图；`assets/icon.png` 被 `.gitignore` 排除，只作为预览；应用图标源文件是 SVG，Windows 构建使用 ICO。
 
 ## CI
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Regenerates the PNG/ICO app icon assets from assets/icon.svg.
+// Regenerates the PNG/ICO app icon assets and the README icon from assets/icon.svg.
 // Requires the Playwright Chromium installed for the web workspace.
 import { readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -25,6 +25,18 @@ for (const size of sizes) {
   pngs.set(size, shot);
   if (size === 256) await writeFile(path.join(root, 'assets', 'icon.png'), shot);
 }
+
+// README icon: rounded white tile with the artwork inset so it keeps a margin.
+// Playwright screenshots only cover PNG/JPEG, so the WebP is encoded through the
+// DevTools protocol.
+const readme = await browser.newPage({ viewport: { width: 512, height: 512 }, deviceScaleFactor: 1 });
+await readme.setContent(
+  `<!doctype html><style>html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden}#tile{display:flex;align-items:center;justify-content:center;width:100%;height:100%;background:#fff;border-radius:20%}svg{display:block;width:83%;height:83%}</style><div id="tile">${svg}</div>`
+);
+const cdp = await readme.context().newCDPSession(readme);
+await cdp.send('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } });
+const { data: webp } = await cdp.send('Page.captureScreenshot', { format: 'webp', quality: 100 });
+await writeFile(path.join(root, 'assets', 'icon-readme.webp'), Buffer.from(webp, 'base64'));
 await browser.close();
 
 const header = Buffer.alloc(6);
@@ -51,4 +63,6 @@ await writeFile(
   path.join(root, 'assets', 'app.ico'),
   Buffer.concat([header, ...entries, ...sizes.map((size) => pngs.get(size))])
 );
-console.log(`Generated assets/icon.png and assets/app.ico (${sizes.join(', ')} px)`);
+console.log(
+  `Generated assets/icon.png, assets/app.ico (${sizes.join(', ')} px) and assets/icon-readme.webp`
+);

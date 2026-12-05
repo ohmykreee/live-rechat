@@ -1,10 +1,76 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="ReChat">
-  <rect x="48" y="80" width="416" height="288" rx="88" fill="#34D399"/>
-  <path d="M152 344h92l-96 86c-6 5-16 1-16-7v-59c0-11 9-20 20-20z" fill="#34D399"/>
-  <rect x="120" y="184" width="96" height="18" rx="9" fill="#0B3B2E" opacity=".28"/>
-  <rect x="120" y="226" width="64" height="18" rx="9" fill="#0B3B2E" opacity=".2"/>
-  <circle cx="300" cy="216" r="48" fill="#FFFFFF"/>
-  <circle cx="398" cy="216" r="48" fill="#FFFFFF"/>
-  <circle cx="280" cy="220" r="20" fill="#0B0F0E"/>
-  <circle cx="418" cy="220" r="20" fill="#0B0F0E"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="ReChat">
+  <!-- Palette mirrors the console theme in web/src/app.css. -->
+  <defs>
+    <linearGradient id="bubble" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#32D094"/>
+      <stop offset="1" stop-color="#009966"/>
+    </linearGradient>
+  </defs>
+  <!-- Scaled to nearly fill the square canvas. -->
+  <g transform="translate(-51.74 -64.9) scale(1.2)">
+    <!-- Main chat-bubble silhouette -->
+    <path fill="url(#bubble)" d="
+      M239 153
+      H611 Q630 153 630 172
+      V279 H715
+      C787 279 845 337 845 409
+      V607
+      C845 648 827 682 799 707
+      Q790 716 800 732
+      L846 810
+      Q861 836 842 856
+      Q832 869 811 869
+      H756
+      C728 869 707 855 692 831
+      L661 781
+      Q652 769 630 770
+      V823
+      Q630 861 592 861
+      H230
+      C138 861 63 787 63 695
+      V335
+      C63 234 137 153 239 153 Z"/>
+    <!-- Face opening -->
+    <path fill="#FFFFFF" d="
+      M251 408
+      H644
+      C704 408 746 451 746 514
+      C746 548 731 579 708 603
+      C687 625 654 640 619 642
+      C589 643 566 633 541 625
+      C508 615 479 621 450 643
+      C407 675 355 687 287 687
+      C237 687 198 652 198 604
+      V475
+      C198 436 222 408 251 408 Z"/>
+    <!-- Slanted, relaxed eyes / brow band -->
+    <path fill="#003222" d="
+      M250 505
+      L661 422
+      Q681 418 687 439
+      Q696 474 687 523
+      C680 560 663 575 637 574
+      C602 573 585 544 581 506
+      L578 469
+      L466 491
+      L467 548
+      C468 588 449 619 410 620
+      C372 620 356 591 356 551
+      L356 516
+      Q323 524 285 524
+      C262 524 246 520 242 514
+      Q237 507 250 505 Z"/>
+    <!-- Two lively accent marks -->
+    <path fill="#D4665C" d="
+      M721 94 Q724 91 731 94
+      L779 114 Q789 118 786 128
+      L734 211 Q727 222 716 219
+      Q705 216 706 203
+      L715 104 Q716 97 721 94 Z"/>
+    <path fill="#D4665C" d="
+      M829 166 Q837 160 845 168
+      L873 201 Q881 210 871 217
+      L775 248 Q763 252 762 241
+      Q761 234 768 226 Z"/>
+  </g>
 </svg>

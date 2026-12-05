@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/ohmykreee/live-rechat/main/assets/icon.svg" alt="ReChat" width="112" height="112">
+  <img src="https://raw.githubusercontent.com/ohmykreee/live-rechat/main/assets/icon-readme.webp" alt="ReChat" width="112" height="112">
 </p>
 
 <h1 align="center">live-rechat</h1>

@@ -107,7 +107,7 @@ node scripts/e2e.mjs
 # 交叉构建并打包一个发布目标（Windows zip，其余平台 tar.gz）
 bash scripts/build-ci.sh linux amd64
 
-# 重新生成应用图标（需要 Playwright Chromium）
+# 重新生成应用图标与 README 图标（需要 Playwright Chromium）
 node scripts/make-icon.mjs
 
 # 运行开发用 OSC 接收器（无需构建）
