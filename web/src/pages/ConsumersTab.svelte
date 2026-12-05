@@ -93,6 +93,7 @@
       kind: 'gift',
       content_regex: '',
       mapping_id: '',
+      mapping_name: '',
       param: 'LiveGift',
       value_type: 'bool',
       value: 'true',
@@ -354,6 +355,7 @@
       platforms: [...PLATFORMS],
       kind: 'gift',
       mapping_id: '',
+      mapping_name: '',
       content_regex: '',
       min_amount: 0,
       max_amount: 0
@@ -455,6 +457,7 @@
       platforms: [...PLATFORMS],
       kind: 'gift',
       mapping_id: '',
+      mapping_name: '',
       content_regex: '',
       min_amount: 0,
       max_amount: 0,
@@ -881,9 +884,9 @@
                               <span>·</span>
                               <span class="max-w-48 truncate font-mono" title={rule.content_regex}>/{rule.content_regex}/</span>
                             {/if}
-                            {#if rule.mapping_id}
+                            {#if rule.mapping_name || rule.mapping_id}
                               <span>·</span>
-                              <span class="truncate">{t('consumers.osc.ruleMappingCount', { name: mappingByID(rule.mapping_id)?.name || rule.mapping_id })}</span>
+                              <span class="truncate">{t('consumers.osc.ruleMappingCount', { name: rule.mapping_name || mappingByID(rule.mapping_id)?.name || rule.mapping_id })}</span>
                             {/if}
                           </div>
                           </div>
@@ -1070,9 +1073,9 @@
                             <span>·</span>
                             <span>{t('consumers.osc.resetValueShort', { ms: rule.reset_after_ms })}</span>
                           {/if}
-                          {#if rule.mapping_id}
+                          {#if rule.mapping_name || rule.mapping_id}
                             <span>·</span>
-                            <span class="truncate">{t('consumers.osc.ruleMappingCount', { name: mappingByID(rule.mapping_id)?.name || rule.mapping_id })}</span>
+                            <span class="truncate">{t('consumers.osc.ruleMappingCount', { name: rule.mapping_name || mappingByID(rule.mapping_id)?.name || rule.mapping_id })}</span>
                           {/if}
                         </div>
                         <p class="mt-1.5 font-mono text-xs text-muted-foreground">{oscAddress(rule)} → {rule.value}</p>
@@ -1239,9 +1242,9 @@
                             <span>·</span>
                             <span class="max-w-48 truncate font-mono" title={rule.content_regex}>/{rule.content_regex}/</span>
                           {/if}
-                          {#if rule.mapping_id}
+                          {#if rule.mapping_name || rule.mapping_id}
                             <span>·</span>
-                            <span class="truncate">{t('consumers.osc.ruleMappingCount', { name: mappingByID(rule.mapping_id)?.name || rule.mapping_id })}</span>
+                            <span class="truncate">{t('consumers.osc.ruleMappingCount', { name: rule.mapping_name || mappingByID(rule.mapping_id)?.name || rule.mapping_id })}</span>
                           {/if}
                         </div>
                         <p class="mt-1.5 truncate font-mono text-xs text-muted-foreground" title={rule.url}>{rule.url}</p>

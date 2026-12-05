@@ -42,7 +42,7 @@ func compileHighlightRules(rules []config.WebHighlightRule) []compiledHighlightR
 		out = append(out, compiledHighlightRule{
 			rule: rule,
 			match: matcher.Rule{
-				Platforms: rule.Platforms, Kind: rule.Kind, MappingID: rule.MappingID,
+				Platforms: rule.Platforms, Kind: rule.Kind, MappingID: rule.MappingID, MappingName: rule.MappingName,
 				ContentRegex: contentRegex, MinAmount: rule.MinAmount, MaxAmount: rule.MaxAmount,
 			},
 		})

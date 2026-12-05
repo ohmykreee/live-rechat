@@ -321,7 +321,7 @@ func compileRules(cfg config.WebhookConfig) ([]compiledRule, error) {
 			WebhookRule: rule,
 			url:         target,
 			match: matcher.Rule{
-				Platforms: rule.Platforms, Kind: rule.Kind, MappingID: rule.MappingID,
+				Platforms: rule.Platforms, Kind: rule.Kind, MappingID: rule.MappingID, MappingName: rule.MappingName,
 				ContentRegex: contentRegex, MinAmount: rule.MinAmount, MaxAmount: rule.MaxAmount,
 			},
 		})

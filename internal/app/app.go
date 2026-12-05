@@ -46,6 +46,7 @@ type App struct {
 
 	catalogMu      sync.Mutex
 	catalogRefresh map[string]bool
+	companionMu    sync.Mutex
 }
 
 func New(cfg config.Config, rt config.Runtime, logger *slog.Logger) (*App, error) {
@@ -126,7 +127,7 @@ func catalogPlatforms(cfg config.Config) []string {
 	if cfg.Sources.Bilibili.Enabled {
 		out = append(out, domain.PlatformBilibili)
 	}
-	if cfg.Sources.Kuaishou.Enabled && cfg.Sources.Kuaishou.Method == "web" {
+	if cfg.Sources.Kuaishou.Enabled && (cfg.Sources.Kuaishou.Method == "web" || cfg.Sources.Kuaishou.Method == "companion") {
 		out = append(out, domain.PlatformKuaishou)
 	}
 	return out
@@ -209,6 +210,24 @@ func (a *App) RefreshGiftCatalog(ctx context.Context) ([]string, error) {
 	return refreshed, nil
 }
 
+// OpenKuaishouCompanion starts the installed live companion, or reports that
+// it is already running. The companion source reads its log or injection frames.
+func (a *App) OpenKuaishouCompanion() (string, bool, error) {
+	a.mu.RLock()
+	cfg := a.cfg
+	a.mu.RUnlock()
+	a.companionMu.Lock()
+	defer a.companionMu.Unlock()
+	executable, started, err := kuaishou.OpenCompanion(cfg.Sources.Kuaishou.Executable, cfg.Sources.Kuaishou.Inject)
+	if err != nil {
+		return executable, started, err
+	}
+	if cfg.Sources.Kuaishou.Enabled && cfg.Sources.Kuaishou.Method == "companion" {
+		a.RestartSource("kuaishou")
+	}
+	return executable, started, nil
+}
+
 // UpdateConfig validates, persists, then applies live-settable options.
 func (a *App) UpdateConfig(next config.Config) ([]string, error) {
 	a.mu.Lock()
@@ -275,6 +294,8 @@ func (a *App) sourceSpecs(cfg config.Config) []source.Spec {
 	if cfg.Sources.Kuaishou.Enabled {
 		ksCfg := kuaishou.Config{
 			Method:     cfg.Sources.Kuaishou.Method,
+			Executable: cfg.Sources.Kuaishou.Executable,
+			Inject:     cfg.Sources.Kuaishou.Inject,
 			Room:       cfg.Sources.Kuaishou.Room,
 			Cookie:     cfg.Sources.Kuaishou.Cookie,
 			RelayURL:   cfg.Sources.Kuaishou.RelayURL,

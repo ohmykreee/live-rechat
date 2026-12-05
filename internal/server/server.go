@@ -59,6 +59,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("PATCH /api/mappings/{id}", s.handleUpdateMapping)
 	mux.HandleFunc("DELETE /api/mappings/{id}", s.handleDeleteMapping)
 	mux.HandleFunc("POST /api/sources/{id}/restart", s.handleRestartSource)
+	mux.HandleFunc("POST /api/sources/kuaishou/companion/open", s.handleOpenKuaishouCompanion)
 	mux.HandleFunc("POST /api/consumers/osc/test", s.handleOSCTest)
 	mux.HandleFunc("POST /api/consumers/webhook/test", s.handleWebhookTest)
 	mux.HandleFunc("POST /api/demo/event", s.handleDemoEvent)

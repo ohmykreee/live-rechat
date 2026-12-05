@@ -58,6 +58,24 @@ func TestRuleMatch(t *testing.T) {
 			want:  true,
 		},
 		{
+			name:  "mapping name matches first duplicate",
+			rule:  Rule{Kind: "gift", MappingName: "相同礼物"},
+			input: domain.Message{Platform: "bilibili", Kind: domain.KindGift, Mapping: &domain.Mapping{ID: "mapping-a", Name: "相同礼物"}},
+			want:  true,
+		},
+		{
+			name:  "mapping name matches second duplicate",
+			rule:  Rule{Kind: "gift", MappingName: "相同礼物"},
+			input: domain.Message{Platform: "bilibili", Kind: domain.KindGift, Mapping: &domain.Mapping{ID: "mapping-b", Name: "相同礼物"}},
+			want:  true,
+		},
+		{
+			name:  "mapping name mismatch",
+			rule:  Rule{Kind: "gift", MappingName: "相同礼物"},
+			input: domain.Message{Platform: "bilibili", Kind: domain.KindGift, Mapping: &domain.Mapping{ID: "mapping-c", Name: "其他礼物"}},
+			want:  false,
+		},
+		{
 			name:  "mapping missing",
 			rule:  Rule{Kind: "message", MappingID: "mapping-chat"},
 			input: domain.Message{Platform: "bilibili", Kind: domain.KindMessage},

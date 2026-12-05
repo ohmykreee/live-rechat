@@ -4,6 +4,7 @@
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import LogIn from '@lucide/svelte/icons/log-in';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+  import SquareArrowOutUpRight from '@lucide/svelte/icons/square-arrow-out-up-right';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import { api } from '$lib/api';
   import { t } from '$lib/i18n';
@@ -23,11 +24,14 @@
     config: AppConfig;
     liveState: StateResponse | null;
     loginPending: '' | 'bilibili' | 'kuaishou';
+    companionPending: boolean;
+    dirty: boolean;
     onLogin: (platform: 'bilibili' | 'kuaishou') => Promise<void>;
+    onOpenCompanion: () => Promise<void>;
     notify: (kind: 'success' | 'error' | 'info', text: string) => void;
   };
 
-  let { config, liveState, loginPending, onLogin, notify }: Props = $props();
+  let { config, liveState, loginPending, companionPending, dirty, onLogin, onOpenCompanion, notify }: Props = $props();
   let platformTab = $state('bilibili');
   let restarting = $state('');
 
@@ -232,14 +236,15 @@
         <CardContent class="space-y-5">
           <div class="space-y-2">
             <Label>{t('input.kuaishou.method')}</Label>
-            <div class="grid gap-2 sm:grid-cols-2">
+            <div class="grid gap-2 sm:grid-cols-3">
               {#each [
+                { value: 'companion', title: t('input.kuaishou.methodCompanion'), hint: t('input.kuaishou.methodCompanionHint') },
                 { value: 'relay', title: t('input.kuaishou.methodRelay'), hint: t('input.kuaishou.methodRelayHint') },
                 { value: 'web', title: t('input.kuaishou.methodWeb'), hint: t('input.kuaishou.methodWebHint') }
               ] as method}
                 <button
                   type="button"
-                  onclick={() => (config.sources.kuaishou.method = method.value as 'web' | 'relay')}
+                  onclick={() => (config.sources.kuaishou.method = method.value as 'web' | 'companion' | 'relay')}
                   class={cn(
                     'rounded-lg border bg-transparent px-3 py-2.5 text-left transition-colors',
                     config.sources.kuaishou.method === method.value ? 'border-ring bg-accent' : 'hover:bg-muted/50'
@@ -261,6 +266,22 @@
                   {kuaishouLoggedIn ? t('common.relogin') : t('common.login')}
                 </Button>
               </div>
+            {:else if config.sources.kuaishou.method === 'companion'}
+              <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-xs text-muted-foreground">{t('input.kuaishou.connectionStatus')}</span>
+                  <Badge variant="outline" class="gap-1.5">
+                    <span class={cn('size-2 rounded-full', kuaishouStatus.dot)} role="img" aria-label={kuaishouStatus.label}></span>
+                    {kuaishouStatus.label}
+                  </Badge>
+                </div>
+                <Button variant="outline" size="sm" disabled={companionPending || dirty} onclick={() => void onOpenCompanion()}>
+                  {#if !dirty}
+                    {#if companionPending}<LoaderCircle class="size-3.5 animate-spin" />{:else}<SquareArrowOutUpRight class="size-3.5" />{/if}
+                  {/if}
+                  {dirty ? t('input.kuaishou.saveBeforeOpen') : t('input.kuaishou.openCompanion')}
+                </Button>
+              </div>
             {/if}
           </div>
 
@@ -270,6 +291,25 @@
               <Input id="ks-room" bind:value={config.sources.kuaishou.room} placeholder={t('input.kuaishou.roomPlaceholder')} />
               <p class="text-xs text-muted-foreground">{t('input.kuaishou.roomHint')}</p>
             </div>
+          {:else if config.sources.kuaishou.method === 'companion'}
+            <div class="space-y-1">
+              <div class="flex items-center gap-4">
+                <p class="text-sm font-medium">{t('input.kuaishou.inject')}</p>
+                <Switch bind:checked={config.sources.kuaishou.inject} aria-label={t('input.kuaishou.inject')} />
+              </div>
+              <p class="text-xs text-muted-foreground">{t('input.kuaishou.injectHint')}</p>
+            </div>
+            <div class="space-y-2">
+              <Label for="ks-companion-exe">{t('input.kuaishou.companionExecutable')}</Label>
+              <Input
+                id="ks-companion-exe"
+                bind:value={config.sources.kuaishou.executable}
+                placeholder={t('input.kuaishou.companionExecutablePlaceholder')}
+                class="font-mono text-xs"
+              />
+              <p class="text-xs text-muted-foreground">{t('input.kuaishou.companionExecutableHint')}</p>
+            </div>
+            <p class="text-xs text-muted-foreground">{t('input.kuaishou.openCompanionHint')}</p>
           {:else}
             <div class="grid gap-4 sm:grid-cols-2">
               <div class="space-y-2">

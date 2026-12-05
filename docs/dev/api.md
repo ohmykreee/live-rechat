@@ -21,6 +21,7 @@
 | PATCH | `/api/mappings/{id}` | 修改名称、颜色和显示文字 |
 | DELETE | `/api/mappings/{id}` | 删除样式；之后收到同类事件会重新生成 |
 | POST | `/api/sources/{id}/restart` | 重启一个输入层（`bilibili`、`kuaishou`、`demo`） |
+| POST | `/api/sources/kuaishou/companion/open` | 启动已安装的快手直播伴侣；已运行时直接返回 |
 | POST | `/api/consumers/osc/test` | 按已保存规则发送一次 OSC 测试 |
 | POST | `/api/consumers/webhook/test` | 按已保存规则同步发送一次 Webhook 测试 |
 | POST | `/api/demo/event` | 注入一条后端演示事件；Web 界面不暴露 |
@@ -28,6 +29,8 @@
 | POST | `/api/gifts/refresh` | 重连已开启平台并强制刷新礼物目录 |
 | GET | `/ws` | 弹幕层 WebSocket |
 | GET | `/`, `/overlay`, `/overlay/`, `/assets/*`, `/favicon.svg` | 控制台与弹幕层静态资源 |
+
+`POST /api/sources/kuaishou/companion/open` 返回 `{ok, executable, started}`；直播伴侣已经在运行时 `started=false`，没有开启注入方式却要求注入时返回可操作错误。
 
 `GET /api/mappings` 默认排除 `demo` 平台；显式传 `include_demo=true` 或 `platform=demo` 时才返回。`limit` 默认 100，合法范围为 1–500；超出范围时回到默认值。
 

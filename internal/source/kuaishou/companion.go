@@ -1,0 +1,538 @@
+package kuaishou
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/source"
+)
+
+const companionSource = "companion"
+
+const (
+	companionCommentMarker  = "[InteractiveMessageModule] handleCommentMsg "
+	companionGiftMarker     = "[InteractiveGiftsModule] onGift GeneralGift "
+	companionBehaviorMarker = "[InteractiveAssistantMessageHostModule] start shifting messages from waiting list to visible list "
+)
+
+func (s *Source) runCompanion(ctx context.Context, rt source.Runtime) error {
+	directory, err := companionLogDirectory()
+	if err != nil {
+		return err
+	}
+	tail, err := newCompanionLogTail(directory)
+	if err != nil {
+		return err
+	}
+	defer tail.Close()
+	if s.companionSeen == nil {
+		s.companionSeen = map[string]bool{}
+	}
+	if s.companionGiftTotals == nil {
+		s.companionGiftTotals = map[string]int{}
+	}
+	s.loadCompanionGiftCatalog(ctx, rt)
+	rt.Connected("已连接快手直播伴侣")
+	rt.Warn("只读取连接后新增的互动消息；请保持直播伴侣打开。")
+
+	ticker := time.NewTicker(400 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		lines, err := tail.Read()
+		if err != nil {
+			return err
+		}
+		for _, line := range lines {
+			s.handleCompanionLine(line, rt)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+		}
+	}
+}
+
+func (s *Source) loadCompanionGiftCatalog(ctx context.Context, rt source.Runtime) {
+	cached := rt.CachedGiftCatalog(domain.PlatformKuaishou)
+	local, localErr := companionGiftItems()
+	if localErr != nil {
+		s.logger.Debug("无法读取直播伴侣礼物列表，将使用在线或本地缓存", "error", localErr)
+	}
+	needsRefresh := rt.NeedsGiftCatalog(domain.PlatformKuaishou)
+	var online []domain.GiftItem
+	if !s.companionCatalogDone {
+		if gifts, err := fetchGiftCatalog(ctx, s.httpClient(), s); err != nil {
+			s.logger.Warn("快手在线礼物列表获取失败，将使用直播伴侣本地列表", "error", err)
+		} else if len(gifts) > 0 {
+			online = catalogItems(gifts)
+			s.companionCatalogDone = true
+		}
+	}
+	merged := mergeGiftItems(cached, local, online)
+	if len(merged) == 0 {
+		return
+	}
+	s.gifts.set(merged)
+	if needsRefresh || len(online) > 0 {
+		if err := rt.SaveGiftCatalog(domain.PlatformKuaishou, merged); err != nil {
+			s.logger.Warn("快手礼物列表保存失败", "error", err)
+		}
+	}
+}
+
+// mergeGiftItems combines catalogs by source id. Later groups win for fields
+// they actually provide: cached < companion-local < online.
+func mergeGiftItems(groups ...[]domain.GiftItem) []domain.GiftItem {
+	index := map[string]int{}
+	out := []domain.GiftItem{}
+	for _, group := range groups {
+		for _, item := range group {
+			sourceID := strings.TrimSpace(item.SourceID)
+			name := strings.TrimSpace(item.Name)
+			if sourceID == "" || name == "" {
+				continue
+			}
+			item.SourceID = sourceID
+			item.Name = name
+			if position, ok := index[sourceID]; ok {
+				existing := &out[position]
+				if item.Name != "" {
+					existing.Name = item.Name
+				}
+				existing.Price = item.Price
+				if item.Currency != "" {
+					existing.Currency = item.Currency
+				}
+				if item.IconURL != "" {
+					existing.IconURL = item.IconURL
+				}
+				if item.Metadata != nil {
+					existing.Metadata = item.Metadata
+				}
+				continue
+			}
+			index[sourceID] = len(out)
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+func (s *Source) handleCompanionLine(line string, rt source.Runtime) {
+	line = strings.TrimSpace(line)
+	if line == "" {
+		return
+	}
+	if index := strings.Index(line, companionCommentMarker); index >= 0 {
+		s.handleCompanionComments(strings.TrimSpace(line[index+len(companionCommentMarker):]), rt)
+		return
+	}
+	if index := strings.Index(line, companionGiftMarker); index >= 0 {
+		s.handleCompanionGiftPayload(strings.TrimSpace(line[index+len(companionGiftMarker):]), rt)
+		return
+	}
+	if index := strings.Index(line, companionBehaviorMarker); index >= 0 {
+		s.handleCompanionBehaviorPayload(strings.TrimSpace(line[index+len(companionBehaviorMarker):]), rt)
+	}
+}
+
+func (s *Source) handleCompanionComments(payload string, rt source.Runtime) {
+	if payload == "" {
+		return
+	}
+	if strings.HasPrefix(payload, "[") {
+		var rows []map[string]any
+		if err := decodeJSON(payload, &rows); err != nil {
+			s.logger.Debug("直播伴侣评论日志解析失败", "error", err)
+			return
+		}
+		for _, row := range rows {
+			s.emitCompanionComment(row, rt)
+		}
+		return
+	}
+	var row map[string]any
+	if err := decodeJSON(payload, &row); err != nil {
+		s.logger.Debug("直播伴侣评论日志解析失败", "error", err)
+		return
+	}
+	s.emitCompanionComment(row, rt)
+}
+
+func (s *Source) emitCompanionComment(row map[string]any, rt source.Runtime) {
+	if row == nil {
+		return
+	}
+	content := stringField(row, "content", "text")
+	user := companionUser(row)
+	if strings.TrimSpace(content) == "" {
+		return
+	}
+	id := companionID(valueAny(row, "commentId", "id"))
+	if id == "" {
+		id = fmt.Sprintf("%s:%s:%d", user.ID, content, time.Now().UnixNano())
+	}
+	if s.companionDuplicate("comment", id) {
+		return
+	}
+	now := time.Now()
+	metadata := map[string]any{
+		"companion":  true,
+		"comment_id": id,
+	}
+	if identityNotice(content) {
+		rt.Emit(domain.Event{
+			Platform: domain.PlatformKuaishou, Source: companionSource, Kind: domain.KindMembership,
+			SourceID: "fans_club", Descriptor: "粉丝团", Action: "粉丝团变更", Role: "粉丝团",
+			User: user, Count: 1, OccurredAt: now, Metadata: metadata,
+		})
+		return
+	}
+	rt.Emit(domain.Event{
+		Platform: domain.PlatformKuaishou, Source: companionSource, Kind: domain.KindMessage,
+		Content: content, User: user, OccurredAt: now, Metadata: metadata,
+	})
+}
+
+func (s *Source) handleCompanionGiftPayload(payload string, rt source.Runtime) {
+	if payload == "" {
+		return
+	}
+	var row map[string]any
+	if err := decodeJSON(payload, &row); err != nil {
+		s.logger.Debug("直播伴侣礼物日志解析失败", "error", err)
+		return
+	}
+	s.emitCompanionGift(row, rt)
+}
+
+func (s *Source) emitCompanionGift(row map[string]any, rt source.Runtime) {
+	if row == nil {
+		return
+	}
+	user := companionUser(row)
+	info := mapAt(row, "giftInfo")
+	giftID := firstNonEmpty(companionID(valueAny(info, "id", "giftId")), companionID(valueAny(row, "giftId")))
+	giftName := firstNonEmpty(stringField(info, "name", "giftName"), stringField(row, "giftName"))
+	if giftID == "" && giftName == "" {
+		return
+	}
+	total := intField(row, "comboCount")
+	if batch := intField(row, "batchSize"); batch > total {
+		total = batch
+	}
+	if total <= 0 {
+		total = 1
+	}
+	count := total
+	merge := stringField(row, "mergeKey")
+	if merge != "" {
+		if s.companionGiftTotals == nil {
+			s.companionGiftTotals = map[string]int{}
+		}
+		key := user.ID + ":" + giftID + ":" + merge
+		previous := s.companionGiftTotals[key]
+		if total <= previous {
+			count = 0
+		} else {
+			count = total - previous
+			s.companionGiftTotals[key] = total
+		}
+	}
+	count = s.pairCompanionGift(user.ID, giftID, count, "general")
+	if count <= 0 {
+		return
+	}
+	metadata := map[string]any{
+		"companion":  true,
+		"message_id": firstNonEmpty(stringField(row, "id", "messageId"), giftID+"@"+merge),
+	}
+	if merge != "" {
+		metadata["merge_key"] = merge
+	}
+	s.emitCompanionGiftEvent(user, giftID, giftName, count, metadata, rt)
+}
+
+func (s *Source) emitCompanionGiftEvent(user domain.User, giftID, giftName string, count int, metadata map[string]any, rt source.Runtime) {
+	catalog, known := giftInfo{}, false
+	if numeric, err := strconv.ParseUint(giftID, 10, 64); err == nil {
+		catalog, known = s.gifts.get(numeric)
+	}
+	if giftName == "" {
+		giftName = catalog.Name
+	}
+	if giftName == "" {
+		giftName = "快手礼物#" + giftID
+	}
+	amount := 0.0
+	if known && catalog.UnitPrice > 0 {
+		amount = float64(catalog.UnitPrice) * float64(count) / 10
+	}
+	if metadata == nil {
+		metadata = map[string]any{}
+	}
+	metadata["companion"] = true
+	metadata["gift_id"] = giftID
+	metadata["gift_name"] = giftName
+	metadata["gift_count"] = count
+	if catalog.IconURL != "" {
+		metadata["gift_icon"] = catalog.IconURL
+	}
+	if !known {
+		metadata["gift_lookup"] = "unknown"
+	}
+	sourceID := "gift:" + giftID
+	if giftID == "" {
+		sourceID = "gift:" + strings.ToLower(giftName)
+	}
+	rt.Emit(domain.Event{
+		Platform: domain.PlatformKuaishou, Source: companionSource, Kind: domain.KindGift,
+		SourceID: sourceID, Descriptor: giftName, Item: giftName, Action: "赠送礼物",
+		User: user, Count: count, Amount: amount, Currency: "CNY",
+		OccurredAt: time.Now(), Metadata: metadata,
+	})
+}
+
+type companionGiftPair struct {
+	at     time.Time
+	source string
+	count  int
+}
+
+// pairCompanionGift prevents the same gift from being emitted twice when the
+// companion logs it once as GeneralGift and once as an assistant behavior.
+func (s *Source) pairCompanionGift(userID, giftID string, count int, source string) int {
+	if count <= 0 {
+		return 0
+	}
+	if s.companionGiftPairs == nil {
+		s.companionGiftPairs = map[string][]companionGiftPair{}
+	}
+	key := userID + ":" + giftID
+	now := time.Now()
+	pairs := s.companionGiftPairs[key]
+	remaining := count
+	for index := range pairs {
+		pair := &pairs[index]
+		if pair.count <= 0 || pair.source == source || now.Sub(pair.at) > 3*time.Second {
+			continue
+		}
+		matched := remaining
+		if pair.count < matched {
+			matched = pair.count
+		}
+		pair.count -= matched
+		remaining -= matched
+		if remaining == 0 {
+			break
+		}
+	}
+	kept := pairs[:0]
+	for _, pair := range pairs {
+		if pair.count > 0 {
+			kept = append(kept, pair)
+		}
+	}
+	pairs = kept
+	if remaining > 0 {
+		pairs = append(pairs, companionGiftPair{at: now, source: source, count: remaining})
+	}
+	if len(pairs) > 100 {
+		pairs = pairs[len(pairs)-100:]
+	}
+	s.companionGiftPairs[key] = pairs
+	return remaining
+}
+
+func (s *Source) handleCompanionBehaviorPayload(payload string, rt source.Runtime) {
+	if payload == "" {
+		return
+	}
+	var row map[string]any
+	if err := decodeJSON(payload, &row); err != nil {
+		s.logger.Debug("直播伴侣互动日志解析失败", "error", err)
+		return
+	}
+	s.emitCompanionBehavior(row, rt)
+}
+
+func (s *Source) emitCompanionBehavior(row map[string]any, rt source.Runtime) {
+	if row == nil {
+		return
+	}
+	id := companionID(valueAny(row, "behaviorId"))
+	if id == "" {
+		if message := mapAt(row, "message"); message != nil {
+			id = companionID(valueAny(message, "id"))
+		}
+	}
+	if id == "" || s.companionDuplicate("behavior", id) {
+		return
+	}
+	params := mapAt(row, "behaviorParams")
+	message := mapAt(row, "message")
+	userID := companionID(valueAny(params, "visitorId"))
+	texts := companionBehaviorTexts(message)
+	name := ""
+	if len(texts) > 0 {
+		name = texts[0]
+	}
+	if userID == "" {
+		userID = companionID(valueAny(params, "userId"))
+	}
+	user := domain.User{ID: userID, Name: name}
+	if user.ID == "" && user.Name == "" {
+		return
+	}
+	code := intField(row, "behaviorType")
+	if giftID := companionID(valueAny(params, "giftId")); giftID != "" &&
+		(intField(params, "giftCount") > 0 || strings.Contains(strings.ToUpper(id), "GIFT")) {
+		count := intField(params, "giftCount")
+		if count <= 0 {
+			count = 1
+		}
+		giftName := ""
+		if len(texts) > 1 {
+			giftName = cleanCompanionGiftText(texts[1])
+		}
+		count = s.pairCompanionGift(user.ID, giftID, count, "assistant")
+		if count <= 0 {
+			return
+		}
+		metadata := map[string]any{"companion": true, "behavior_id": id, "behavior_type": code}
+		s.emitCompanionGiftEvent(user, giftID, giftName, count, metadata, rt)
+		return
+	}
+	kind := ""
+	switch {
+	case code == 6 || strings.HasPrefix(id, "LIKE_BEHAVIOR_"):
+		kind = "like"
+	case code == 4 || strings.HasPrefix(id, "FOLLOW_BEHAVIOR_"):
+		kind = "follow"
+	case code == 28 || strings.HasPrefix(id, "ENTER_ROOM"):
+		kind = "enter"
+	}
+	if kind == "" {
+		return
+	}
+	metadata := map[string]any{"companion": true, "behavior_id": id, "behavior_type": code}
+	now := time.Now()
+	switch kind {
+	case "like":
+		rt.Emit(domain.Event{
+			Platform: domain.PlatformKuaishou, Source: companionSource, Kind: domain.KindInteraction,
+			SourceID: "like", Descriptor: "点赞直播间", Action: "点赞了直播间",
+			User: user, Count: 1, OccurredAt: now, Metadata: metadata,
+		})
+	case "follow":
+		rt.Emit(domain.Event{
+			Platform: domain.PlatformKuaishou, Source: companionSource, Kind: domain.KindInteraction,
+			SourceID: "follow", Descriptor: "关注主播", Action: "关注了主播",
+			User: user, Count: 1, OccurredAt: now, Metadata: metadata,
+		})
+	case "enter":
+		rt.Emit(domain.Event{
+			Platform: domain.PlatformKuaishou, Source: companionSource, Kind: domain.KindEnter,
+			SourceID: "enter:normal", Descriptor: "观众", Action: "进入直播间",
+			User: user, OccurredAt: now, Metadata: metadata,
+		})
+	}
+}
+
+func companionBehaviorTexts(message map[string]any) []string {
+	if message == nil {
+		return nil
+	}
+	segments, ok := message["segment"].([]any)
+	if !ok {
+		return nil
+	}
+	out := []string{}
+	for _, segment := range segments {
+		segmentMap, _ := segment.(map[string]any)
+		text := stringField(mapAt(segmentMap, "textSegment"), "text")
+		if text != "" {
+			out = append(out, text)
+		}
+	}
+	return out
+}
+
+func cleanCompanionGiftText(raw string) string {
+	raw = strings.TrimSpace(raw)
+	for _, prefix := range []string{"送出", "赠送", "送了"} {
+		raw = strings.TrimSpace(strings.TrimPrefix(raw, prefix))
+	}
+	for _, separator := range []string{"×", "x", "X"} {
+		index := strings.LastIndex(raw, separator)
+		if index <= 0 {
+			continue
+		}
+		suffix := strings.TrimSpace(raw[index+len(separator):])
+		if suffix == "" {
+			continue
+		}
+		onlyDigits := true
+		for _, ch := range suffix {
+			if ch < '0' || ch > '9' {
+				onlyDigits = false
+				break
+			}
+		}
+		if onlyDigits {
+			raw = strings.TrimSpace(raw[:index])
+			break
+		}
+	}
+	return raw
+}
+
+func companionUser(row map[string]any) domain.User {
+	user := domain.User{}
+	if nested, ok := toObject(valueAny(row, "user", "userInfo", "fromUser", "sender")); ok {
+		user.ID = firstNonEmpty(companionID(valueAny(nested, "userId", "id", "uid")), companionID(valueAny(row, "userId", "uid")))
+		user.Name = firstNonEmpty(stringField(nested, "userName", "nickName", "nickname", "name"), stringField(row, "userName", "nickName"))
+		user.Avatar = firstNonEmpty(stringField(nested, "headUrl", "avatar", "headImage"), stringField(row, "headUrl", "avatar"))
+	}
+	if user.Name == "" {
+		user.Name = stringField(row, "userName", "nickName", "nickname")
+	}
+	if user.ID == "" {
+		user.ID = companionID(valueAny(row, "userId", "uid"))
+	}
+	return user
+}
+
+func companionID(value any) string {
+	if object, ok := value.(map[string]any); ok && object != nil {
+		low, lowErr := strconv.ParseUint(stringField(object, "low"), 10, 64)
+		high, highErr := strconv.ParseUint(stringField(object, "high"), 10, 64)
+		if lowErr == nil && highErr == nil && (low != 0 || high != 0) {
+			return strconv.FormatUint((high<<32)|(low&0xffffffff), 10)
+		}
+	}
+	return stringField(map[string]any{"value": value}, "value")
+}
+
+func (s *Source) companionDuplicate(kind, id string) bool {
+	if strings.TrimSpace(id) == "" {
+		return false
+	}
+	if s.companionSeen == nil {
+		s.companionSeen = map[string]bool{}
+	}
+	key := kind + ":" + id
+	if s.companionSeen[key] {
+		return true
+	}
+	if len(s.companionSeen) > 20000 {
+		s.companionSeen = map[string]bool{}
+	}
+	s.companionSeen[key] = true
+	return false
+}

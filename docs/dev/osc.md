@@ -23,7 +23,8 @@ OSC 地址为 `<address_prefix><param>`，默认前缀 `/avatar/parameters/`。
 - `platforms`：平台数组；为空表示不限平台，配置页要求至少选择一项。
 - `kind`：单个消息类型；为空时匹配全部类型，配置页要求选择一种。
 - `content_regex`：普通弹幕必填，按内容正则触发；付费置顶可选，留空表示任意付费置顶。Go RE2 语法。
-- `mapping_id`：指定消息样式 ID，为空则不限。
+- `mapping_name`：按显示名称匹配，同名样式会一起命中；为空则不限。
+- `mapping_id`：旧规则已保存的样式 ID；`mapping_name` 为空时才使用它，不会在启动时自动回填名称。
 - `min_amount` / `max_amount`：金额范围，0 表示该方向不限。
 - `enabled`：关闭后不匹配。
 

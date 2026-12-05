@@ -35,7 +35,9 @@ export interface AppConfig {
     };
     kuaishou: {
       enabled: boolean;
-      method: 'web' | 'relay';
+      method: 'web' | 'companion' | 'relay';
+      executable: string;
+      inject: boolean;
       room: string;
       cookie: string;
       relay_url: string;
@@ -91,6 +93,7 @@ export interface WebHighlightRule {
   platforms: string[];
   kind: string;
   mapping_id: string;
+  mapping_name: string;
   content_regex: string;
   min_amount: number;
   max_amount: number;
@@ -104,6 +107,7 @@ export interface OSCRule {
   kind: string;
   content_regex: string;
   mapping_id: string;
+  mapping_name: string;
   param: string;
   value_type: OSCRuleValueType;
   value: string;
@@ -127,6 +131,7 @@ export interface WebhookRule {
   kind: string;
   content_regex: string;
   mapping_id: string;
+  mapping_name: string;
   min_amount: number;
   max_amount: number;
   url: string;

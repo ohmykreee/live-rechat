@@ -261,3 +261,30 @@ func TestSeedGiftCatalogKeepsMappingID(t *testing.T) {
 		t.Fatalf("gift did not reuse catalog mapping: %+v", messages[0].Mapping)
 	}
 }
+
+func TestSeedGiftCatalogAllowsDuplicateNames(t *testing.T) {
+	engine, _ := newTestEngine(t)
+	ctx := context.Background()
+	items := []domain.GiftItem{
+		{Platform: domain.PlatformBilibili, SourceID: "101", Name: "辣条", Price: 0.1, Currency: "CNY"},
+		{Platform: domain.PlatformBilibili, SourceID: "102", Name: "辣条", Price: 0.2, Currency: "CNY"},
+	}
+	if err := engine.SeedGiftCatalog(ctx, domain.PlatformBilibili, items); err != nil {
+		t.Fatal(err)
+	}
+	first, _, err := engine.store.EnsureMapping(ctx, store.MappingInput{
+		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "101", Descriptor: "辣条",
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, _, err := engine.store.EnsureMapping(ctx, store.MappingInput{
+		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "102", Descriptor: "辣条",
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.ID == second.ID || first.Name != second.Name {
+		t.Fatalf("duplicate gift names should keep separate IDs: %+v %+v", first, second)
+	}
+}

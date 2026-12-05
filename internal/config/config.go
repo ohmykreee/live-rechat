@@ -91,7 +91,9 @@ type BilibiliConfig struct {
 
 type KuaishouConfig struct {
 	Enabled    bool   `toml:"enabled" json:"enabled"`
-	Method     string `toml:"method" json:"method"` // web | relay
+	Method     string `toml:"method" json:"method"` // web | companion | relay
+	Executable string `toml:"executable" json:"executable"`
+	Inject     bool   `toml:"inject" json:"inject"`
 	Room       string `toml:"room" json:"room"`
 	Cookie     string `toml:"cookie" json:"cookie"`
 	RelayURL   string `toml:"relay_url" json:"relay_url"`
@@ -148,6 +150,7 @@ type WebHighlightRule struct {
 	Platforms    []string `toml:"platforms,omitempty" json:"platforms"`
 	Kind         string   `toml:"kind,omitempty" json:"kind"`
 	MappingID    string   `toml:"mapping_id" json:"mapping_id"`
+	MappingName  string   `toml:"mapping_name,omitempty" json:"mapping_name"`
 	ContentRegex string   `toml:"content_regex,omitempty" json:"content_regex"`
 	MinAmount    float64  `toml:"min_amount" json:"min_amount"`
 	MaxAmount    float64  `toml:"max_amount" json:"max_amount"`
@@ -169,6 +172,7 @@ type OSCRule struct {
 	Kind         string   `toml:"kind,omitempty" json:"kind"`
 	ContentRegex string   `toml:"content_regex,omitempty" json:"content_regex"`
 	MappingID    string   `toml:"mapping_id" json:"mapping_id"`
+	MappingName  string   `toml:"mapping_name,omitempty" json:"mapping_name"`
 	Param        string   `toml:"param" json:"param"`
 	ValueType    string   `toml:"value_type" json:"value_type"` // bool | int | float
 	Value        string   `toml:"value" json:"value"`
@@ -195,6 +199,7 @@ type WebhookRule struct {
 	Kind         string   `toml:"kind,omitempty" json:"kind"`
 	ContentRegex string   `toml:"content_regex,omitempty" json:"content_regex"`
 	MappingID    string   `toml:"mapping_id" json:"mapping_id"`
+	MappingName  string   `toml:"mapping_name,omitempty" json:"mapping_name"`
 	MinAmount    float64  `toml:"min_amount" json:"min_amount"`
 	MaxAmount    float64  `toml:"max_amount" json:"max_amount"`
 	URL          string   `toml:"url" json:"url"`
@@ -570,6 +575,7 @@ func normalize(cfg *Config) {
 	if cfg.Sources.Kuaishou.Method == "" {
 		cfg.Sources.Kuaishou.Method = "web"
 	}
+	cfg.Sources.Kuaishou.Executable = strings.TrimSpace(cfg.Sources.Kuaishou.Executable)
 	if cfg.Sources.Kuaishou.RelayURL == "" {
 		cfg.Sources.Kuaishou.RelayURL = "ws://127.0.0.1:8888"
 	}
@@ -627,6 +633,7 @@ func normalize(cfg *Config) {
 		}
 		rule.Platforms = normalizePlatforms(rule.Platforms)
 		rule.Kind = strings.TrimSpace(rule.Kind)
+		rule.MappingName = strings.TrimSpace(rule.MappingName)
 	}
 	if cfg.Consumers.OSC.Host == "" {
 		cfg.Consumers.OSC.Host = "127.0.0.1"
@@ -647,6 +654,7 @@ func normalize(cfg *Config) {
 		}
 		rule.Platforms = normalizePlatforms(rule.Platforms)
 		rule.Kind = strings.TrimSpace(rule.Kind)
+		rule.MappingName = strings.TrimSpace(rule.MappingName)
 		if rule.ValueType == "" {
 			rule.ValueType = "bool"
 		}
@@ -669,6 +677,7 @@ func normalize(cfg *Config) {
 		}
 		rule.Platforms = normalizePlatforms(rule.Platforms)
 		rule.Kind = strings.TrimSpace(rule.Kind)
+		rule.MappingName = strings.TrimSpace(rule.MappingName)
 		rule.URL = strings.TrimSpace(rule.URL)
 	}
 	if cfg.Browser.LoginTimeoutMS <= 0 {
@@ -806,8 +815,8 @@ func (c Config) Validate() error {
 	}
 	kuaishou := c.Sources.Kuaishou
 	if kuaishou.Enabled {
-		if kuaishou.Method != "web" && kuaishou.Method != "relay" {
-			problems = append(problems, "快手采集方式需为直连或转发服务")
+		if kuaishou.Method != "web" && kuaishou.Method != "companion" && kuaishou.Method != "relay" {
+			problems = append(problems, "快手采集方式需为直连、直播伴侣或转发服务")
 		}
 		if kuaishou.Method == "web" && strings.TrimSpace(kuaishou.Room) == "" {
 			problems = append(problems, "开启快手直连前请填写直播间地址或快手号")

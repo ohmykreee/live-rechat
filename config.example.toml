@@ -49,8 +49,12 @@ user_agent = ""
 
 [sources.kuaishou]
 enabled = false
-# web：直连直播间；relay：接收转发服务。
-method = "relay"
+# web：直连直播间；companion：读取快手直播伴侣；relay：接收转发服务。
+method = "companion"
+# companion 模式留空时自动探测；也可以填写 kwailive.exe 的完整路径。
+executable = ""
+# companion 模式是否通过注入读取；开启后启动按钮会附加调试参数。
+inject = false
 room = ""
 cookie = ""
 relay_url = "ws://127.0.0.1:8888"
@@ -108,6 +112,8 @@ enabled = false
 platforms = ["bilibili", "kuaishou"]
 kind = "gift"
 mapping_id = ""
+# 按显示名称匹配；同名样式会一起命中。留空表示不限样式。
+mapping_name = ""
 content_regex = ""
 min_amount = 0
 max_amount = 0
@@ -127,6 +133,8 @@ enabled = false
 platforms = ["bilibili", "kuaishou"]
 kind = "gift"
 mapping_id = ""
+# 按显示名称匹配；同名样式会一起命中。留空表示不限样式。
+mapping_name = ""
 param = "GiftTrigger"
 value_type = "bool"
 value = "true"
@@ -148,6 +156,8 @@ enabled = false
 platforms = ["bilibili", "kuaishou"]
 kind = "gift"
 mapping_id = ""
+# 按显示名称匹配；同名样式会一起命中。留空表示不限样式。
+mapping_name = ""
 content_regex = ""
 min_amount = 10
 max_amount = 0

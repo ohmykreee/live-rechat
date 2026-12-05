@@ -88,6 +88,10 @@ export const api = {
     request<{ ok: boolean }>(`/api/mappings/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   restartSource: (id: string) =>
     request<unknown>(`/api/sources/${encodeURIComponent(id)}/restart`, { method: 'POST' }),
+  openKuaishouCompanion: () =>
+    request<{ ok: boolean; executable: string; started: boolean }>('/api/sources/kuaishou/companion/open', {
+      method: 'POST'
+    }),
   testOSC: (rule: OSCRule) =>
     request<{ ok: boolean }>('/api/consumers/osc/test', {
       method: 'POST',

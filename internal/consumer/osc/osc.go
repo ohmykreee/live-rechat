@@ -264,7 +264,7 @@ func compileRules(cfg config.OSCConfig) ([]compiledRule, error) {
 		out = append(out, compiledRule{
 			OSCRule: rule, value: value, resetValue: reset, address: address,
 			match: matcher.Rule{
-				Platforms: rule.Platforms, Kind: rule.Kind, MappingID: rule.MappingID,
+				Platforms: rule.Platforms, Kind: rule.Kind, MappingID: rule.MappingID, MappingName: rule.MappingName,
 				ContentRegex: contentRegex, MinAmount: rule.MinAmount, MaxAmount: rule.MaxAmount,
 			},
 		})

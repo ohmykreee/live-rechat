@@ -30,6 +30,20 @@ func TestDefaultConfigIsValid(t *testing.T) {
 	}
 }
 
+func TestKuaishouCompanionConfig(t *testing.T) {
+	cfg := Default()
+	cfg.Sources.Kuaishou.Enabled = true
+	cfg.Sources.Kuaishou.Method = "companion"
+	cfg.Sources.Kuaishou.Executable = `C:\Program Files\KwaiLive\bin\5.174.0.4155\kwailive.exe`
+	normalize(&cfg)
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("companion config should be valid: %v", err)
+	}
+	if cfg.Sources.Kuaishou.Executable == "" {
+		t.Fatal("companion executable was lost")
+	}
+}
+
 func TestValidation(t *testing.T) {
 	tests := []struct {
 		name   string

@@ -39,8 +39,9 @@
   const availableMappings = $derived(selectableMappings(mappings, rule.platforms, rule.kind));
 
   function clearUnavailableMapping(): void {
-    if (!rule.mapping_id) return;
-    if (!availableMappings.some((mapping) => mapping.id === rule.mapping_id)) {
+    if (!rule.mapping_name) return;
+    if (!availableMappings.some((mapping) => mapping.name === rule.mapping_name)) {
+      rule.mapping_name = '';
       rule.mapping_id = '';
     }
   }
@@ -147,10 +148,12 @@
           <Label for="rule-mapping">{t('consumers.osc.ruleMapping')}</Label>
           <MappingSelect
             id="rule-mapping"
-            bind:value={rule.mapping_id}
+            bind:value={rule.mapping_name}
+            onchange={() => (rule.mapping_id = '')}
             {mappings}
             platforms={rule.platforms}
             kind={rule.kind}
+            legacyId={rule.mapping_id}
             anyLabel={t('consumers.osc.mappingAny')}
           />
           <p class="text-xs text-muted-foreground">

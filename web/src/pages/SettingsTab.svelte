@@ -61,6 +61,7 @@
     const value = t(key);
     const fallback: Record<string, string> = {
       web: t('method.bilibili.web'),
+      companion: t('method.kuaishou.companion'),
       relay: t('method.kuaishou.relay'),
       official: t('method.bilibili.official'),
       demo: t('method.demo.demo')

@@ -18,15 +18,30 @@
     platforms: string[];
     kind: string;
     anyLabel: string;
+    legacyId?: string;
+    onchange?: (value: string) => void;
   };
 
-  let { id, value = $bindable(''), mappings, platforms, kind, anyLabel }: Props = $props();
+  let { id, value = $bindable(''), mappings, platforms, kind, anyLabel, legacyId = '', onchange }: Props = $props();
   let open = $state(false);
   let query = $state('');
 
-  const options = $derived(selectableMappings(mappings, platforms, kind));
-  const filtered = $derived(filterMappings(options, query));
-  const selectedLabel = $derived(mappings.find((mapping) => mapping.id === value)?.name || anyLabel);
+  const options = $derived(uniqueByName(selectableMappings(mappings, platforms, kind)));
+  const filtered = $derived(uniqueByName(filterMappings(options, query)));
+  const selectedLabel = $derived(
+    mappings.find((mapping) => mapping.name === value)?.name ||
+      mappings.find((mapping) => mapping.id === legacyId)?.name ||
+      anyLabel
+  );
+
+  function uniqueByName(items: Mapping[]): Mapping[] {
+    const seen = new Set<string>();
+    return items.filter((mapping) => {
+      if (seen.has(mapping.name)) return false;
+      seen.add(mapping.name);
+      return true;
+    });
+  }
 
   $effect(() => {
     if (!open) query = '';
@@ -34,6 +49,7 @@
 
   function change(next: string): void {
     value = next === '__any__' ? '' : next;
+    onchange?.(value);
   }
 </script>
 
@@ -52,8 +68,8 @@
       />
     </div>
     <SelectItem value="__any__" label={anyLabel}>{anyLabel}</SelectItem>
-    {#each filtered as mapping (mapping.id)}
-      <SelectItem value={mapping.id} label={mapping.name}>{mapping.name}</SelectItem>
+    {#each filtered as mapping (mapping.name)}
+      <SelectItem value={mapping.name} label={mapping.name}>{mapping.name}</SelectItem>
     {:else}
       <div class="px-2 py-1.5 text-xs text-muted-foreground">{t('common.noMatchingStyles')}</div>
     {/each}

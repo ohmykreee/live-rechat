@@ -3,6 +3,7 @@ package kuaishou
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/ohmykreee/live-rechat/internal/domain"
 	"github.com/ohmykreee/live-rechat/internal/source"
@@ -10,6 +11,8 @@ import (
 
 type Config struct {
 	Method     string
+	Executable string
+	Inject     bool
 	Room       string
 	Cookie     string
 	RelayURL   string
@@ -17,9 +20,15 @@ type Config struct {
 }
 
 type Source struct {
-	cfg    Config
-	logger *slog.Logger
-	gifts  giftCatalog
+	cfg                   Config
+	logger                *slog.Logger
+	gifts                 giftCatalog
+	companionSeen         map[string]bool
+	companionGiftTotals   map[string]int
+	companionGiftPairs    map[string][]companionGiftPair
+	companionInjectCombos map[string]int
+	companionInjectSeen   map[[32]byte]time.Time
+	companionCatalogDone  bool
 }
 
 func New(cfg Config, logger *slog.Logger) *Source {
@@ -39,6 +48,11 @@ func (s *Source) Run(ctx context.Context, rt source.Runtime) error {
 		return s.runWeb(ctx, rt)
 	case "relay":
 		return s.runRelay(ctx, rt)
+	case "companion":
+		if s.cfg.Inject {
+			return s.runCompanionInjection(ctx, rt)
+		}
+		return s.runCompanion(ctx, rt)
 	default:
 		return source.ErrNotConfigured
 	}

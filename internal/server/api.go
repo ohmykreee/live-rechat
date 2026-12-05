@@ -166,6 +166,19 @@ func (s *Server) handleRestartSource(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
+func (s *Server) handleOpenKuaishouCompanion(w http.ResponseWriter, _ *http.Request) {
+	executable, started, err := s.app.OpenKuaishouCompanion()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "companion_open_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":         true,
+		"executable": executable,
+		"started":    started,
+	})
+}
+
 func (s *Server) handleOSCTest(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		RuleID string `json:"rule_id"`

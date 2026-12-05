@@ -4,6 +4,7 @@ package matcher
 
 import (
 	"regexp"
+	"strings"
 
 	"github.com/ohmykreee/live-rechat/internal/domain"
 )
@@ -16,6 +17,7 @@ type Rule struct {
 	Platforms    []string
 	Kind         string
 	MappingID    string
+	MappingName  string
 	ContentRegex *regexp.Regexp
 	MinAmount    float64
 	MaxAmount    float64
@@ -38,7 +40,11 @@ func (r Rule) Match(message domain.Message) bool {
 			return false
 		}
 	}
-	if r.MappingID != "" {
+	if name := strings.TrimSpace(r.MappingName); name != "" {
+		if message.Mapping == nil || strings.TrimSpace(message.Mapping.Name) != name {
+			return false
+		}
+	} else if r.MappingID != "" {
 		if message.Mapping == nil || message.Mapping.ID != r.MappingID {
 			return false
 		}

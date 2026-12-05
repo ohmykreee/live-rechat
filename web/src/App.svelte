@@ -43,6 +43,7 @@
   let saving = $state(false);
   let restartRequired = $state<string[]>([]);
   let loginPending = $state<'' | 'bilibili' | 'kuaishou'>('');
+  let companionPending = $state(false);
   let toasts = $state<Toast[]>([]);
   let toastSeq = 0;
   let systemDark = $state(window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -157,6 +158,22 @@
     }
   }
 
+  async function openCompanion(): Promise<void> {
+    if (companionPending) return;
+    companionPending = true;
+    notify('info', t('toast.companionOpening'));
+    try {
+      await api.openKuaishouCompanion();
+      notify('success', t('toast.companionOpened'));
+      await pollState();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      notify('error', t('toast.actionFailed', { message }));
+    } finally {
+      companionPending = false;
+    }
+  }
+
   function openOverlay(): void {
     window.open('/overlay', '_blank', 'noopener');
   }
@@ -267,7 +284,7 @@
         </TabsList>
 
         <TabsContent value="platforms">
-          <InputTab {config} {liveState} {loginPending} onLogin={login} {notify} />
+          <InputTab {config} {liveState} {loginPending} {companionPending} {dirty} onLogin={login} onOpenCompanion={openCompanion} {notify} />
         </TabsContent>
         <TabsContent value="styles">
           <MiddlewareTab {config} {notify} />

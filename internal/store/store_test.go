@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -182,5 +183,56 @@ func TestGiftCatalogKeepsRemovedGifts(t *testing.T) {
 	}
 	if len(got) != 2 {
 		t.Fatalf("removed gift should be retained: %#v", got)
+	}
+}
+
+func TestMappingsAllowDuplicateNames(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	first, _, err := s.EnsureMapping(ctx, MappingInput{
+		Platform: domain.PlatformBilibili, Kind: domain.KindGift,
+		SourceKey: "gift-1", Descriptor: "相同礼物",
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, _, err := s.EnsureMapping(ctx, MappingInput{
+		Platform: domain.PlatformBilibili, Kind: domain.KindGift,
+		SourceKey: "gift-2", Descriptor: "相同礼物",
+	}, nil)
+	if err != nil {
+		t.Fatalf("duplicate display name should be allowed: %v", err)
+	}
+	if first.ID == second.ID || first.Name != second.Name {
+		t.Fatalf("unexpected duplicate mappings: first=%+v second=%+v", first, second)
+	}
+}
+
+func TestOldUniqueNameSchemaIsRejected(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`CREATE TABLE mappings (
+		id TEXT PRIMARY KEY,
+		platform TEXT NOT NULL,
+		kind TEXT NOT NULL,
+		source_key TEXT NOT NULL,
+		name TEXT NOT NULL UNIQUE,
+		color TEXT NOT NULL,
+		text_template TEXT NOT NULL,
+		builtin INTEGER NOT NULL DEFAULT 0,
+		auto_generated INTEGER NOT NULL DEFAULT 0,
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL
+	)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = db.Close()
+	_, err = Open(path)
+	if err == nil || !strings.Contains(err.Error(), "旧开发数据库") {
+		t.Fatalf("expected old database rejection, got %v", err)
 	}
 }

@@ -27,7 +27,7 @@ source.Manager
 | `internal/domain` | `Event`、`Message`、`Mapping`、`Present`、`RoomStats`、显示模板渲染 |
 | `internal/source` | `Source` 接口、按配置启停、断线重连与状态 |
 | `internal/source/bilibili` | 哔哩哔哩直连与官方身份码、协议解析、礼物目录 |
-| `internal/source/kuaishou` | 快手直连、转发服务、礼物目录 |
+| `internal/source/kuaishou` | 快手直连、直播伴侣、转发服务、礼物目录 |
 | `internal/source/demo` | 仅用于开发和端到端测试的演示输入 |
 | `internal/pipeline` | 排序、样式解析、渲染、在场更新、历史、消费层分发 |
 | `internal/store` | SQLite：样式与礼物目录持久化 |

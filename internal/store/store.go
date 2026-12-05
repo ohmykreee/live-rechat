@@ -16,8 +16,7 @@ import (
 	"github.com/ohmykreee/live-rechat/internal/domain"
 )
 
-const schema = `
-CREATE TABLE IF NOT EXISTS mappings (
+const mappingsTableSQL = `CREATE TABLE IF NOT EXISTS mappings (
     id             TEXT PRIMARY KEY,
     platform       TEXT NOT NULL,
     kind           TEXT NOT NULL,
@@ -29,9 +28,10 @@ CREATE TABLE IF NOT EXISTS mappings (
     auto_generated INTEGER NOT NULL DEFAULT 0,
     created_at     TEXT NOT NULL,
     updated_at     TEXT NOT NULL,
-    UNIQUE(platform, kind, source_key),
-    UNIQUE(name)
-);
+    UNIQUE(platform, kind, source_key)
+);`
+
+const schema = mappingsTableSQL + `
 CREATE INDEX IF NOT EXISTS idx_mappings_platform_kind ON mappings(platform, kind);
 CREATE INDEX IF NOT EXISTS idx_mappings_name ON mappings(name);
 CREATE TABLE IF NOT EXISTS meta (
@@ -86,11 +86,75 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("无法设置数据库同步模式：%w", err)
 	}
-	if _, err := db.ExecContext(ctx, schema); err != nil {
+	if err := ensureSchema(ctx, db); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("无法准备消息样式：%w", err)
+		return nil, err
 	}
 	return &Store{db: db, path: path}, nil
+}
+
+func ensureSchema(ctx context.Context, db *sql.DB) error {
+	if _, err := db.ExecContext(ctx, schema); err != nil {
+		return fmt.Errorf("无法准备消息样式：%w", err)
+	}
+	unique, err := mappingsHaveUniqueName(ctx, db)
+	if err != nil {
+		return fmt.Errorf("无法检查消息样式结构：%w", err)
+	}
+	if unique {
+		return errors.New("当前开发数据库仍限制消息样式名称唯一；请删除旧开发数据库后重启")
+	}
+	return nil
+}
+
+func mappingsHaveUniqueName(ctx context.Context, db *sql.DB) (bool, error) {
+	rows, err := db.QueryContext(ctx, `PRAGMA index_list('mappings')`)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	type index struct {
+		name   string
+		unique bool
+	}
+	indexes := []index{}
+	for rows.Next() {
+		var seq, unique, partial int
+		var name, origin string
+		if err := rows.Scan(&seq, &name, &unique, &origin, &partial); err != nil {
+			return false, err
+		}
+		if unique != 0 {
+			indexes = append(indexes, index{name: name, unique: true})
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, err
+	}
+	for _, item := range indexes {
+		infoRows, err := db.QueryContext(ctx, `PRAGMA index_info('`+strings.ReplaceAll(item.name, "'", "''")+`')`)
+		if err != nil {
+			return false, err
+		}
+		columns := []string{}
+		for infoRows.Next() {
+			var seq, cid int
+			var name string
+			if err := infoRows.Scan(&seq, &cid, &name); err != nil {
+				_ = infoRows.Close()
+				return false, err
+			}
+			columns = append(columns, name)
+		}
+		_ = infoRows.Close()
+		if err := infoRows.Err(); err != nil {
+			return false, err
+		}
+		if len(columns) == 1 && strings.EqualFold(columns[0], "name") {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -124,15 +188,13 @@ func (s *Store) EnsureMapping(ctx context.Context, in MappingInput, seed func() 
 			if err == nil {
 				return created, true, nil
 			}
-			if !isUniqueNameError(err) {
-				return domain.Mapping{}, false, err
-			}
+			return domain.Mapping{}, false, err
 		}
 	}
 	for attempt := 0; attempt < 8; attempt++ {
 		now := time.Now().UTC()
 		id := mappingID(in.Platform, in.Kind, in.SourceKey, attempt)
-		name := generatedName(in, attempt)
+		name := generatedName(in)
 		color := PaletteColor(in.Platform, string(in.Kind), in.SourceKey)
 		template := domain.DefaultTemplate(in.Kind, in.Descriptor, in.Item, in.Action, in.Role)
 		m := domain.Mapping{
@@ -160,11 +222,11 @@ func (s *Store) EnsureMapping(ctx context.Context, in MappingInput, seed func() 
 			}
 			return m, true, nil
 		}
-		if !isUniqueNameError(err) && !isUniqueSourceError(err) {
+		if !isUniqueSourceError(err) {
 			return domain.Mapping{}, false, fmt.Errorf("无法创建消息样式：%w", err)
 		}
 	}
-	return domain.Mapping{}, false, errors.New("无法生成唯一消息样式，请换一个名称")
+	return domain.Mapping{}, false, errors.New("无法创建消息样式，请稍后重试")
 }
 
 func (s *Store) insertBuiltin(ctx context.Context, m domain.Mapping) (domain.Mapping, error) {
@@ -287,9 +349,6 @@ func (s *Store) UpdateMapping(ctx context.Context, id, name, color, template str
 		UPDATE mappings SET name = ?, color = ?, text_template = ?, updated_at = ?
 		WHERE id = ?`, name, color, template, formatTime(time.Now().UTC()), id)
 	if err != nil {
-		if isUniqueNameError(err) {
-			return domain.Mapping{}, errors.New("这个消息样式名称已经存在，请换一个名称")
-		}
 		return domain.Mapping{}, fmt.Errorf("无法保存消息样式：%w", err)
 	}
 	affected, _ := result.RowsAffected()
@@ -357,7 +416,7 @@ func (s *Store) Stats(ctx context.Context) (map[string]int, int, error) {
 // SeedBuiltin inserts a curated mapping only if that source key is absent.
 func (s *Store) SeedBuiltin(ctx context.Context, m domain.Mapping) error {
 	_, err := s.insertBuiltin(ctx, m)
-	if err != nil && (isUniqueNameError(err) || isUniqueSourceError(err)) {
+	if err != nil && isUniqueSourceError(err) {
 		return nil
 	}
 	return err
@@ -377,7 +436,7 @@ func mappingID(platform string, kind domain.Kind, sourceKey string, attempt int)
 	return "map_" + shortHash(platform+"|"+string(kind)+"|"+sourceKey+suffix, 10)
 }
 
-func generatedName(in MappingInput, attempt int) string {
+func generatedName(in MappingInput) string {
 	platform := PlatformName(in.Platform)
 	kind := KindName(in.Kind)
 	descriptor := strings.TrimSpace(in.Descriptor)
@@ -394,11 +453,7 @@ func generatedName(in MappingInput, attempt int) string {
 	if descriptor == "" {
 		descriptor = "未知" + kind + " " + randomHex(3)
 	}
-	name := platform + " · " + kind + " · " + descriptor
-	if attempt > 0 {
-		name += " · " + randomHex(2)
-	}
-	return name
+	return platform + " · " + kind + " · " + descriptor
 }
 
 func randomHex(bytesLen int) string {
@@ -593,10 +648,6 @@ func KindName(kind domain.Kind) string {
 	default:
 		return string(kind)
 	}
-}
-
-func isUniqueNameError(err error) bool {
-	return err != nil && strings.Contains(strings.ToLower(err.Error()), "unique") && strings.Contains(strings.ToLower(err.Error()), "name")
 }
 
 func isUniqueSourceError(err error) bool {
