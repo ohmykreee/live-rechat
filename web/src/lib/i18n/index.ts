@@ -138,7 +138,7 @@ export const messages = {
   "input.bilibili.appIdCreditPrefix": "开放平台应用编号与默认签名服务来自",
   "input.bilibili.appIdCreditProject": "copyliu/bililive_dm",
   "input.bilibili.appIdCreditSuffix": "，感谢该项目提供官方身份码接入参考。",
-  "input.bilibili.officialWarning": "官方通道通常不提供进场和在场信息，页面上会缺少这部分内容。",
+  "input.bilibili.officialWarning": "官方通道不提供在线人数，页面上会缺少这部分内容。",
   "input.bilibili.login": "登录哔哩哔哩",
   "input.bilibili.roomPlaceholder": "房间号或直播间链接",
   "input.bilibili.identityPlaceholder": "填写主播身份码",

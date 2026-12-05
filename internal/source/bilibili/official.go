@@ -43,6 +43,9 @@ func (s *Source) runOfficial(ctx context.Context, rt source.Runtime) error {
 	if err != nil {
 		return err
 	}
+	// Release the session on every exit path. The open platform limits how many
+	// sessions one room may start, so leaving them behind blocks reconnects.
+	defer s.endOfficialGame(client, info.Data.GameInfo.GameID)
 	catalogCtx, cancelCatalog := context.WithTimeout(ctx, 12*time.Second)
 	s.loadGiftCatalog(catalogCtx, client, info.Data.AnchorInfo.RoomID, rt)
 	cancelCatalog()
@@ -80,7 +83,7 @@ func (s *Source) runOfficial(ctx context.Context, rt source.Runtime) error {
 		return errors.New("无法向B站官方弹幕服务完成认证，请稍后重试")
 	}
 	rt.Connected(fmt.Sprintf("已连接 B 站官方直播间 %d（身份码）", info.Data.AnchorInfo.RoomID))
-	rt.Warn("官方身份码通道通常不提供进场与在场信息。")
+	rt.Warn("官方身份码通道不提供在线人数。")
 	s.logger.Info("B站官方身份码弹幕已连接", "room", info.Data.AnchorInfo.RoomID, "game_id", info.Data.GameInfo.GameID)
 
 	done := make(chan struct{})
@@ -116,21 +119,45 @@ func (s *Source) runOfficial(ctx context.Context, rt source.Runtime) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		pkt, err := readPacket(conn)
+		frame, err := readFrame(conn)
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
+			s.logger.Warn("B站官方弹幕读取失败", "error", err)
 			return errors.New("B站官方弹幕连接中断，正在自动重连")
 		}
-		if pkt.op != opCommand {
-			continue
-		}
-		s.logger.Debug("B站官方弹幕原文", "payload", truncate(string(pkt.body), 800))
-		for _, event := range decoder.parseRaw(pkt.body) {
-			rt.Emit(event)
+		packets := decodeLoose(frame)
+		for _, pkt := range packets {
+			if pkt.op != opCommand {
+				continue
+			}
+			switch openCommand(pkt.body) {
+			case "LIVE_OPEN_PLATFORM_LIVE_END":
+				s.logger.Info("B站直播已结束", "room", info.Data.AnchorInfo.RoomID)
+				return errors.New("B站直播已结束，等待主播重新开播")
+			case "LIVE_OPEN_PLATFORM_INTERACTION_END":
+				s.logger.Info("B站官方消息推送已结束", "room", info.Data.AnchorInfo.RoomID)
+				return errors.New("B站官方消息推送已结束，正在重新连接")
+			}
+			s.logger.Debug("B站官方弹幕原文", "payload", truncate(string(pkt.body), 800))
+			for _, event := range decoder.parseRaw(pkt.body) {
+				rt.Emit(event)
+			}
 		}
 	}
+}
+
+// openCommand decodes only the command name so control messages can be handled
+// before the regular parser sees them.
+func openCommand(body []byte) string {
+	var envelope struct {
+		Cmd string `json:"cmd"`
+	}
+	if err := json.Unmarshal(body, &envelope); err != nil {
+		return ""
+	}
+	return envelope.Cmd
 }
 
 func (s *Source) fetchOfficialStart(ctx context.Context, client *http.Client) (openStartResponse, error) {
@@ -245,6 +272,7 @@ func (s *Source) officialPlatformHeartbeat(ctx context.Context, client *http.Cli
 				continue
 			}
 			request.Header.Set("Content-Type", "application/json")
+			request.Header.Set("Accept", "application/json")
 			for key, values := range headers {
 				for _, value := range values {
 					request.Header.Set(key, value)
@@ -262,4 +290,37 @@ func (s *Source) officialPlatformHeartbeat(ctx context.Context, client *http.Cli
 			failed = false
 		}
 	}
+}
+
+// endOfficialGame tells the open platform that this session is over. It runs
+// with its own context because the connection context is already cancelled.
+func (s *Source) endOfficialGame(client *http.Client, gameID string) {
+	gameID = strings.TrimSpace(gameID)
+	if gameID == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	payload := map[string]any{"app_id": s.cfg.AppID, "game_id": gameID}
+	headers, err := s.sign(ctx, client, payload)
+	if err != nil {
+		return
+	}
+	raw, _ := json.Marshal(payload)
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://live-open.biliapi.com/v2/app/end", bytes.NewReader(raw))
+	if err != nil {
+		return
+	}
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Accept", "application/json")
+	for key, values := range headers {
+		for _, value := range values {
+			request.Header.Set(key, value)
+		}
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		return
+	}
+	_ = response.Body.Close()
 }

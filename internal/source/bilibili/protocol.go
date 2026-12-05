@@ -38,26 +38,28 @@ func encodePacket(version uint16, op int32, body []byte) []byte {
 	return buf
 }
 
-func readPacket(r io.Reader) (packet, error) {
+// readFrame reads one transport frame from a TCP connection. The returned
+// bytes still need to be decoded into packets.
+func readFrame(r io.Reader) ([]byte, error) {
 	header := make([]byte, headerLen)
 	if _, err := io.ReadFull(r, header); err != nil {
-		return packet{}, err
+		return nil, err
 	}
 	length := int(binary.BigEndian.Uint32(header[0:4]))
 	if length < headerLen || length > maxPacketSize {
-		return packet{}, fmt.Errorf("invalid packet length %d", length)
+		return nil, fmt.Errorf("invalid packet length %d", length)
 	}
-	ver := binary.BigEndian.Uint16(header[6:8])
-	op := int32(binary.BigEndian.Uint32(header[8:12]))
-	body := make([]byte, length-headerLen)
-	if _, err := io.ReadFull(r, body); err != nil {
-		return packet{}, err
+	frame := make([]byte, length)
+	copy(frame, header)
+	if _, err := io.ReadFull(r, frame[headerLen:]); err != nil {
+		return nil, err
 	}
-	return packet{version: ver, op: op, body: body}, nil
+	return frame, nil
 }
 
 // decodeFrame expands every packet in one transport frame, including nested
-// packets produced by zlib/brotli compression.
+// packets produced by zlib/brotli compression. A malformed compressed body is
+// an error, which is what the web channel expects.
 func decodeFrame(frame []byte) ([]packet, error) {
 	var out []packet
 	if err := decodeInto(frame, &out, 0); err != nil {
@@ -78,42 +80,81 @@ func decodeInto(data []byte, out *[]packet, depth int) error {
 			}
 			return fmt.Errorf("invalid packet frame length %d", length)
 		}
-		ver := binary.BigEndian.Uint16(data[4+2 : 4+4])
+		version := binary.BigEndian.Uint16(data[6:8])
 		op := int32(binary.BigEndian.Uint32(data[8:12]))
 		body := data[headerLen:length]
 		data = data[length:]
-		switch ver {
-		case 2:
-			raw, err := zlib.NewReader(bytes.NewReader(body))
+		switch version {
+		case 2, 3:
+			expanded, err := inflate(version, body)
 			if err != nil {
-				return fmt.Errorf("decompress zlib packet: %w", err)
-			}
-			expanded, readErr := io.ReadAll(io.LimitReader(raw, maxPacketSize))
-			closeErr := raw.Close()
-			if readErr != nil {
-				return fmt.Errorf("read zlib packet: %w", readErr)
-			}
-			if closeErr != nil {
-				return fmt.Errorf("close zlib packet: %w", closeErr)
-			}
-			if err := decodeInto(expanded, out, depth+1); err != nil {
-				return err
-			}
-		case 3:
-			raw := brotli.NewReader(bytes.NewReader(body))
-			expanded, err := io.ReadAll(io.LimitReader(raw, maxPacketSize))
-			if err != nil {
-				return fmt.Errorf("decompress brotli packet: %w", err)
+				return fmt.Errorf("decompress packet version %d: %w", version, err)
 			}
 			if err := decodeInto(expanded, out, depth+1); err != nil {
 				return err
 			}
 		default:
-			*out = append(*out, packet{version: ver, op: op, body: body})
+			*out = append(*out, packet{version: version, op: op, body: body})
 		}
 	}
 	if len(data) != 0 {
 		return errors.New("truncated packet frame")
 	}
 	return nil
+}
+
+func inflate(version uint16, body []byte) ([]byte, error) {
+	switch version {
+	case 2:
+		reader, err := zlib.NewReader(bytes.NewReader(body))
+		if err != nil {
+			return nil, err
+		}
+		expanded, readErr := io.ReadAll(io.LimitReader(reader, maxPacketSize))
+		closeErr := reader.Close()
+		if readErr != nil {
+			return nil, readErr
+		}
+		if closeErr != nil {
+			return nil, closeErr
+		}
+		return expanded, nil
+	case 3:
+		return io.ReadAll(io.LimitReader(brotli.NewReader(bytes.NewReader(body)), maxPacketSize))
+	default:
+		return nil, errors.New("packet is not compressed")
+	}
+}
+
+// decodeLoose is used by the official channel, which marks some control
+// packets as compressed even though their body is a plain count. Only command
+// packets are expanded; a failed decompression falls back to the raw body so
+// one unusual control frame cannot break the session.
+func decodeLoose(frame []byte) []packet {
+	return decodeLooseInto(frame, 0)
+}
+
+func decodeLooseInto(frame []byte, depth int) []packet {
+	if depth > 4 {
+		return nil
+	}
+	var out []packet
+	for len(frame) >= headerLen {
+		length := int(binary.BigEndian.Uint32(frame[0:4]))
+		if length < headerLen || length > len(frame) || length > maxPacketSize {
+			return out
+		}
+		version := binary.BigEndian.Uint16(frame[6:8])
+		op := int32(binary.BigEndian.Uint32(frame[8:12]))
+		body := frame[headerLen:length]
+		frame = frame[length:]
+		if op == opCommand && (version == 2 || version == 3) {
+			if expanded, err := inflate(version, body); err == nil {
+				out = append(out, decodeLooseInto(expanded, depth+1)...)
+				continue
+			}
+		}
+		out = append(out, packet{version: version, op: op, body: body})
+	}
+	return out
 }

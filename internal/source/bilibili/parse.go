@@ -28,6 +28,10 @@ func (p *parser) parseRaw(raw []byte) []domain.Event {
 	if cmd == "" {
 		return nil
 	}
+	// Some commands carry a colon-suffixed variant, e.g. DANMU_MSG:4:0:2:2:2:0.
+	if index := strings.IndexByte(cmd, ':'); index > 0 {
+		cmd = cmd[:index]
+	}
 	if strings.HasPrefix(cmd, "DANMU_MSG") {
 		return p.danmu(root)
 	}
@@ -48,6 +52,18 @@ func (p *parser) parseRaw(raw []byte) []domain.Event {
 		return p.like(root)
 	case "ONLINE_RANK_COUNT":
 		return p.onlineStats(root)
+	case "LIVE_OPEN_PLATFORM_DM":
+		return p.openDanmu(root)
+	case "LIVE_OPEN_PLATFORM_SEND_GIFT":
+		return p.openGift(root)
+	case "LIVE_OPEN_PLATFORM_GUARD":
+		return p.openGuard(root)
+	case "LIVE_OPEN_PLATFORM_SUPER_CHAT":
+		return p.openSuperChat(root)
+	case "LIVE_OPEN_PLATFORM_LIKE":
+		return p.openLike(root)
+	case "LIVE_OPEN_PLATFORM_LIVE_ROOM_ENTER", "LIVE_OPEN_PLATFORM_ENTER_ROOM":
+		return p.openEnter(root)
 	default:
 		return nil
 	}

@@ -267,6 +267,176 @@ func TestParseOnlineStats(t *testing.T) {
 	}
 }
 
+func TestParseOpenPlatformDanmaku(t *testing.T) {
+	p := newParser("official")
+	p.now = func() time.Time { return time.Unix(1700000000, 0) }
+	raw := []byte(`{
+		"cmd": "LIVE_OPEN_PLATFORM_DM",
+		"data": {
+			"room_id": 13611497,
+			"uid": 0,
+			"open_id": "open-1",
+			"union_id": "U_1",
+			"uname": "官方弹幕用户",
+			"msg": "晚上好",
+			"msg_id": "m1",
+			"fans_medal_level": 7,
+			"fans_medal_name": "粉丝牌",
+			"fans_medal_wearing_status": true,
+			"guard_level": 3,
+			"timestamp": 1700000001,
+			"uface": "https://example.test/face.png",
+			"dm_type": 0,
+			"is_admin": 1
+		}
+	}`)
+	events := p.parseRaw(raw)
+	if len(events) != 1 {
+		t.Fatalf("expected one event, got %d", len(events))
+	}
+	event := events[0]
+	if event.Kind != domain.KindMessage || event.Content != "晚上好" || event.Source != "official" {
+		t.Fatalf("unexpected event: %+v", event)
+	}
+	if event.User.ID != "open-1" || event.User.Name != "官方弹幕用户" {
+		t.Fatalf("unexpected user: %+v", event.User)
+	}
+	if event.User.RoleLabel != "房管 · 舰长 · 粉丝牌 7" {
+		t.Fatalf("unexpected role label %q", event.User.RoleLabel)
+	}
+	if event.Metadata["msg_id"] != "m1" {
+		t.Fatalf("missing message id: %+v", event.Metadata)
+	}
+}
+
+func TestParseOpenPlatformGiftAndGuard(t *testing.T) {
+	p := newParser("official")
+	giftRaw := []byte(`{
+		"cmd": "LIVE_OPEN_PLATFORM_SEND_GIFT",
+		"data": {
+			"room_id": 1, "open_id": "open-2", "uname": "送礼人",
+			"gift_id": 31036, "gift_name": "辣条", "gift_num": 2,
+			"price": 100, "r_price": 100, "paid": true,
+			"fans_medal_level": 9, "fans_medal_name": "粉丝牌", "guard_level": 3,
+			"timestamp": 1700000002, "msg_id": "g1",
+			"combo_info": {"combo_id": "c1"}
+		}
+	}`)
+	events := p.parseRaw(giftRaw)
+	if len(events) != 1 {
+		t.Fatalf("expected gift, got %d", len(events))
+	}
+	gift := events[0]
+	if gift.Kind != domain.KindGift || gift.SourceID != "31036" || gift.Item != "辣条" || gift.Count != 2 {
+		t.Fatalf("unexpected gift: %+v", gift)
+	}
+	if gift.Amount != 0.2 || gift.Currency != "CNY" {
+		t.Fatalf("unexpected gift amount %v %s", gift.Amount, gift.Currency)
+	}
+	if gift.Metadata["combo_id"] != "c1" {
+		t.Fatalf("missing combo id: %+v", gift.Metadata)
+	}
+
+	freeRaw := []byte(`{"cmd":"LIVE_OPEN_PLATFORM_SEND_GIFT","data":{"open_id":"open-3","uname":"白嫖党","gift_id":1,"gift_name":"小心心","gift_num":5,"price":100,"paid":false}}`)
+	free := p.parseRaw(freeRaw)
+	if len(free) != 1 || free[0].Amount != 0 {
+		t.Fatalf("free gift should cost nothing: %+v", free)
+	}
+
+	guardRaw := []byte(`{
+		"cmd": "LIVE_OPEN_PLATFORM_GUARD",
+		"data": {
+			"user_info": {"uid": 0, "open_id": "open-4", "uname": "上舰人", "uface": ""},
+			"guard_level": 3, "guard_num": 1, "guard_unit": "月", "price": 198000,
+			"fans_medal_level": 24, "fans_medal_name": "粉丝牌",
+			"timestamp": 1700000003, "room_id": 1, "msg_id": "gd1"
+		}
+	}`)
+	guards := p.parseRaw(guardRaw)
+	if len(guards) != 1 {
+		t.Fatalf("expected guard, got %d", len(guards))
+	}
+	guard := guards[0]
+	if guard.Kind != domain.KindMembership || guard.SourceID != "guard:3" || guard.Role != "舰长" {
+		t.Fatalf("unexpected guard: %+v", guard)
+	}
+	if guard.Amount != 198 || guard.User.ID != "open-4" || guard.User.Name != "上舰人" {
+		t.Fatalf("unexpected guard payload: %+v", guard)
+	}
+}
+
+func TestParseOpenPlatformSuperChatAndLike(t *testing.T) {
+	p := newParser("official")
+	scRaw := []byte(`{
+		"cmd": "LIVE_OPEN_PLATFORM_SUPER_CHAT",
+		"data": {
+			"room_id": 1, "open_id": "open-5", "uname": "醒目留言人", "uface": "",
+			"message_id": 123, "message": "加油", "rmb": 30,
+			"timestamp": 1700000004, "start_time": 1700000000, "end_time": 1700000060,
+			"guard_level": 2, "fans_medal_level": 6, "fans_medal_name": "粉丝牌", "msg_id": "sc1"
+		}
+	}`)
+	events := p.parseRaw(scRaw)
+	if len(events) != 1 {
+		t.Fatalf("expected super chat, got %d", len(events))
+	}
+	sc := events[0]
+	if sc.Kind != domain.KindPaidTop || sc.SourceID != "super_chat" || sc.Content != "加油" {
+		t.Fatalf("unexpected super chat: %+v", sc)
+	}
+	if sc.Amount != 30 || sc.Currency != "CNY" || sc.Count != 1 {
+		t.Fatalf("unexpected super chat amount: %+v", sc)
+	}
+	if sc.Metadata["duration"] != int64(60) || sc.Metadata["message_id"] != "123" {
+		t.Fatalf("unexpected super chat metadata: %+v", sc.Metadata)
+	}
+
+	likeRaw := []byte(`{
+		"cmd": "LIVE_OPEN_PLATFORM_LIKE",
+		"data": {"open_id": "open-6", "uname": "点赞人", "like_count": 5, "like_text": "为主播点赞了", "timestamp": 1700000005, "msg_id": "l1"}
+	}`)
+	likes := p.parseRaw(likeRaw)
+	if len(likes) != 1 {
+		t.Fatalf("expected like, got %d", len(likes))
+	}
+	like := likes[0]
+	if like.Kind != domain.KindInteraction || like.SourceID != "like" || like.Count != 5 {
+		t.Fatalf("unexpected like: %+v", like)
+	}
+	if like.Metadata["platform_text"] != "为主播点赞了" {
+		t.Fatalf("unexpected like metadata: %+v", like.Metadata)
+	}
+}
+
+func TestParseOpenPlatformEnterAndControl(t *testing.T) {
+	p := newParser("official")
+	enterRaw := []byte(`{
+		"cmd": "LIVE_OPEN_PLATFORM_LIVE_ROOM_ENTER",
+		"data": {"room_id": 13611497, "uface": "https://example.test/a.png", "uname": "进场观众", "open_id": "open-7", "union_id": "U_7", "timestamp": 1700000006, "msg_id": "e1"}
+	}`)
+	events := p.parseRaw(enterRaw)
+	if len(events) != 1 {
+		t.Fatalf("expected enter, got %d", len(events))
+	}
+	enter := events[0]
+	if enter.Kind != domain.KindEnter || enter.SourceID != "enter:normal" || enter.Action != "进入直播间" {
+		t.Fatalf("unexpected enter: %+v", enter)
+	}
+	if enter.User.ID != "open-7" || enter.User.Name != "进场观众" || enter.User.Avatar == "" {
+		t.Fatalf("unexpected enter user: %+v", enter.User)
+	}
+
+	// Control messages are handled by the connection loop, not the parser.
+	for _, cmd := range []string{"LIVE_OPEN_PLATFORM_LIVE_START", "LIVE_OPEN_PLATFORM_LIVE_END", "LIVE_OPEN_PLATFORM_INTERACTION_END", "LIVE_OPEN_PLATFORM_DM_MIRROR"} {
+		if got := p.parseRaw([]byte(`{"cmd":"` + cmd + `","data":{}}`)); len(got) != 0 {
+			t.Fatalf("%s should not create events, got %+v", cmd, got)
+		}
+	}
+	if got := openCommand([]byte(`{"cmd":"LIVE_OPEN_PLATFORM_LIVE_ROOM_ENTER","data":{}}`)); got != "LIVE_OPEN_PLATFORM_LIVE_ROOM_ENTER" {
+		t.Fatalf("unexpected control command %q", got)
+	}
+}
+
 func TestParseGiftCatalog(t *testing.T) {
 	raw := []byte(`{
 		"code": 0,
@@ -294,5 +464,29 @@ func TestParseGiftCatalog(t *testing.T) {
 	}
 	if items[1].Price != 0 {
 		t.Fatalf("silver gift should be free: %+v", items[1])
+	}
+}
+
+func TestDecodeLooseToleratesMislabelledFrames(t *testing.T) {
+	// The official channel labels some heartbeat replies as version 3 even
+	// though the body is a plain viewer count.
+	control := make([]byte, headerLen+4)
+	binary.BigEndian.PutUint32(control[0:4], uint32(len(control)))
+	binary.BigEndian.PutUint16(control[4:6], headerLen)
+	binary.BigEndian.PutUint16(control[6:8], 3)
+	binary.BigEndian.PutUint32(control[8:12], opHeartbeatReply)
+	binary.BigEndian.PutUint32(control[12:16], 1)
+	copy(control[16:], []byte{0, 0, 0, 42})
+	packets := decodeLoose(control)
+	if len(packets) != 1 || packets[0].op != opHeartbeatReply || len(packets[0].body) != 4 {
+		t.Fatalf("unexpected control packets: %+v", packets)
+	}
+
+	// A command frame labelled version 3 but carrying plain JSON must still
+	// reach the parser.
+	jsonBody := []byte(`{"cmd":"LIVE_OPEN_PLATFORM_DM","data":{}}`)
+	packets = decodeLoose(encodePacket(3, opCommand, jsonBody))
+	if len(packets) != 1 || string(packets[0].body) != string(jsonBody) {
+		t.Fatalf("unexpected command packets: %+v", packets)
 	}
 }

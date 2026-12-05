@@ -32,11 +32,15 @@
 1. 把身份码和 `app_id` POST 到配置的签名服务，取得签名头。
 2. 带着签名头请求 `https://live-open.biliapi.com/v2/app/start`，拿到官方弹幕地址、认证体和 `game_id`。
 3. 连接返回地址主机的 TCP `2243`，发送认证体；每 25 秒发送一次认证心跳，每分钟调用一次官方应用心跳。
-4. 事件解析复用网页解析器。
+4. 解析开放平台长链命令 `LIVE_OPEN_PLATFORM_DM`、`LIVE_OPEN_PLATFORM_SEND_GIFT`、`LIVE_OPEN_PLATFORM_GUARD`、`LIVE_OPEN_PLATFORM_SUPER_CHAT`、`LIVE_OPEN_PLATFORM_LIKE` 和 `LIVE_OPEN_PLATFORM_LIVE_ROOM_ENTER`。开放平台用字符串 `open_id` 标识用户，`uid` 已废弃并固定为 0。跨房弹幕 `LIVE_OPEN_PLATFORM_DM_MIRROR` 不属于本直播间，忽略。
+5. 礼物金额在 `paid` 为真时按单价（`r_price`，缺失时用 `price`）乘数量除以 1000 折算为 CNY；免费礼物金额为 0。大航海取 `price / 1000`，醒目留言取 `rmb`。
+6. 进场消息由平台限速推送（最低 10 QPS），在场名单据此更新。开放平台长链命令未提供在线人数、关注和分享事件。
+7. `LIVE_OPEN_PLATFORM_LIVE_END` 表示主播已下播，`LIVE_OPEN_PLATFORM_INTERACTION_END` 表示当前 `game_id` 不再推送；两种情况都断开连接并等待重连。
+8. 连接结束时调用 `https://live-open.biliapi.com/v2/app/end` 释放场次。同一房间同时存在的场次超过平台上限后，`/v2/app/start` 会返回错误，重连必须等待旧场次过期。
 
 默认 `app_id = 1651388990835` 和签名服务地址来自 [copyliu/bililive_dm](https://github.com/copyliu/bililive_dm) 的开放平台应用，不是本项目注册的应用。改用自己在哔哩哔哩直播开放平台创建的应用时，必须同时替换 `app_id` 和能使用对应密钥的签名服务地址；只改其中一个无法通过签名。
 
-官方通道通常不提供进场和在场事件。身份码会发送到配置的签名服务，应使用可信地址。
+身份码会发送到配置的签名服务，应使用可信地址。
 
 ### 登录
 
