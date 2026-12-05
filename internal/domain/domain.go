@@ -51,11 +51,13 @@ func (k Kind) Valid() bool {
 const (
 	PlatformBilibili = "bilibili"
 	PlatformKuaishou = "kuaishou"
+	PlatformYouTube  = "youtube"
+	PlatformTwitch   = "twitch"
 	PlatformDemo     = "demo"
 )
 
 // AllPlatforms is the ordered list used by the UI and filters.
-var AllPlatforms = []string{PlatformBilibili, PlatformKuaishou, PlatformDemo}
+var AllPlatforms = []string{PlatformBilibili, PlatformKuaishou, PlatformYouTube, PlatformTwitch, PlatformDemo}
 
 // GiftItem is one platform gift catalog entry. SourceID must match the gift
 // event source id so catalog entries and event mappings share the same row.

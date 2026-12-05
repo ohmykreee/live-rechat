@@ -101,9 +101,51 @@
 
 快手的登录接口保留，控制台在“直连直播间”方式下显示登录状态和登录按钮；直播伴侣和转发服务不显示登录入口。登录接口使用独立临时资料目录，检测到 `passToken` 或快手网页登录 Cookie 后才保存。
 
+## YouTube
+
+### 官方接口（`method = "official"`）
+
+1. 目标支持视频 ID、`watch?v=`、`youtu.be`、`/live/`、`/embed/` 地址，也支持 `/channel/UC...`、`/@handle`、`/user/` 和裸 `@handle`。
+2. 视频目标用 `videos.list?part=snippet,liveStreamingDetails`（1 单位）读取 `activeLiveChatId` 和 `concurrentViewers`；频道目标先用 `channels.list` 的 `forHandle` 或 `forUsername` 解析频道 ID（1 单位），再用 `search.list?eventType=live` 查找当前直播（占用每日 100 次的搜索配额）。
+3. 官方接口只在直播进行中返回 `activeLiveChatId`；未开播、已结束或聊天已关闭时返回可操作错误，并按 5 分钟（频道目标 15 分钟）间隔重试，避免反复查询消耗额度。
+4. 用 `liveChatMessages.list?part=id,snippet,authorDetails&maxResults=200` 读取。首次请求不带 `pageToken`，之后使用返回的 `nextPageToken`；只支持 API key 读取公开聊天，会员专属聊天需要 OAuth。
+5. 轮询间隔取配置值与响应 `pollingIntervalMillis` 的较大者；`403 rateLimitExceeded` 退避后继续，`403 quotaExceeded` 等待 5 分钟再返回错误。
+6. 每次读取固定消耗 5 个调用单位，默认每日 10000 单位；在线人数只在解析直播信息时更新。Google 没有提供查询剩余额度的接口，界面不显示剩余额度，只显示连接时消耗的估算值。
+7. 解析 `textMessageEvent`、`superChatEvent`、`superStickerEvent`、`newSponsorEvent`、`memberMilestoneChatEvent`、`membershipGiftingEvent`、`giftMembershipReceivedEvent`、`giftEvent`；`tombstone`、`userBannedEvent`、投票和仅会员模式切换不生成消息。
+8. `amountMicros` 是字符串微单位，折算为货币金额；`tier`、`memberMonth` 是数字。`publishedAt` 作为事件时间。
+
+### 网页接口（`method = "web"`）
+
+1. 只接受视频 ID 或视频地址；频道地址需要改用官方接口。
+2. 先用 oEmbed 的 `author_url` 取频道 ID，失败时依次读取 `/embed/<id>` 和移动版 watch 页的 `channelId`。
+3. 参考 [ThemeMasterOS/ThemeMasterChat](https://github.com/ThemeMasterOS/ThemeMasterChat)：按当前时间手工编码 protobuf continuation（外层字段 119693434，内层包含视频 ID、频道 ID、时间戳和 `clientVersion`），POST 到 `youtubei/v1/live_chat/get_live_chat`，请求体 `context.client` 固定为 `WEB`，API key 使用 YouTube 网页客户端公开的常量。
+4. 从响应的 `continuationContents.liveChatContinuation` 读取 `continuations[0]`，按 `invalidationContinuationData`、`timedContinuationData`、`reloadContinuationData`、`liveChatReplayContinuationData` 的顺序取下一个 continuation 和 `timeoutMs`；`playerSeekContinuationData`、空响应和 `responseContext.errors` 都视为结束或失败。
+5. 解析 `liveChatTextMessageRenderer`、`liveChatPaidMessageRenderer`、`liveChatPaidStickerRenderer`、`liveChatLegacyPaidMessageRenderer`、`liveChatMembershipItemRenderer`；送礼和观众互动类渲染器在本项目中不生成消息。
+6. 不需要登录或 Cookie，也不消耗 Data API 额度；接口和渲染器属于网页客户端内部结构，可能随时变化。
+
+## Twitch
+
+两种方式都需要用户访问令牌，程序启动时调用 `https://id.twitch.tv/oauth2/validate` 获取账号和权限；配置了 Client ID、Client Secret 和刷新令牌时会在令牌临近过期或被拒绝时自动续期，并把新令牌写回本机配置。只验证用户令牌；应用访问令牌不能用于 EventSub WebSocket。续期后的令牌会写回 `config.toml`；控制台页面打开过久时，保存设置前先刷新页面，避免用旧令牌覆盖新令牌。
+
+### EventSub（`method = "eventsub"`）
+
+1. 先用 Helix `GET /users?login=` 或 `?id=` 解析频道 ID，再连接固定地址 `wss://eventsub.wss.twitch.tv/ws`；`session_welcome` 给出 `session.id` 和 `keepalive_timeout_seconds`。
+2. 用 `POST /helix/eventsub/subscriptions` 把订阅绑定到该 session，transport 为 `websocket`。必须使用用户访问令牌；订阅要在收到 welcome 后的 10 秒内创建。
+3. 必需订阅 `channel.chat.message`（`user:read:chat`）；尽力订阅 `channel.chat.notification`、`channel.follow`（v2，`moderator:read:followers`）和 `channel.channel_points_custom_reward_redemption.add`（`channel:read:redemptions`）。缺少权限时只记录警告，不阻断聊天连接。
+4. 读取 `session_keepalive` 时刷新读超时；`session_reconnect` 先连接新地址并等到 welcome，再关闭旧连接，订阅随 session 保留；`revocation` 记录警告。
+5. 通知按 `subscription.type` 解析。`channel.chat.message` 的 `cheer.bits` 或 cheermote 片段大于 0 时按 Bits 礼物处理，否则按普通弹幕；`channel.chat.notification` 的 `sub`、`resub`、`sub_gift`、`community_sub_gift`、`raid`、`announcement` 映射为身份、互动或公告。按 `message_id` 去重，因为 Twitch 至少投递一次。
+6. Twitch 的这两种方式都不提供在线人数；不要为了界面完整伪造。
+
+### IRC（`method = "irc"`）
+
+1. TLS 连接 `irc.chat.twitch.tv:6697`，依次发送 `PASS oauth:<token>`、`NICK <login>`、`CAP REQ :twitch.tv/tags twitch.tv/commands`、`JOIN #<channel>`；`login` 来自令牌校验。遵守服务器主动发送的 `PING`，原样回复 `PONG`；收到 `RECONNECT` 时断开重连。
+2. 按 IRCv3 解析标签：值中的 `\s`、`\:`、`\\`、`\r`、`\n` 在拆分后还原。单次读取可能包含多行，按 CRLF 分行。
+3. `PRIVMSG` 带 `bits` 标签时按 Bits 礼物处理，否则按普通弹幕。`USERNOTICE` 的 `msg-id` 为 `sub`、`resub`、`subgift`、`submysterygift`、`giftpaidupgrade`、`raid`、`announcement` 时映射为对应事件；其余类型忽略。`CLEARCHAT`、`CLEARMSG`、`ROOMSTATE` 当前不生成事件。
+4. 用户身份取 `user-id`、`display-name` 和 `badges` / `badge-info`；时间取 `tmi-sent-ts`。IRC 不提供频道点数、关注和在线人数。
+
 ## 礼物目录
 
-- 程序不内置礼物清单。
+- 程序不内置礼物清单。YouTube 和 Twitch 没有可读取的礼物目录，礼物名称来自消息本身。
 - 哔哩哔哩直连和官方身份码会请求直播间礼物面板；快手直连会请求公开礼物接口。快手直播伴侣首次连接时同时请求在线礼物接口并读取伴侣缓存的 `%APPDATA%\KwaiLive\gift\gift_list.json`，按礼物 ID 合并（在线字段优先、本地补全）；在线请求每个输入层实例只尝试一次，失败会在重连时重试；日志中的礼物名称优先，在线请求失败时使用本地文件或 SQLite 缓存。转发模式只能使用转发内容里的礼物名称。
 - 礼物目录按来源 ID 合并写入 SQLite 的 `gift_catalog`，最近一次成功获取时间写入 `gift_catalog_sync`；B 站同名但 ID 不同的礼物都会保留独立目录项，已下架礼物不删除。
 - 礼物事件与目录项使用相同的 `source_id`，统一为 `gift:<平台礼物 ID>`；拿不到 ID 时使用礼物名称。
@@ -113,4 +155,4 @@
 
 ## 测试边界
 
-`go test ./...` 覆盖协议帧、压缩、解析器、WBI 参数和礼物目录解析等离线逻辑。真实直播间、官方身份码和快手登录需要可用账号或房间，只能手工联调；测试和提交中不得出现账号 Cookie、身份码、签名服务凭据或私密直播间地址。
+`go test ./...` 覆盖协议帧、压缩、解析器、WBI 参数、YouTube continuation/渲染器、Twitch IRC/EventSub 事件和礼物目录解析等离线逻辑。真实直播间、官方身份码、快手登录、YouTube 配额与 Twitch 令牌需要可用账号或房间，只能手工联调；测试和提交中不得出现账号 Cookie、身份码、签名服务凭据或私密直播间地址。

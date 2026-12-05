@@ -1,6 +1,6 @@
 export type Kind = 'message' | 'paid_top' | 'gift' | 'interaction' | 'membership' | 'enter';
 export type ThemePreference = 'auto' | 'light' | 'dark';
-export type Platform = 'bilibili' | 'kuaishou' | 'demo';
+export type Platform = 'bilibili' | 'kuaishou' | 'youtube' | 'twitch' | 'demo';
 export type OSCRuleValueType = 'bool' | 'int' | 'float';
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
@@ -42,6 +42,22 @@ export interface AppConfig {
       cookie: string;
       relay_url: string;
       relay_token: string;
+    };
+    youtube: {
+      enabled: boolean;
+      method: 'official' | 'web';
+      target: string;
+      api_key: string;
+      poll_interval_ms: number;
+    };
+    twitch: {
+      enabled: boolean;
+      method: 'eventsub' | 'irc';
+      channel: string;
+      client_id: string;
+      client_secret: string;
+      access_token: string;
+      refresh_token: string;
     };
     demo: { enabled: boolean; interval_seconds: number };
   };
@@ -345,4 +361,4 @@ export interface ApiErrorBody {
 }
 
 export const KINDS: Kind[] = ['message', 'paid_top', 'gift', 'interaction', 'membership', 'enter'];
-export const PLATFORMS: Platform[] = ['bilibili', 'kuaishou'];
+export const PLATFORMS: Platform[] = ['bilibili', 'kuaishou', 'youtube', 'twitch'];

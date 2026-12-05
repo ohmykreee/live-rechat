@@ -279,6 +279,10 @@ func platformColor(platform string) string {
 		return "#7DCBFF"
 	case domain.PlatformKuaishou:
 		return "#FFC857"
+	case domain.PlatformYouTube:
+		return "#FF6B6B"
+	case domain.PlatformTwitch:
+		return "#A970FF"
 	case domain.PlatformDemo:
 		return "#C4A7FF"
 	default:
@@ -292,6 +296,10 @@ func platformDisplay(platform string) string {
 		return "哔哩哔哩"
 	case domain.PlatformKuaishou:
 		return "快手"
+	case domain.PlatformYouTube:
+		return "YouTube"
+	case domain.PlatformTwitch:
+		return "Twitch"
 	case domain.PlatformDemo:
 		return "演示"
 	default:

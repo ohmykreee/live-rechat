@@ -35,6 +35,12 @@ type RiskControlReporter interface {
 	RiskControl(detail string)
 }
 
+// CredentialWriter is implemented by the supervisor runtime so a source can
+// persist rotated OAuth tokens back to the local configuration.
+type CredentialWriter interface {
+	SaveCredentials(platform string, values map[string]string)
+}
+
 // CatalogHooks connects input sources to the local gift catalog store.
 type CatalogHooks struct {
 	Cached       func(platform string) []domain.GiftItem
@@ -78,13 +84,14 @@ type EmitFunc func(domain.Event)
 
 // Manager supervises enabled source instances and retries failed connections.
 type Manager struct {
-	mu      sync.Mutex
-	emit    EmitFunc
-	catalog CatalogHooks
-	logger  *slog.Logger
-	entries map[string]*entry
-	updated func()
-	closed  bool
+	mu          sync.Mutex
+	emit        EmitFunc
+	catalog     CatalogHooks
+	credentials func(platform string, values map[string]string)
+	logger      *slog.Logger
+	entries     map[string]*entry
+	updated     func()
+	closed      bool
 }
 
 type entry struct {
@@ -97,13 +104,16 @@ type entry struct {
 }
 
 // NewManager creates a supervisor. emit is called from source goroutines.
-func NewManager(emit EmitFunc, catalog CatalogHooks, logger *slog.Logger, updated func()) *Manager {
+// credentials may be nil; it persists rotated tokens for sources that support
+// token refresh.
+func NewManager(emit EmitFunc, catalog CatalogHooks, credentials func(platform string, values map[string]string), logger *slog.Logger, updated func()) *Manager {
 	return &Manager{
-		emit:    emit,
-		catalog: catalog,
-		logger:  logger,
-		entries: map[string]*entry{},
-		updated: updated,
+		emit:        emit,
+		catalog:     catalog,
+		credentials: credentials,
+		logger:      logger,
+		entries:     map[string]*entry{},
+		updated:     updated,
 	}
 }
 
@@ -395,6 +405,12 @@ func (r managerRuntime) SaveGiftCatalog(platform string, items []domain.GiftItem
 		return errors.New("gift catalog store is not configured")
 	}
 	return r.manager.catalog.Save(platform, items)
+}
+
+func (r managerRuntime) SaveCredentials(platform string, values map[string]string) {
+	if r.manager.credentials != nil {
+		r.manager.credentials(platform, values)
+	}
 }
 
 // ErrNotConfigured is returned by factories when a required field is absent.

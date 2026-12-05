@@ -120,7 +120,12 @@ func (p *PresenceTracker) Stats() []domain.RoomStats {
 		items = append(items, item)
 	}
 	p.mu.Unlock()
-	rank := map[string]int{domain.PlatformBilibili: 0, domain.PlatformKuaishou: 1}
+	rank := map[string]int{
+		domain.PlatformBilibili: 0,
+		domain.PlatformKuaishou: 1,
+		domain.PlatformYouTube:  2,
+		domain.PlatformTwitch:   3,
+	}
 	sort.SliceStable(items, func(i, j int) bool {
 		ri, iok := rank[items[i].Platform]
 		rj, jok := rank[items[j].Platform]
@@ -201,6 +206,10 @@ func platformColor(platform string) string {
 		return "#7DCBFF"
 	case domain.PlatformKuaishou:
 		return "#FFC857"
+	case domain.PlatformYouTube:
+		return "#FF6B6B"
+	case domain.PlatformTwitch:
+		return "#A970FF"
 	case domain.PlatformDemo:
 		return "#C4A7FF"
 	default:

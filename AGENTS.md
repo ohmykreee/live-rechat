@@ -9,7 +9,7 @@
 1. 这是 **Go 编写的本地可执行程序**，网页界面嵌入在二进制里，不是 npm 包或浏览器扩展。发布物是 `scripts/build-ci.sh` 打包的便携目录；不要引入需要额外安装步骤的运行依赖，也不要把构建产物提交到仓库。
 2. 生成物不进提交：`dist/`、`web/dist/`（只保留 `.gitkeep`）、`*.syso`、`*.db*`、`config.toml`、`data/`、`logs/`、`.tmp-*`、`web/node_modules/`。所有文本文件为 LF。
 3. 三层边界不可跨越：输入层只把平台消息转成 `domain.Event`；中间层维护排序、样式、在场和历史；消费层只消费 `domain.Message` / `domain.Present`。消费层不得解析平台原始协议，输入层不得生成展示文字。
-4. 一个平台同一时间只能有一种连接方式：哔哩哔哩为 `web|official`，快手为 `web|relay`。平台判断、连接重连、登录限制都属于输入层。
+4. 一个平台同一时间只能有一种连接方式：哔哩哔哩为 `web|official`，快手为 `web|companion|relay`，YouTube 为 `official|web`，Twitch 为 `eventsub|irc`。平台判断、连接重连、登录限制都属于输入层。
 5. `(platform, kind, source_id)` 是消息样式的唯一身份；普通弹幕的 `source_id` 固定为 `chat`。礼物目录里的 `source_id` 必须与礼物事件一致，刷新只新增或更新，不删除已下架礼物，也不更换已有 ID。
 6. 普通弹幕、付费置顶、礼物、互动、身份变化和进场都必须有持久化样式。不内置礼物清单；礼物名称和价格从平台公开接口获取，首次出现但查不到目录时也要生成并保存稳定名称。规则命中、消费层渲染都依赖这份样式。
 7. 每个事件都带 `Metadata`。金额、数量、平台专有字段放这里；消费层按需读取，缺失时不得报错。在线人数、观看数等房间信息走 `domain.Event.Room`，只更新在场统计，不创建消息或样式。
@@ -28,7 +28,7 @@
 |---|---|---|
 | [`docs/dev/architecture.md`](docs/dev/architecture.md) | 三层数据流、包职责、配置与路径、生命周期、日志 | 改装配、配置、中间层或生命周期时 |
 | [`docs/dev/build-test.md`](docs/dev/build-test.md) | 构建脚本、版本、测试、端到端测试、CI 与发布 | 改构建、测试、发版时 |
-| [`docs/dev/platforms.md`](docs/dev/platforms.md) | 哔哩哔哩和快手的连接方式、协议约束、登录、礼物目录 | 改输入层或平台适配时 |
+| [`docs/dev/platforms.md`](docs/dev/platforms.md) | 哔哩哔哩、快手、YouTube、Twitch 的连接方式、协议约束、登录、礼物目录 | 改输入层或平台适配时 |
 | [`docs/dev/api.md`](docs/dev/api.md) | HTTP API、WebSocket 帧、静态资源与同源规则 | 改接口、消息或弹幕层数据时 |
 | [`docs/dev/frontend.md`](docs/dev/frontend.md) | Svelte 控制台、页面结构、状态、i18n、弹幕层 | 改 `web/src` 时 |
 | [`docs/dev/overlay-css.md`](docs/dev/overlay-css.md) | 弹幕层 CSS 覆写、安全边界、类名契约 | 改弹幕层结构、样式或覆写功能时 |
@@ -41,7 +41,7 @@
 
 | 层 | 源码 | 产物 / 运行形态 |
 |---|---|---|
-| 输入层 | `internal/source/`、`internal/source/bilibili/`、`internal/source/kuaishou/` | `domain.Event` 流 |
+| 输入层 | `internal/source/`、`internal/source/bilibili/`、`internal/source/kuaishou/`、`internal/source/youtube/`、`internal/source/twitch/` | `domain.Event` 流 |
 | 中间层 | `internal/pipeline/`、`internal/store/` | 消息、样式、在场、历史 |
 | 消费层 | `internal/consumer/web/`、`internal/consumer/osc/`、`internal/consumer/webhook/` | `/ws` 弹幕层、OSC UDP、HTTP 推送 |
 | 运行与接口 | `main.go`、`internal/app/`、`internal/server/` | 本地控制台、HTTP API、嵌入式前端 |
@@ -49,7 +49,7 @@
 ```text
 main.go ── internal/app ── internal/server ── web/dist（go:embed）
                 │
-                ├─ internal/source/{bilibili,kuaishou,demo} ── domain.Event
+                ├─ internal/source/{bilibili,kuaishou,youtube,twitch,demo} ── domain.Event
                 ├─ internal/pipeline ── internal/store（SQLite）
                 └─ internal/consumer/{web,osc,webhook}
 ```
@@ -64,6 +64,8 @@ internal/domain/              跨层消息契约
 internal/source/              输入层接口与自动重连
 internal/source/bilibili/     哔哩哔哩：直播间连接、官方身份码、协议解析
 internal/source/kuaishou/     快手：直接连接、转发服务、礼物目录
+internal/source/youtube/      YouTube：官方 Data API、网页聊天
+internal/source/twitch/       Twitch：EventSub、IRC
 internal/source/demo/         仅调试用演示输入
 internal/pipeline/            排序、消息样式、历史
 internal/store/               消息样式与礼物目录持久化

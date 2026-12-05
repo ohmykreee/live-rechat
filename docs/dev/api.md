@@ -20,7 +20,7 @@
 | GET | `/api/mappings` | 样式列表；支持 `platform`、`kind`、`q`、`limit`、`offset`、`include_demo` |
 | PATCH | `/api/mappings/{id}` | 修改名称、颜色和显示文字 |
 | DELETE | `/api/mappings/{id}` | 删除样式；之后收到同类事件会重新生成 |
-| POST | `/api/sources/{id}/restart` | 重启一个输入层（`bilibili`、`kuaishou`、`demo`） |
+| POST | `/api/sources/{id}/restart` | 重启一个输入层（`bilibili`、`kuaishou`、`youtube`、`twitch`、`demo`） |
 | POST | `/api/sources/kuaishou/companion/open` | 启动已安装的快手直播伴侣；已运行时直接返回 |
 | POST | `/api/consumers/osc/test` | 按已保存规则发送一次 OSC 测试 |
 | POST | `/api/consumers/webhook/test` | 按已保存规则同步发送一次 Webhook 测试 |

@@ -22,6 +22,8 @@ import (
 	"github.com/ohmykreee/live-rechat/internal/source/bilibili"
 	"github.com/ohmykreee/live-rechat/internal/source/demo"
 	"github.com/ohmykreee/live-rechat/internal/source/kuaishou"
+	"github.com/ohmykreee/live-rechat/internal/source/twitch"
+	"github.com/ohmykreee/live-rechat/internal/source/youtube"
 	"github.com/ohmykreee/live-rechat/internal/store"
 )
 
@@ -76,7 +78,7 @@ func New(cfg config.Config, rt config.Runtime, logger *slog.Logger) (*App, error
 		Cached:       a.cachedGiftCatalog,
 		NeedsRefresh: a.takeGiftCatalogRefresh,
 		Save:         a.saveGiftCatalog,
-	}, logger, nil)
+	}, a.saveCredentials, logger, nil)
 	return a, nil
 }
 
@@ -309,6 +311,38 @@ func (a *App) sourceSpecs(cfg config.Config) []source.Spec {
 			},
 		})
 	}
+	if cfg.Sources.YouTube.Enabled {
+		youtubeCfg := youtube.Config{
+			Method:         cfg.Sources.YouTube.Method,
+			Target:         cfg.Sources.YouTube.Target,
+			APIKey:         cfg.Sources.YouTube.APIKey,
+			PollIntervalMS: cfg.Sources.YouTube.PollIntervalMS,
+		}
+		specs = append(specs, source.Spec{
+			ID:          "youtube",
+			Fingerprint: fingerprint(youtubeCfg, cfg.Sources.YouTube.Enabled),
+			Build: func() (source.Source, error) {
+				return youtube.New(youtubeCfg, a.logger), nil
+			},
+		})
+	}
+	if cfg.Sources.Twitch.Enabled {
+		twitchCfg := twitch.Config{
+			Method:       cfg.Sources.Twitch.Method,
+			Channel:      cfg.Sources.Twitch.Channel,
+			ClientID:     cfg.Sources.Twitch.ClientID,
+			ClientSecret: cfg.Sources.Twitch.ClientSecret,
+			AccessToken:  cfg.Sources.Twitch.AccessToken,
+			RefreshToken: cfg.Sources.Twitch.RefreshToken,
+		}
+		specs = append(specs, source.Spec{
+			ID:          "twitch",
+			Fingerprint: fingerprint(twitchCfg, cfg.Sources.Twitch.Enabled),
+			Build: func() (source.Source, error) {
+				return twitch.New(twitchCfg, a.logger), nil
+			},
+		})
+	}
 	if cfg.Sources.Demo.Enabled {
 		interval := time.Duration(cfg.Sources.Demo.IntervalSeconds) * time.Second
 		specs = append(specs, source.Spec{
@@ -320,6 +354,33 @@ func (a *App) sourceSpecs(cfg config.Config) []source.Spec {
 		})
 	}
 	return specs
+}
+
+// saveCredentials persists OAuth values rotated by a source. It only updates
+// the matching platform fields and does not restart the source.
+func (a *App) saveCredentials(platform string, values map[string]string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	changed := false
+	switch platform {
+	case domain.PlatformTwitch:
+		if value, ok := values["access_token"]; ok && value != "" && value != a.cfg.Sources.Twitch.AccessToken {
+			a.cfg.Sources.Twitch.AccessToken = value
+			changed = true
+		}
+		if value, ok := values["refresh_token"]; ok && value != "" && value != a.cfg.Sources.Twitch.RefreshToken {
+			a.cfg.Sources.Twitch.RefreshToken = value
+			changed = true
+		}
+	}
+	if !changed {
+		return
+	}
+	if err := config.Save(a.runtime.ConfigPath, a.cfg); err != nil {
+		a.logger.Warn("credential save failed", "platform", platform, "error", err)
+		return
+	}
+	a.logger.Info("rotated credentials saved", "platform", platform)
 }
 
 func fingerprint(value any, extra ...any) string {
@@ -364,9 +425,17 @@ func (a *App) SourceStatuses() []source.Status {
 	out := []source.Status{
 		build("bilibili", domain.PlatformBilibili, cfg.Sources.Bilibili.Method, cfg.Sources.Bilibili.Enabled),
 		build("kuaishou", domain.PlatformKuaishou, cfg.Sources.Kuaishou.Method, cfg.Sources.Kuaishou.Enabled),
+		build("youtube", domain.PlatformYouTube, cfg.Sources.YouTube.Method, cfg.Sources.YouTube.Enabled),
+		build("twitch", domain.PlatformTwitch, cfg.Sources.Twitch.Method, cfg.Sources.Twitch.Enabled),
 		build("demo", domain.PlatformDemo, "demo", cfg.Sources.Demo.Enabled),
 	}
-	order := map[string]int{domain.PlatformBilibili: 0, domain.PlatformKuaishou: 1, domain.PlatformDemo: 2}
+	order := map[string]int{
+		domain.PlatformBilibili: 0,
+		domain.PlatformKuaishou: 1,
+		domain.PlatformYouTube:  2,
+		domain.PlatformTwitch:   3,
+		domain.PlatformDemo:     4,
+	}
 	sort.SliceStable(out, func(i, j int) bool { return order[out[i].Platform] < order[out[j].Platform] })
 	return out
 }

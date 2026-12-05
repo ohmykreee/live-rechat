@@ -455,3 +455,95 @@ func TestLogLevelTOMLName(t *testing.T) {
 		t.Fatalf("legacy log fields were written:\n%s", data)
 	}
 }
+
+func TestYouTubeAndTwitchConfig(t *testing.T) {
+	cfg := Default()
+	cfg.Sources.YouTube.Enabled = true
+	cfg.Sources.YouTube.Method = "official"
+	cfg.Sources.YouTube.Target = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+	cfg.Sources.YouTube.APIKey = "key"
+	cfg.Sources.Twitch.Enabled = true
+	cfg.Sources.Twitch.Method = "eventsub"
+	cfg.Sources.Twitch.Channel = "somebody"
+	cfg.Sources.Twitch.ClientID = "client"
+	cfg.Sources.Twitch.AccessToken = "token"
+	normalize(&cfg)
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("youtube and twitch config should be valid: %v", err)
+	}
+	if cfg.Sources.YouTube.PollIntervalMS != 5000 {
+		t.Fatalf("poll interval = %d", cfg.Sources.YouTube.PollIntervalMS)
+	}
+}
+
+func TestYouTubeAndTwitchValidation(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(*Config)
+		want   string
+	}{
+		{"youtube method", func(c *Config) {
+			c.Sources.YouTube.Enabled = true
+			c.Sources.YouTube.Method = "invalid"
+			c.Sources.YouTube.Target = "dQw4w9WgXcQ"
+		}, "YouTube method"},
+		{"youtube target", func(c *Config) {
+			c.Sources.YouTube.Enabled = true
+			c.Sources.YouTube.Method = "web"
+			c.Sources.YouTube.Target = ""
+		}, "enter a YouTube video"},
+		{"youtube key", func(c *Config) {
+			c.Sources.YouTube.Enabled = true
+			c.Sources.YouTube.Method = "official"
+			c.Sources.YouTube.Target = "dQw4w9WgXcQ"
+			c.Sources.YouTube.APIKey = ""
+		}, "YouTube Data API key"},
+		{"twitch method", func(c *Config) {
+			c.Sources.Twitch.Enabled = true
+			c.Sources.Twitch.Method = "invalid"
+			c.Sources.Twitch.Channel = "somebody"
+			c.Sources.Twitch.AccessToken = "token"
+		}, "Twitch method"},
+		{"twitch channel", func(c *Config) {
+			c.Sources.Twitch.Enabled = true
+			c.Sources.Twitch.Method = "irc"
+			c.Sources.Twitch.Channel = ""
+			c.Sources.Twitch.AccessToken = "token"
+		}, "Twitch channel"},
+		{"twitch token", func(c *Config) {
+			c.Sources.Twitch.Enabled = true
+			c.Sources.Twitch.Method = "irc"
+			c.Sources.Twitch.Channel = "somebody"
+		}, "Twitch access token"},
+		{"twitch client id", func(c *Config) {
+			c.Sources.Twitch.Enabled = true
+			c.Sources.Twitch.Method = "eventsub"
+			c.Sources.Twitch.Channel = "somebody"
+			c.Sources.Twitch.AccessToken = "token"
+		}, "application client ID"},
+	}
+	for _, test := range tests {
+		cfg := Default()
+		test.mutate(&cfg)
+		normalize(&cfg)
+		err := cfg.Validate()
+		if err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("%s: error = %v, want containing %q", test.name, err, test.want)
+		}
+	}
+}
+
+func TestYouTubeAndTwitchRedacted(t *testing.T) {
+	cfg := Default()
+	cfg.Sources.YouTube.APIKey = "yt-secret"
+	cfg.Sources.Twitch.ClientSecret = "twitch-secret"
+	cfg.Sources.Twitch.AccessToken = "twitch-token"
+	cfg.Sources.Twitch.RefreshToken = "twitch-refresh"
+	redacted := cfg.Redacted()
+	if redacted.Sources.YouTube.APIKey != "configured" {
+		t.Fatal("youtube api key was not redacted")
+	}
+	if redacted.Sources.Twitch.ClientSecret != "configured" || redacted.Sources.Twitch.AccessToken != "configured" || redacted.Sources.Twitch.RefreshToken != "configured" {
+		t.Fatal("twitch credentials were not redacted")
+	}
+}

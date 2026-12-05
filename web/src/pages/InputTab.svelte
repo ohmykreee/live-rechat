@@ -36,15 +36,19 @@
   let restarting = $state('');
 
   const visibleSources = $derived(
-    (liveState?.sources ?? []).filter((source) => source.id === 'bilibili' || source.id === 'kuaishou')
+    (liveState?.sources ?? []).filter(
+      (source) => source.id === 'bilibili' || source.id === 'kuaishou' || source.id === 'youtube' || source.id === 'twitch'
+    )
   );
   const riskSources = $derived(visibleSources.filter((source) => source.risk_control));
   const bilibiliLoggedIn = $derived(config.sources.bilibili.cookie.trim() !== '');
   const kuaishouLoggedIn = $derived(config.sources.kuaishou.cookie.trim() !== '');
   const bilibiliStatus = $derived(platformStatus('bilibili'));
   const kuaishouStatus = $derived(platformStatus('kuaishou'));
+  const youtubeStatus = $derived(platformStatus('youtube'));
+  const twitchStatus = $derived(platformStatus('twitch'));
 
-  function platformStatus(id: 'bilibili' | 'kuaishou'): { dot: string; label: string } {
+  function platformStatus(id: string): { dot: string; label: string } {
     const source = liveState?.sources.find((item) => item.id === id);
     if (!source) {
       return { dot: 'bg-muted-foreground/40', label: t('common.unknown') };
@@ -70,6 +74,13 @@
     if (!value) return false;
     const year = new Date(value).getUTCFullYear();
     return Number.isFinite(year) && year > 2000;
+  }
+
+  function commitYouTubePollInterval(): void {
+    const value = config.sources.youtube.poll_interval_ms;
+    if (Number.isFinite(value)) {
+      config.sources.youtube.poll_interval_ms = Math.min(60000, Math.max(1000, Math.trunc(value)));
+    }
   }
 
   async function restart(id: string): Promise<void> {
@@ -107,6 +118,16 @@
         <PlatformIcon platform="kuaishou" />
         {t('platform.kuaishou')}
         <span class={cn('size-2 rounded-full', kuaishouStatus.dot)} role="img" aria-label={kuaishouStatus.label} title={kuaishouStatus.label}></span>
+      </TabsTrigger>
+      <TabsTrigger value="youtube" class="flex-none gap-2 px-3">
+        <PlatformIcon platform="youtube" />
+        {t('platform.youtube')}
+        <span class={cn('size-2 rounded-full', youtubeStatus.dot)} role="img" aria-label={youtubeStatus.label} title={youtubeStatus.label}></span>
+      </TabsTrigger>
+      <TabsTrigger value="twitch" class="flex-none gap-2 px-3">
+        <PlatformIcon platform="twitch" />
+        {t('platform.twitch')}
+        <span class={cn('size-2 rounded-full', twitchStatus.dot)} role="img" aria-label={twitchStatus.label} title={twitchStatus.label}></span>
       </TabsTrigger>
     </TabsList>
 
@@ -325,6 +346,199 @@
           {/if}
 
           <p class="border-t pt-3 text-xs text-muted-foreground">{t('input.kuaishou.scope')}</p>
+        </CardContent>
+      </Card>
+    </TabsContent>
+
+    <TabsContent value="youtube">
+      <Card>
+        <CardHeader>
+          <div class="space-y-1">
+            <div class="flex items-center gap-4">
+              <CardTitle>{t('input.youtube.title')}</CardTitle>
+              <Switch bind:checked={config.sources.youtube.enabled} aria-label={t('input.youtube.title')} />
+            </div>
+            <CardDescription>{t('input.youtube.description')}</CardDescription>
+          </div>
+          <CardAction>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!config.sources.youtube.enabled || restarting === 'youtube'}
+              onclick={() => void restart('youtube')}
+            >
+              {#if restarting === 'youtube'}<LoaderCircle class="size-3.5 animate-spin" />{:else}<RefreshCw class="size-3.5" />{/if}
+              {t('common.restartSource')}
+            </Button>
+          </CardAction>
+        </CardHeader>
+        <CardContent class="space-y-5">
+          <div class="space-y-2">
+            <Label>{t('input.youtube.method')}</Label>
+            <div class="grid gap-2 sm:grid-cols-2">
+              {#each [
+                { value: 'official', title: t('input.youtube.methodOfficial'), hint: t('input.youtube.methodOfficialHint') },
+                { value: 'web', title: t('input.youtube.methodWeb'), hint: t('input.youtube.methodWebHint') }
+              ] as method}
+                <button
+                  type="button"
+                  onclick={() => (config.sources.youtube.method = method.value as 'official' | 'web')}
+                  class={cn(
+                    'rounded-lg border bg-transparent px-3 py-2.5 text-left transition-colors',
+                    config.sources.youtube.method === method.value ? 'border-ring bg-accent' : 'hover:bg-muted/50'
+                  )}
+                >
+                  <span class="block text-sm font-medium">{method.title}</span>
+                  <span class="mt-0.5 block text-xs text-muted-foreground">{method.hint}</span>
+                </button>
+              {/each}
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <Label for="yt-target">{t('input.youtube.target')}</Label>
+            <Input id="yt-target" bind:value={config.sources.youtube.target} placeholder={t('input.youtube.targetPlaceholder')} />
+            <p class="text-xs text-muted-foreground">{t('input.youtube.targetHint')}</p>
+          </div>
+
+          {#if config.sources.youtube.method === 'official'}
+            <div class="grid gap-4 sm:grid-cols-2">
+              <div class="space-y-2">
+                <Label for="yt-key">{t('input.youtube.apiKey')}</Label>
+                <Input id="yt-key" type="password" autocomplete="off" bind:value={config.sources.youtube.api_key} />
+                <p class="text-xs text-muted-foreground">{t('input.youtube.apiKeyHint')}</p>
+              </div>
+              <div class="space-y-2">
+                <Label for="yt-interval">{t('input.youtube.pollInterval')}</Label>
+                <Input id="yt-interval" type="number" step="500" min="1000" max="60000" bind:value={config.sources.youtube.poll_interval_ms} onblur={commitYouTubePollInterval} />
+                <p class="text-xs text-muted-foreground">{t('input.youtube.pollIntervalHint')}</p>
+              </div>
+            </div>
+            <div class="flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
+              <TriangleAlert class="mt-0.5 size-4 shrink-0" />
+              <p>{t('input.youtube.quotaWarning')}</p>
+            </div>
+          {:else}
+            <div class="max-w-sm space-y-2">
+              <Label for="yt-interval">{t('input.youtube.pollInterval')}</Label>
+              <Input id="yt-interval" type="number" step="500" min="1000" max="60000" bind:value={config.sources.youtube.poll_interval_ms} onblur={commitYouTubePollInterval} />
+              <p class="text-xs text-muted-foreground">{t('input.youtube.pollIntervalHint')}</p>
+            </div>
+            <div class="flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
+              <TriangleAlert class="mt-0.5 size-4 shrink-0" />
+              <p>{t('input.youtube.webWarning')}</p>
+            </div>
+          {/if}
+
+          <p class="border-t pt-3 text-xs text-muted-foreground">{t('input.youtube.scope')}</p>
+        </CardContent>
+      </Card>
+    </TabsContent>
+
+    <TabsContent value="twitch">
+      <Card>
+        <CardHeader>
+          <div class="space-y-1">
+            <div class="flex items-center gap-4">
+              <CardTitle>{t('input.twitch.title')}</CardTitle>
+              <Switch bind:checked={config.sources.twitch.enabled} aria-label={t('input.twitch.title')} />
+            </div>
+            <CardDescription>{t('input.twitch.description')}</CardDescription>
+          </div>
+          <CardAction>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!config.sources.twitch.enabled || restarting === 'twitch'}
+              onclick={() => void restart('twitch')}
+            >
+              {#if restarting === 'twitch'}<LoaderCircle class="size-3.5 animate-spin" />{:else}<RefreshCw class="size-3.5" />{/if}
+              {t('common.restartSource')}
+            </Button>
+          </CardAction>
+        </CardHeader>
+        <CardContent class="space-y-5">
+          <div class="space-y-2">
+            <Label>{t('input.twitch.method')}</Label>
+            <div class="grid gap-2 sm:grid-cols-2">
+              {#each [
+                { value: 'eventsub', title: t('input.twitch.methodEventSub'), hint: t('input.twitch.methodEventSubHint') },
+                { value: 'irc', title: t('input.twitch.methodIRC'), hint: t('input.twitch.methodIRCHint') }
+              ] as method}
+                <button
+                  type="button"
+                  onclick={() => (config.sources.twitch.method = method.value as 'eventsub' | 'irc')}
+                  class={cn(
+                    'rounded-lg border bg-transparent px-3 py-2.5 text-left transition-colors',
+                    config.sources.twitch.method === method.value ? 'border-ring bg-accent' : 'hover:bg-muted/50'
+                  )}
+                >
+                  <span class="block text-sm font-medium">{method.title}</span>
+                  <span class="mt-0.5 block text-xs text-muted-foreground">{method.hint}</span>
+                </button>
+              {/each}
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <Label for="tw-channel">{t('input.twitch.channel')}</Label>
+            <Input id="tw-channel" bind:value={config.sources.twitch.channel} placeholder={t('input.twitch.channelPlaceholder')} />
+            <p class="text-xs text-muted-foreground">{t('input.twitch.channelHint')}</p>
+          </div>
+
+          <div class="space-y-2">
+            <Label for="tw-token">{t('input.twitch.accessToken')}</Label>
+            <Input id="tw-token" type="password" autocomplete="off" bind:value={config.sources.twitch.access_token} />
+            <p class="text-xs text-muted-foreground">
+              {config.sources.twitch.method === 'eventsub' ? t('input.twitch.accessTokenHintEventSub') : t('input.twitch.accessTokenHintIRC')}
+            </p>
+          </div>
+
+          {#if config.sources.twitch.method === 'eventsub'}
+            <div class="grid gap-4 sm:grid-cols-2">
+              <div class="space-y-2">
+                <Label for="tw-client">{t('input.twitch.clientId')}</Label>
+                <Input id="tw-client" bind:value={config.sources.twitch.client_id} />
+                <p class="text-xs text-muted-foreground">{t('input.twitch.clientIdHint')}</p>
+              </div>
+              <div class="space-y-2">
+                <Label for="tw-secret">{t('input.twitch.clientSecret')}</Label>
+                <Input id="tw-secret" type="password" autocomplete="off" bind:value={config.sources.twitch.client_secret} />
+                <p class="text-xs text-muted-foreground">{t('input.twitch.clientSecretHint')}</p>
+              </div>
+            </div>
+            <div class="space-y-2">
+              <Label for="tw-refresh">{t('input.twitch.refreshToken')}</Label>
+              <Input id="tw-refresh" type="password" autocomplete="off" bind:value={config.sources.twitch.refresh_token} />
+              <p class="text-xs text-muted-foreground">{t('input.twitch.refreshTokenHint')}</p>
+            </div>
+          {:else}
+            <div class="space-y-4 border-t pt-4">
+              <div class="space-y-1">
+                <p class="text-sm font-medium">{t('input.twitch.renewalTitle')}</p>
+                <p class="text-xs text-muted-foreground">{t('input.twitch.renewalHint')}</p>
+              </div>
+              <div class="grid gap-4 sm:grid-cols-2">
+                <div class="space-y-2">
+                  <Label for="tw-client">{t('input.twitch.clientId')}</Label>
+                  <Input id="tw-client" bind:value={config.sources.twitch.client_id} />
+                  <p class="text-xs text-muted-foreground">{t('input.twitch.clientIdOptionalHint')}</p>
+                </div>
+                <div class="space-y-2">
+                  <Label for="tw-secret">{t('input.twitch.clientSecret')}</Label>
+                  <Input id="tw-secret" type="password" autocomplete="off" bind:value={config.sources.twitch.client_secret} />
+                  <p class="text-xs text-muted-foreground">{t('input.twitch.clientSecretHint')}</p>
+                </div>
+              </div>
+              <div class="space-y-2">
+                <Label for="tw-refresh">{t('input.twitch.refreshToken')}</Label>
+                <Input id="tw-refresh" type="password" autocomplete="off" bind:value={config.sources.twitch.refresh_token} />
+                <p class="text-xs text-muted-foreground">{t('input.twitch.refreshTokenHint')}</p>
+              </div>
+            </div>
+          {/if}
+
+          <p class="border-t pt-3 text-xs text-muted-foreground">{t('input.twitch.scope')}</p>
         </CardContent>
       </Card>
     </TabsContent>

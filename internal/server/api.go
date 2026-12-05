@@ -158,7 +158,7 @@ func (s *Server) handleDeleteMapping(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleRestartSource(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
 	switch id {
-	case "bilibili", "kuaishou", "demo":
+	case "bilibili", "kuaishou", "youtube", "twitch", "demo":
 	default:
 		writeError(w, http.StatusNotFound, "source_not_found", "platform not found")
 		return

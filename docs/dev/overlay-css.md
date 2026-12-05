@@ -65,7 +65,7 @@
 |---|---|---|
 | `lr-present-bar` | 在场栏 `<header>` | 顶部胶囊容器。 |
 | `lr-present-stats` | 平台状态容器 | 有在线人数时替代标题显示。 |
-| `lr-stat-pill` | 单个平台状态胶囊 | 哔哩哔哩 / 快手的在线信息。 |
+| `lr-stat-pill` | 单个平台状态胶囊 | 平台在线信息；当前只有哔哩哔哩和快手提供。 |
 | `lr-stat-platform` | 状态胶囊内平台名 | |
 | `lr-stat-metric` | 状态胶囊内指标名 | 在线 / 观看 / 热度。 |
 | `lr-stat-value` | 状态胶囊内数值 | |
@@ -153,7 +153,7 @@
 | 类名 | 元素 | 说明 |
 |---|---|---|
 | `lr-kind-message`、`lr-kind-paid_top`、`lr-kind-gift`、`lr-kind-interaction`、`lr-kind-membership`、`lr-kind-enter` | `lr-chat-line`、`lr-message-card`、`lr-highlight-card` | 消息类型。 |
-| `lr-platform-bilibili`、`lr-platform-kuaishou`、`lr-platform-demo` | 同上 | 消息来源平台。 |
+| `lr-platform-bilibili`、`lr-platform-kuaishou`、`lr-platform-youtube`、`lr-platform-twitch`、`lr-platform-demo` | 同上 | 消息来源平台。 |
 | `lr-theme-dark`、`lr-theme-light` | 根容器 | 当前主题。 |
 | `lr-compact` | `lr-message-stack-inner` | 紧凑排版。 |
 | `lr-status-error` | `lr-status-pill` | 连接错误。 |

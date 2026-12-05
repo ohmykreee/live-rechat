@@ -8,9 +8,11 @@
 
 ```text
 source.Manager
-  ├─ bilibili（web | official） ─┐
-  ├─ kuaishou（web | relay）    ─┼─→ pipeline.Engine ─→ store（mappings / gift catalog）
-  └─ demo（仅调试）              ─┘          │
+  ├─ bilibili（web | official）  ─┐
+  ├─ kuaishou（web | companion | relay） ─┤
+  ├─ youtube（official | web）   ─┼─→ pipeline.Engine ─→ store（mappings / gift catalog）
+  ├─ twitch（eventsub | irc）    ─┤          │
+  └─ demo（仅调试）               ─┘          │
                                             ├─ web.Consumer     → /ws → /overlay
                                             ├─ osc.Consumer     → OSC UDP
                                             └─ webhook.Consumer → HTTP POST
@@ -28,6 +30,8 @@ source.Manager
 | `internal/source` | `Source` 接口、按配置启停、断线重连与状态 |
 | `internal/source/bilibili` | 哔哩哔哩直连与官方身份码、协议解析、礼物目录 |
 | `internal/source/kuaishou` | 快手直连、直播伴侣、转发服务、礼物目录 |
+| `internal/source/youtube` | YouTube 官方 Data API 与网页聊天、continuation 编码 |
+| `internal/source/twitch` | Twitch EventSub、IRC、令牌校验与续期 |
 | `internal/source/demo` | 仅用于开发和端到端测试的演示输入 |
 | `internal/pipeline` | 排序、样式解析、渲染、在场更新、历史、消费层分发 |
 | `internal/store` | SQLite：样式与礼物目录持久化 |
@@ -48,7 +52,8 @@ source.Manager
 - `Event.SourceID` 必须是同一语义的稳定值：礼物 ID、身份档位、互动类型、进场身份等。`Descriptor` 是平台给出的可读描述，只在首次创建样式时使用；缺失时由中间层生成名称。
 - `Event.Metadata` 保存金额、数量、原始字段等平台信息。消费层按需读取，缺失时不能报错。
 - 房间在线人数、观看数等非消息信息放在 `Event.Room`。它不创建样式或消息，只更新在场统计。
-- 平台没有提供的事件不要伪造。官方身份码不提供在线人数，快手直连可能没有关注或身份事件。
+- 平台没有提供的事件不要伪造。官方身份码不提供在线人数，快手直连可能没有关注或身份事件，YouTube 和 Twitch 的聊天方式都不提供在线人数。
+- 需要令牌的平台在输入层校验有效期；更新后的令牌通过 `source.CredentialWriter` 写回本机配置，不重启输入层。
 
 平台协议约束见 [`platforms.md`](platforms.md)。
 
@@ -99,7 +104,7 @@ source.Manager
 - 配置文件使用临时文件 + rename 原子写入，权限为 `0600`。首次启动生成默认文件。
 - 配置文件出现程序不认识的配置项时启动失败并列出键名，不静默忽略；读取不会改写用户文件。
 - `config.Config` 是配置、API 和 TOML 的唯一结构，JSON 标签与 TOML 标签同时维护；前端类型在 `web/src/lib/types.ts`。不要为接口另建结构。
-- HTTPS 证书与私钥以 PEM 原文保存在 `server.tls_cert_pem` / `server.tls_key_pem`，由设置页导入，不读取外部证书文件。启动时校验配对；诊断接口使用 `Config.Redacted` 隐藏证书、登录信息、代理令牌和 Webhook 地址。
+- HTTPS 证书与私钥以 PEM 原文保存在 `server.tls_cert_pem` / `server.tls_key_pem`，由设置页导入，不读取外部证书文件。启动时校验配对；诊断接口使用 `Config.Redacted` 隐藏证书、登录信息、代理令牌、YouTube API 密钥、Twitch 令牌和 Webhook 地址。
 - `server.trusted_proxies` 是逗号分隔的 IP / CIDR 列表，只决定是否从转发头解析访客地址；该地址只用于访问日志，不参与访问控制。直接连接地址不在列表中时忽略所有转发头。修改该字段需要重启，HTTP 服务在监听时构建解析器。
 - 配置校验错误要能告诉用户改什么；修改字段时必须同步 `config.example.toml`、前端类型、文档和测试。
 

@@ -45,6 +45,22 @@ func SeedBuiltins(ctx context.Context, repo *store.Store, logger *slog.Logger) e
 		{"seed_ks_member_fans", domain.PlatformKuaishou, domain.KindMembership, "fans_club", "快手 · 身份 · 粉丝团", "#FBBF24", "{user} 的粉丝团身份发生了变化"},
 		{"seed_ks_enter_normal", domain.PlatformKuaishou, domain.KindEnter, "enter:normal", "快手 · 进场 · 观众", "#FFC857", "{user} 进入了直播间"},
 		{"seed_ks_enter_fans", domain.PlatformKuaishou, domain.KindEnter, "enter:fans", "快手 · 进场 · 粉丝团", "#F59E0B", "{user} 以粉丝团身份进入直播间"},
+		{"seed_yt_message", domain.PlatformYouTube, domain.KindMessage, "chat", "YouTube · 弹幕", "#FF6B6B", "{content}"},
+		{"seed_yt_paid_sc", domain.PlatformYouTube, domain.KindPaidTop, "super_chat", "YouTube · 付费置顶 · Super Chat", "#FF8A5B", "{user} 的 Super Chat（{currency} {amount}）：{content}"},
+		{"seed_yt_gift_sticker", domain.PlatformYouTube, domain.KindGift, "super_sticker", "YouTube · 礼物 · Super Sticker", "#FCA5A5", "{user} 送出 {item} ×{count}"},
+		{"seed_yt_member", domain.PlatformYouTube, domain.KindMembership, "membership", "YouTube · 身份 · 频道会员", "#F87171", "{user} 开通了 {role}"},
+		{"seed_yt_member_milestone", domain.PlatformYouTube, domain.KindMembership, "membership:milestone", "YouTube · 身份 · 会员里程碑", "#FB7185", "{user} 的会员里程碑：{content}"},
+		{"seed_yt_member_gift", domain.PlatformYouTube, domain.KindMembership, "membership:gift", "YouTube · 身份 · 赠送会员", "#FDA4AF", "{user} 赠送了 {count} 份会员"},
+		{"seed_tw_message", domain.PlatformTwitch, domain.KindMessage, "chat", "Twitch · 弹幕", "#A970FF", "{content}"},
+		{"seed_tw_message_announcement", domain.PlatformTwitch, domain.KindMessage, "announcement", "Twitch · 弹幕 · 公告", "#C4A7FF", "{user} 的公告：{content}"},
+		{"seed_tw_gift_bits", domain.PlatformTwitch, domain.KindGift, "bits", "Twitch · 礼物 · Bits", "#9146FF", "{user} 送出 Bits ×{count}"},
+		{"seed_tw_sub", domain.PlatformTwitch, domain.KindMembership, "subscription", "Twitch · 身份 · 订阅", "#A970FF", "{user} 订阅了频道"},
+		{"seed_tw_sub_resub", domain.PlatformTwitch, domain.KindMembership, "subscription:resub", "Twitch · 身份 · 续订", "#C084FC", "{user} 续订了频道（{count} 个月）"},
+		{"seed_tw_sub_gift", domain.PlatformTwitch, domain.KindMembership, "subscription:gift", "Twitch · 身份 · 赠送订阅", "#D8B4FE", "{user} 赠送了订阅"},
+		{"seed_tw_sub_upgrade", domain.PlatformTwitch, domain.KindMembership, "subscription:upgrade", "Twitch · 身份 · 升级订阅", "#E9D5FF", "{user} 升级了订阅"},
+		{"seed_tw_int_follow", domain.PlatformTwitch, domain.KindInteraction, "follow", "Twitch · 互动 · 关注主播", "#6EE7B7", "{user} 关注了主播"},
+		{"seed_tw_int_raid", domain.PlatformTwitch, domain.KindInteraction, "raid", "Twitch · 互动 · 突袭", "#93C5FD", "{user} 带着观众突袭了直播间"},
+		{"seed_tw_int_points", domain.PlatformTwitch, domain.KindInteraction, "channel_points", "Twitch · 互动 · 频道点数", "#FDE68A", "{user} 兑换了 {item}"},
 	}
 	for _, entry := range entries {
 		mapping := domain.Mapping{

@@ -75,6 +75,8 @@ type StorageConfig struct {
 type SourcesConfig struct {
 	Bilibili BilibiliConfig `toml:"bilibili" json:"bilibili"`
 	Kuaishou KuaishouConfig `toml:"kuaishou" json:"kuaishou"`
+	YouTube  YouTubeConfig  `toml:"youtube" json:"youtube"`
+	Twitch   TwitchConfig   `toml:"twitch" json:"twitch"`
 	Demo     DemoConfig     `toml:"demo" json:"demo"`
 }
 
@@ -98,6 +100,28 @@ type KuaishouConfig struct {
 	Cookie     string `toml:"cookie" json:"cookie"`
 	RelayURL   string `toml:"relay_url" json:"relay_url"`
 	RelayToken string `toml:"relay_token" json:"relay_token"`
+}
+
+// YouTubeConfig holds one YouTube connection method. Official uses the Data API
+// live chat endpoint; web reads the same chat through YouTube's web client.
+type YouTubeConfig struct {
+	Enabled        bool   `toml:"enabled" json:"enabled"`
+	Method         string `toml:"method" json:"method"` // official | web
+	Target         string `toml:"target" json:"target"`
+	APIKey         string `toml:"api_key" json:"api_key"`
+	PollIntervalMS int    `toml:"poll_interval_ms" json:"poll_interval_ms"`
+}
+
+// TwitchConfig holds one Twitch connection method. Both methods read chat as
+// the account that owns the access token.
+type TwitchConfig struct {
+	Enabled      bool   `toml:"enabled" json:"enabled"`
+	Method       string `toml:"method" json:"method"` // eventsub | irc
+	Channel      string `toml:"channel" json:"channel"`
+	ClientID     string `toml:"client_id" json:"client_id"`
+	ClientSecret string `toml:"client_secret" json:"client_secret"`
+	AccessToken  string `toml:"access_token" json:"access_token"`
+	RefreshToken string `toml:"refresh_token" json:"refresh_token"`
 }
 
 type DemoConfig struct {
@@ -258,6 +282,13 @@ func Default() Config {
 			Kuaishou: KuaishouConfig{
 				Method:   "web",
 				RelayURL: "ws://127.0.0.1:8888",
+			},
+			YouTube: YouTubeConfig{
+				Method:         "official",
+				PollIntervalMS: 5000,
+			},
+			Twitch: TwitchConfig{
+				Method: "eventsub",
 			},
 			Demo: DemoConfig{IntervalSeconds: 5},
 		},
@@ -595,6 +626,28 @@ func normalize(cfg *Config) {
 	if cfg.Sources.Kuaishou.RelayURL == "" {
 		cfg.Sources.Kuaishou.RelayURL = "ws://127.0.0.1:8888"
 	}
+	if cfg.Sources.YouTube.Method == "" {
+		cfg.Sources.YouTube.Method = "official"
+	}
+	cfg.Sources.YouTube.Target = strings.TrimSpace(cfg.Sources.YouTube.Target)
+	cfg.Sources.YouTube.APIKey = strings.TrimSpace(cfg.Sources.YouTube.APIKey)
+	if cfg.Sources.YouTube.PollIntervalMS <= 0 {
+		cfg.Sources.YouTube.PollIntervalMS = 5000
+	}
+	if cfg.Sources.YouTube.PollIntervalMS < 1000 {
+		cfg.Sources.YouTube.PollIntervalMS = 1000
+	}
+	if cfg.Sources.YouTube.PollIntervalMS > 60000 {
+		cfg.Sources.YouTube.PollIntervalMS = 60000
+	}
+	if cfg.Sources.Twitch.Method == "" {
+		cfg.Sources.Twitch.Method = "eventsub"
+	}
+	cfg.Sources.Twitch.Channel = strings.TrimSpace(cfg.Sources.Twitch.Channel)
+	cfg.Sources.Twitch.ClientID = strings.TrimSpace(cfg.Sources.Twitch.ClientID)
+	cfg.Sources.Twitch.ClientSecret = strings.TrimSpace(cfg.Sources.Twitch.ClientSecret)
+	cfg.Sources.Twitch.AccessToken = strings.TrimSpace(cfg.Sources.Twitch.AccessToken)
+	cfg.Sources.Twitch.RefreshToken = strings.TrimSpace(cfg.Sources.Twitch.RefreshToken)
 	if cfg.Sources.Demo.IntervalSeconds <= 0 {
 		cfg.Sources.Demo.IntervalSeconds = 5
 	}
@@ -844,6 +897,36 @@ func (c Config) Validate() error {
 			}
 		}
 	}
+	youtube := c.Sources.YouTube
+	if youtube.Enabled {
+		if youtube.Method != "official" && youtube.Method != "web" {
+			problems = append(problems, "set the YouTube method to official or web")
+		}
+		if strings.TrimSpace(youtube.Target) == "" {
+			problems = append(problems, "enter a YouTube video, live URL or channel before enabling YouTube")
+		}
+		if youtube.Method == "official" && strings.TrimSpace(youtube.APIKey) == "" {
+			problems = append(problems, "enter a YouTube Data API key before enabling the official YouTube method")
+		}
+		if youtube.PollIntervalMS < 1000 || youtube.PollIntervalMS > 60000 {
+			problems = append(problems, "the YouTube polling interval must be between 1000 and 60000 ms")
+		}
+	}
+	twitch := c.Sources.Twitch
+	if twitch.Enabled {
+		if twitch.Method != "eventsub" && twitch.Method != "irc" {
+			problems = append(problems, "set the Twitch method to eventsub or irc")
+		}
+		if strings.TrimSpace(twitch.Channel) == "" {
+			problems = append(problems, "enter a Twitch channel before enabling Twitch")
+		}
+		if strings.TrimSpace(twitch.AccessToken) == "" {
+			problems = append(problems, "enter a Twitch access token before enabling Twitch")
+		}
+		if twitch.Method == "eventsub" && strings.TrimSpace(twitch.ClientID) == "" {
+			problems = append(problems, "enter the Twitch application client ID before enabling EventSub")
+		}
+	}
 	highlight := c.Consumers.Web.Highlight
 	if highlight.History < 1 || highlight.History > webHighlightHistoryMax {
 		problems = append(problems, fmt.Sprintf("highlight history must be between 1 and %d", webHighlightHistoryMax))
@@ -1048,6 +1131,18 @@ func (c Config) Redacted() Config {
 	}
 	if copy.Sources.Kuaishou.RelayToken != "" {
 		copy.Sources.Kuaishou.RelayToken = "configured"
+	}
+	if copy.Sources.YouTube.APIKey != "" {
+		copy.Sources.YouTube.APIKey = "configured"
+	}
+	if copy.Sources.Twitch.ClientSecret != "" {
+		copy.Sources.Twitch.ClientSecret = "configured"
+	}
+	if copy.Sources.Twitch.AccessToken != "" {
+		copy.Sources.Twitch.AccessToken = "configured"
+	}
+	if copy.Sources.Twitch.RefreshToken != "" {
+		copy.Sources.Twitch.RefreshToken = "configured"
 	}
 	if copy.Server.TLSCertPEM != "" {
 		copy.Server.TLSCertPEM = "configured"

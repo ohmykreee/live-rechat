@@ -286,7 +286,7 @@
         <div class="lr-present-stats" aria-label={t('overlay.presentTitle')}>
           {#each stats as stat (stat.platform)}
             <span class="lr-stat-pill">
-              {#if stat.platform === 'bilibili' || stat.platform === 'kuaishou'}
+              {#if stat.platform === 'bilibili' || stat.platform === 'kuaishou' || stat.platform === 'youtube' || stat.platform === 'twitch'}
                 <PlatformIcon platform={stat.platform} class="lr-icon size-3 opacity-60" />
               {:else}
                 <Users class="lr-icon size-3 opacity-60" />
