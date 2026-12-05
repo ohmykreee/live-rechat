@@ -117,6 +117,28 @@ func TestHealthConfigAndDiagnostics(t *testing.T) {
 	}
 }
 
+func TestOverlayAllowsCrossOriginFraming(t *testing.T) {
+	ts, _ := newTestServer(t)
+	for _, tc := range []struct {
+		path string
+		want string
+	}{
+		{path: "/", want: "SAMEORIGIN"},
+		{path: "/overlay", want: ""},
+		{path: "/overlay/", want: ""},
+		{path: "/api/health", want: "SAMEORIGIN"},
+	} {
+		response, err := http.Get(ts.URL + tc.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		if got := response.Header.Get("X-Frame-Options"); got != tc.want {
+			t.Fatalf("GET %s: X-Frame-Options = %q, want %q", tc.path, got, tc.want)
+		}
+	}
+}
+
 func TestWebSocketSnapshotAndDemoEvent(t *testing.T) {
 	ts, _ := newTestServer(t)
 	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/ws"

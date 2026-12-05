@@ -97,7 +97,10 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 		}
 		recorder.Header().Set("X-Content-Type-Options", "nosniff")
 		recorder.Header().Set("Referrer-Policy", "same-origin")
-		recorder.Header().Set("X-Frame-Options", "SAMEORIGIN")
+		// 弹幕层会被第三方页面通过 iframe 嵌入，因此不限制来源；控制台仍只允许同源嵌入。
+		if !isOverlayPath(r.URL.Path) {
+			recorder.Header().Set("X-Frame-Options", "SAMEORIGIN")
+		}
 		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/ws" {
 			recorder.Header().Set("Cache-Control", "no-store")
 		}
@@ -225,6 +228,12 @@ func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) serveAsset(w http.ResponseWriter, r *http.Request) {
 	http.FileServer(http.FS(s.assets)).ServeHTTP(w, r)
+}
+
+// isOverlayPath reports whether path is served by the overlay entry, which is
+// meant to be embedded in frames owned by other origins.
+func isOverlayPath(path string) bool {
+	return path == "/overlay" || strings.HasPrefix(path, "/overlay/")
 }
 
 func sameOriginHost(origin, host string) bool {
