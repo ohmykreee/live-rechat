@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	reverseLiveChatURL = "https://www.youtube.com/youtubei/v1/live_chat/get_live_chat?key=AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
+	reverseLiveChatURL = "https://www.youtube.com/youtubei/v1/live_chat/get_live_chat"
 	reverseOEmbedURL   = "https://www.youtube.com/oembed"
 )
 

@@ -118,7 +118,7 @@
 
 1. 只接受视频 ID 或视频地址；频道地址需要改用官方接口。
 2. 先用 oEmbed 的 `author_url` 取频道 ID，失败时依次读取 `/embed/<id>` 和移动版 watch 页的 `channelId`。
-3. 参考 [ThemeMasterOS/ThemeMasterChat](https://github.com/ThemeMasterOS/ThemeMasterChat)：按当前时间手工编码 protobuf continuation（外层字段 119693434，内层包含视频 ID、频道 ID、时间戳和 `clientVersion`），POST 到 `youtubei/v1/live_chat/get_live_chat`，请求体 `context.client` 固定为 `WEB`，API key 使用 YouTube 网页客户端公开的常量。
+3. 参考 [ThemeMasterOS/ThemeMasterChat](https://github.com/ThemeMasterOS/ThemeMasterChat)：按当前时间手工编码 protobuf continuation（外层字段 119693434，内层包含视频 ID、频道 ID、时间戳和 `clientVersion`），POST 到 `youtubei/v1/live_chat/get_live_chat`，请求体 `context.client` 固定为 `WEB`；该网页端点不要求 API key，请求中不携带任何密钥。
 4. 从响应的 `continuationContents.liveChatContinuation` 读取 `continuations[0]`，按 `invalidationContinuationData`、`timedContinuationData`、`reloadContinuationData`、`liveChatReplayContinuationData` 的顺序取下一个 continuation 和 `timeoutMs`；`playerSeekContinuationData`、空响应和 `responseContext.errors` 都视为结束或失败。
 5. 解析 `liveChatTextMessageRenderer`、`liveChatPaidMessageRenderer`、`liveChatPaidStickerRenderer`、`liveChatLegacyPaidMessageRenderer`、`liveChatMembershipItemRenderer`；送礼和观众互动类渲染器在本项目中不生成消息。
 6. 不需要登录或 Cookie，也不消耗 Data API 额度；接口和渲染器属于网页客户端内部结构，可能随时变化。

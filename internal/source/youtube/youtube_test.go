@@ -3,6 +3,7 @@ package youtube
 import (
 	"encoding/base64"
 	"encoding/json"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -225,5 +226,18 @@ func TestDecodeAPIFailure(t *testing.T) {
 	ended := decodeAPIFailure(403, []byte(`{"error":{"code":403,"message":"ended","errors":[{"reason":"liveChatEnded"}]}}`))
 	if failure, ok := asAPIFailure(ended); !ok || !failure.hasReason("liveChatEnded") {
 		t.Fatalf("unexpected ended failure: %v", ended)
+	}
+}
+
+func TestReverseEndpointCarriesNoCredential(t *testing.T) {
+	parsed, err := url.Parse(reverseLiveChatURL)
+	if err != nil {
+		t.Fatalf("parse endpoint: %v", err)
+	}
+	if parsed.RawQuery != "" {
+		t.Fatalf("reverse endpoint must not carry query parameters, got %q", parsed.RawQuery)
+	}
+	if strings.Contains(reverseLiveChatURL, "key=") {
+		t.Fatal("reverse endpoint must not embed an API key")
 	}
 }
