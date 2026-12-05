@@ -77,7 +77,7 @@
 | type | 内容 |
 |---|---|
 | `message` | `{type, message}`：一条新消息 |
-| `highlight` | `{type, message}`：命中醒目规则的消息，同时也会以 `message` 出现 |
+| `highlight` | `{type, message}`：命中醒目规则的消息；只有未被过滤的消息才会同时以 `message` 出现 |
 | `presence` | `{type, present, stats}`：在场名单与平台在线信息 |
 | `config` | `{type, config, reset, highlight_reset, present?, stats?}`：设置变化 |
 
@@ -96,14 +96,14 @@
 | `highlight_history` | 醒目区保留条数 |
 | `css_override` | 已清洗的 CSS 文本；空字符串表示关闭覆写 |
 
-`reset: true` 表示弹幕历史被清空（网页消费层重新启用或过滤条件变化）；`highlight_reset: true` 表示醒目区历史被清空（醒目开关或规则变化）。收到 `config` 后弹幕层整体替换设置，并按这两个标记清空对应列表；`present` / `stats` 缺失时保持原值。
+`reset: true` 表示弹幕历史被清空（网页消费层重新启用或过滤条件变化）；`highlight_reset: true` 表示醒目区历史被清空（网页消费层重新启用、醒目开关或规则变化）。收到 `config` 后弹幕层整体替换设置，并按这两个标记清空对应列表；`present` / `stats` 缺失时保持原值。
 
 ### 语义
 
 - 消息按中间层顺序推送；网页消费层的 `max_messages` 只保留最近的消息，不提供分页或历史回放。重新连接时只依赖快照，不重放已断开期间的消息。
-- 醒目消息由网页消费层按 `consumers.web.highlight.rules` 匹配，和 OSC 规则使用同一套字段；命中后进入右侧列表，左侧完整弹幕流仍然保留。
+- 醒目消息由网页消费层按 `consumers.web.highlight.rules` 匹配，和 OSC 规则使用同一套字段；匹配不经过 `consumers.web.filters`，命中后进入右侧列表，左侧弹幕流仍按过滤条件决定是否显示。
 - 网页消费层关闭时仍可连接并收到 `config`（`enabled: false`），但不推送新消息和在场变化；弹幕层显示关闭提示。
-- 过滤条件只影响网页消息与醒目区，不影响 OSC 和 Webhook。
+- 过滤条件只决定左侧弹幕流显示哪些消息，不影响醒目区、OSC 和 Webhook。
 - `presence` 中的平台统计按哔哩哔哩、快手顺序排列；在场人员按最近出现时间倒序，受 `present_limit` 限制。`present` 是跨平台合并后的人员列表。
 - 服务端不做消息压缩和分片扩展；新增帧仍应保持单条 JSON，避免依赖浏览器的特殊能力。
 

@@ -88,20 +88,21 @@ func (c *Consumer) Presence() *PresenceTracker {
 	return c.presence
 }
 
+// Consume records one message. Display filters only gate the visible message
+// stream; highlight rules are matched independently so a hidden kind can still
+// reach the highlight panel.
 func (c *Consumer) Consume(message domain.Message) {
 	c.mu.Lock()
 	if !c.cfg.Enabled {
 		c.mu.Unlock()
 		return
 	}
-	if !filterAllows(c.cfg.Filters, message.Platform, message.Kind) {
-		c.mu.Unlock()
-		return
+	if filterAllows(c.cfg.Filters, message.Platform, message.Kind) {
+		c.history = trimMessages(append(c.history, message), c.cfg.MaxMessages)
+		c.accepted++
+		payload, _ := json.Marshal(map[string]any{"type": "message", "message": message})
+		c.broadcastLocked(payload)
 	}
-	c.history = trimMessages(append(c.history, message), c.cfg.MaxMessages)
-	c.accepted++
-	payload, _ := json.Marshal(map[string]any{"type": "message", "message": message})
-	c.broadcastLocked(payload)
 	if c.highlightOn && highlightMatches(c.highlightRules, message) {
 		c.highlights = trimMessages(append(c.highlights, message), c.cfg.Highlight.History)
 		highlightPayload, _ := json.Marshal(map[string]any{"type": "highlight", "message": message})
@@ -122,13 +123,16 @@ func (c *Consumer) PresenceChanged(present []domain.Present, stats []domain.Room
 	c.mu.Unlock()
 }
 
-// Apply changes filters and appearance. Filter changes clear stale history so
-// the visible overlay always matches the current configuration.
+// Apply changes filters and appearance. Filter changes clear the visible
+// history so the message stream always matches the current configuration;
+// highlights follow their own settings because display filters do not apply to
+// the highlight panel.
 func (c *Consumer) Apply(cfg config.WebConfig) {
 	c.mu.Lock()
 	previous := c.cfg
-	reset := !previous.Enabled && cfg.Enabled || !sameFilters(previous.Filters, cfg.Filters)
-	highlightReset := reset ||
+	reactivated := !previous.Enabled && cfg.Enabled
+	reset := reactivated || !sameFilters(previous.Filters, cfg.Filters)
+	highlightReset := reactivated ||
 		previous.Highlight.Enabled != cfg.Highlight.Enabled ||
 		!reflect.DeepEqual(previous.Highlight.Rules, cfg.Highlight.Rules)
 	c.cfg = cfg

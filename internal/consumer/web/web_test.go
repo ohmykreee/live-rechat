@@ -94,7 +94,7 @@ func TestHighlightHistoryKeepsLatest(t *testing.T) {
 	}
 }
 
-func TestHighlightRespectsFiltersAndMasterSwitch(t *testing.T) {
+func TestHighlightIgnoresFilters(t *testing.T) {
 	consumer := New(config.WebConfig{
 		Enabled: true,
 		Filters: map[string]map[string]bool{"bilibili": {"gift": false}},
@@ -104,8 +104,11 @@ func TestHighlightRespectsFiltersAndMasterSwitch(t *testing.T) {
 		},
 	}, testLogger())
 	consumer.Consume(giftMessage("hidden", 1))
-	if len(consumer.highlights) != 0 {
-		t.Fatal("filtered messages must not enter the highlight panel")
+	if len(consumer.history) != 0 {
+		t.Fatal("filtered messages must stay out of the message stream")
+	}
+	if len(consumer.highlights) != 1 || consumer.highlights[0].ID != "hidden" {
+		t.Fatal("filtered messages must still match highlight rules")
 	}
 
 	consumer = New(config.WebConfig{
@@ -121,6 +124,40 @@ func TestHighlightRespectsFiltersAndMasterSwitch(t *testing.T) {
 	}
 	if snapshot := consumer.snapshotLocked(); snapshot.Config.Highlight {
 		t.Fatal("overlay config should report highlight as disabled")
+	}
+}
+
+func TestApplyKeepsHighlightsWhenFiltersChange(t *testing.T) {
+	cfg := config.WebConfig{
+		Enabled: true,
+		Filters: map[string]map[string]bool{"bilibili": {"gift": true}},
+		Highlight: config.WebHighlightConfig{
+			Enabled: true, History: 5,
+			Rules: []config.WebHighlightRule{{ID: "gift", Enabled: true, Platforms: []string{"bilibili"}, Kind: "gift"}},
+		},
+	}
+	consumer := New(cfg, testLogger())
+	consumer.Consume(giftMessage("g1", 1))
+	if len(consumer.highlights) != 1 || len(consumer.history) != 1 {
+		t.Fatalf("unexpected state before apply: %d highlights, %d messages", len(consumer.highlights), len(consumer.history))
+	}
+
+	hidden := cfg
+	hidden.Filters = map[string]map[string]bool{"bilibili": {"gift": false}}
+	consumer.Apply(hidden)
+	if len(consumer.history) != 0 {
+		t.Fatal("filter changes should clear the visible history")
+	}
+	if len(consumer.highlights) != 1 {
+		t.Fatal("filter changes must not clear highlights")
+	}
+
+	consumer.Consume(giftMessage("g2", 1))
+	if len(consumer.history) != 0 {
+		t.Fatal("hidden kinds must stay out of the message stream")
+	}
+	if len(consumer.highlights) != 2 {
+		t.Fatal("hidden kinds must still reach the highlight panel")
 	}
 }
 

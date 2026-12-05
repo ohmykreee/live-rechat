@@ -112,6 +112,7 @@ compact = false
 # 可用类名见 docs/dev/overlay-css.md。保存时会拦截标签、脚本和 @import 等内容。
 css_override = ""
 
+# 每类消息是否显示在左侧弹幕流。关闭的类型仍会按醒目规则匹配并出现在醒目消息区。
 [consumers.web.filters.bilibili]
 message = true
 paid_top = true
