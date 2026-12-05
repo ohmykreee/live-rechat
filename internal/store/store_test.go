@@ -129,8 +129,8 @@ func TestGiftCatalogPersistence(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
 	items := []domain.GiftItem{
-		{Platform: domain.PlatformBilibili, SourceID: "1", Name: "辣条", Price: 0.1, Currency: "CNY", IconURL: "https://example.test/latiao.png"},
-		{Platform: domain.PlatformBilibili, SourceID: "2", Name: "火箭", Price: 100, Currency: "CNY"},
+		{Platform: domain.PlatformBilibili, SourceID: "gift:1", Name: "辣条", Price: 0.1, Currency: "CNY", IconURL: "https://example.test/latiao.png"},
+		{Platform: domain.PlatformBilibili, SourceID: "gift:2", Name: "火箭", Price: 100, Currency: "CNY"},
 	}
 	if err := s.SaveGiftCatalog(ctx, domain.PlatformBilibili, items); err != nil {
 		t.Fatal(err)
@@ -147,7 +147,7 @@ func TestGiftCatalogPersistence(t *testing.T) {
 		t.Fatalf("catalog without gift mappings should need refresh: needs=%v err=%v", needs, err)
 	}
 	if _, _, err := s.EnsureMapping(ctx, MappingInput{
-		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "1", Descriptor: "辣条",
+		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "gift:1", Descriptor: "辣条",
 	}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -168,8 +168,8 @@ func TestGiftCatalogKeepsRemovedGifts(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
 	items := []domain.GiftItem{
-		{Platform: domain.PlatformBilibili, SourceID: "1", Name: "常驻礼物"},
-		{Platform: domain.PlatformBilibili, SourceID: "2", Name: "限时礼物"},
+		{Platform: domain.PlatformBilibili, SourceID: "gift:1", Name: "常驻礼物"},
+		{Platform: domain.PlatformBilibili, SourceID: "gift:2", Name: "限时礼物"},
 	}
 	if err := s.SaveGiftCatalog(ctx, domain.PlatformBilibili, items); err != nil {
 		t.Fatal(err)

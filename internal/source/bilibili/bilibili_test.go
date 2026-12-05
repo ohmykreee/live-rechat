@@ -69,7 +69,7 @@ func TestParseGiftAndGuard(t *testing.T) {
 		t.Fatalf("expected gift, got %d", len(events))
 	}
 	gift := events[0]
-	if gift.Kind != domain.KindGift || gift.SourceID != "42" || gift.Item != "辣条" || gift.Count != 2 {
+	if gift.Kind != domain.KindGift || gift.SourceID != "gift:42" || gift.Item != "辣条" || gift.Count != 2 {
 		t.Fatalf("unexpected gift: %+v", gift)
 	}
 	if gift.Amount != 2 {
@@ -327,7 +327,7 @@ func TestParseOpenPlatformGiftAndGuard(t *testing.T) {
 		t.Fatalf("expected gift, got %d", len(events))
 	}
 	gift := events[0]
-	if gift.Kind != domain.KindGift || gift.SourceID != "31036" || gift.Item != "辣条" || gift.Count != 2 {
+	if gift.Kind != domain.KindGift || gift.SourceID != "gift:31036" || gift.Item != "辣条" || gift.Count != 2 {
 		t.Fatalf("unexpected gift: %+v", gift)
 	}
 	if gift.Amount != 0.2 || gift.Currency != "CNY" {
@@ -460,10 +460,10 @@ func TestParseGiftCatalog(t *testing.T) {
 	if len(items) != 3 {
 		t.Fatalf("unexpected items: %#v", items)
 	}
-	if items[0].SourceID != "31036" || items[0].Name != "小花花" || items[0].Price != 0.1 {
+	if items[0].SourceID != "gift:31036" || items[0].Name != "小花花" || items[0].Price != 0.1 {
 		t.Fatalf("unexpected gift: %+v", items[0])
 	}
-	if items[1].SourceID != "31037" || items[1].Name != items[0].Name || items[1].Price != 0.2 {
+	if items[1].SourceID != "gift:31037" || items[1].Name != items[0].Name || items[1].Price != 0.2 {
 		t.Fatalf("duplicate name should keep a separate gift: %+v", items[1])
 	}
 	if items[2].Price != 0 {
