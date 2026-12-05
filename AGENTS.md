@@ -68,7 +68,7 @@ internal/source/demo/         仅调试用演示输入
 internal/pipeline/            排序、消息样式、历史
 internal/store/               消息样式与礼物目录持久化
 internal/consumer/web/        网页弹幕消费层、在场名单与 /ws
-internal/consumer/osc/        VRChat 头像参数触发
+internal/consumer/osc/        VRChat 角色参数触发
 internal/consumer/webhook/    规则命中时推送完整消息到 HTTP 地址
 internal/server/              HTTP API、静态页面、内嵌界面
 internal/logging/             日志级别、控制台 / 文件输出

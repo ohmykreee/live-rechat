@@ -2,7 +2,7 @@
 
 [← AGENTS.md](../../AGENTS.md)
 
-`internal/consumer/osc` 把命中的直播事件发成 OSC UDP 消息，用来触发 VRChat 头像参数。规则在设置页“显示与互动 → VRChat 互动”编辑，保存后热更新。
+`internal/consumer/osc` 把命中的直播事件发成 OSC UDP 消息，用来触发 VRChat 角色参数。规则在设置页“显示与互动 → VRChat 互动”编辑，保存后热更新。
 
 ## 发送内容
 
