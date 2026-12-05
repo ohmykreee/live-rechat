@@ -61,6 +61,7 @@ bash scripts/build-ci.sh linux amd64
 - 使用 `CGO_ENABLED=0` 交叉编译，产品为纯 Go，不依赖 cgo。
 - 暂存到 `dist/live-rechat-<平台>-<架构>/`：可执行文件、`config.toml`、`README.md`、`LICENSE`。
 - Windows 打包为 `.zip`，Linux / macOS 打包为 `.tar.gz`。
+- 压缩包名在暂存目录名后附加后缀：当前提交带版本标签时为标签本身（如 `-v1.0.0`），否则为 UTC 构建时间（如 `-20251205T234837Z`）。暂存目录名不变。
 
 六个目标（Windows / Linux / macOS × amd64 / arm64）都在 Ubuntu 上构建，macOS 使用 `GOOS=darwin`，不需要 macOS runner。构建脚本只允许清理本次目标对应的暂存目录。
 
@@ -127,7 +128,7 @@ node scripts/make-icon.mjs
 | 产物 | 来源 |
 |---|---|
 | `dist/live-rechat[.exe]` | 本地构建 |
-| `dist/live-rechat-<平台>-<架构>/` 与压缩包 | `scripts/build-ci.sh` |
+| `dist/live-rechat-<平台>-<架构>/` 与 `dist/live-rechat-<平台>-<架构>-<标签或时间戳>.zip` / `.tar.gz` | `scripts/build-ci.sh` |
 | `rsrc_windows_<架构>.syso` | Windows 构建时的图标资源 |
 | `web/dist/` | `pnpm --dir web build` |
 

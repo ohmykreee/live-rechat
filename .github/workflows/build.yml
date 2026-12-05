@@ -8,7 +8,9 @@
 #
 # `scripts/build-ci.sh` owns the whole per-target flow: build the embedded
 # frontend, read the version from the tag, run `go build`, stage the portable
-# folder (binary, config.toml, README.md, LICENSE) and archive it. `release.yml`
+# folder (binary, config.toml, README.md, LICENSE) and archive it. The archive
+# name ends with the tag on a tagged commit, or with the UTC build time on an
+# untagged one, so builds of different commits never collide. `release.yml`
 # calls the same script, so the two workflows cannot produce different payloads.
 #
 # The archive stops here on purpose. A merge to `main` is a build, not a
@@ -93,7 +95,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: live-rechat-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: dist/live-rechat-${{ matrix.goos }}-${{ matrix.goarch }}.*
+          path: dist/live-rechat-${{ matrix.goos }}-${{ matrix.goarch }}-*.*
           if-no-files-found: error
           compression-level: 0
           retention-days: 14

@@ -11,6 +11,10 @@
 #
 # The frontend is built here unless SKIP_WEB=1, in which case web/dist must
 # already exist. Set SKIP_WEB=1 only after running `pnpm --dir web build`.
+#
+# The staging folder keeps the plain `live-rechat-<platform>-<arch>` name; the
+# archive appends the release tag (`-v1.0.0`) or the UTC build time
+# (`-20251205T234837Z`) when the commit is untagged.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -62,14 +66,23 @@ else
 fi
 
 # A version tag pointing at the current commit marks a release; otherwise build nightly.
+# The archive name carries the tag (for example `-v1.0.0`) or the UTC build time,
+# so archives from different commits never overwrite each other.
 VERSION="0.1.0"
 CHANNEL="nightly"
+TAG=""
 if TAG="$(git describe --tags --exact-match HEAD 2>/dev/null)" && [[ -n "$TAG" ]]; then
   VERSION="${TAG#[vV]}"
   CHANNEL="release"
 fi
 COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo dev)"
 BUILT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+if [[ "$CHANNEL" == "release" ]]; then
+  SUFFIX="$TAG"
+else
+  # 2025-12-05T23:48:37Z -> 20251205T234837Z
+  SUFFIX="${BUILT//[-:]/}"
+fi
 
 if [[ "$GOOS" == "windows" ]]; then
   if [[ ! -f "$ROOT/assets/app.ico" ]]; then
@@ -81,6 +94,7 @@ if [[ "$GOOS" == "windows" ]]; then
 fi
 
 NAME="live-rechat-${TARGET}-${GOARCH}"
+PACKAGE="${NAME}-${SUFFIX}"
 OUT="$ROOT/dist"
 STAGE="$OUT/$NAME"
 # Only clean the staging directory of this build.
@@ -114,14 +128,14 @@ cp "$ROOT/config.example.toml" "$STAGE/config.toml"
 
 case "$TARGET" in
   windows)
-    rm -f -- "$OUT/$NAME.zip"
-    (cd "$OUT" && zip -r -q "$NAME.zip" "$NAME")
-    ARCHIVE="$OUT/$NAME.zip"
+    rm -f -- "$OUT/$PACKAGE.zip"
+    (cd "$OUT" && zip -r -q "$PACKAGE.zip" "$NAME")
+    ARCHIVE="$OUT/$PACKAGE.zip"
     ;;
   *)
-    rm -f -- "$OUT/$NAME.tar.gz"
-    tar -C "$OUT" -czf "$OUT/$NAME.tar.gz" "$NAME"
-    ARCHIVE="$OUT/$NAME.tar.gz"
+    rm -f -- "$OUT/$PACKAGE.tar.gz"
+    tar -C "$OUT" -czf "$OUT/$PACKAGE.tar.gz" "$NAME"
+    ARCHIVE="$OUT/$PACKAGE.tar.gz"
     ;;
 esac
 

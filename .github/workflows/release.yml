@@ -79,7 +79,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: live-rechat-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: dist/live-rechat-${{ matrix.goos }}-${{ matrix.goarch }}.*
+          path: dist/live-rechat-${{ matrix.goos }}-${{ matrix.goarch }}-*.*
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
