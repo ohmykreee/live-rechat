@@ -108,7 +108,7 @@ func TestEngineMappingAndMetadata(t *testing.T) {
 	engine, sink := newTestEngine(t)
 	engine.Emit(domain.Event{
 		Platform: domain.PlatformBilibili, Source: "test", Kind: domain.KindGift,
-		SourceID: "gift:42", Descriptor: "辣条", Item: "辣条", Action: "赠送礼物",
+		SourceID: "42", Descriptor: "辣条", Item: "辣条", Action: "赠送礼物",
 		User: domain.User{ID: "7", Name: "送礼人"}, Count: 2, Amount: 2, Currency: "CNY",
 		OccurredAt: time.Now(),
 	})
@@ -224,13 +224,13 @@ func TestSeedGiftCatalogKeepsMappingID(t *testing.T) {
 	engine, sink := newTestEngine(t)
 	ctx := context.Background()
 	items := []domain.GiftItem{{
-		Platform: domain.PlatformBilibili, SourceID: "gift:99", Name: "火箭", Price: 100, Currency: "CNY",
+		Platform: domain.PlatformBilibili, SourceID: "99", Name: "火箭", Price: 100, Currency: "CNY",
 	}}
 	if err := engine.SeedGiftCatalog(ctx, domain.PlatformBilibili, items); err != nil {
 		t.Fatal(err)
 	}
 	first, _, err := engine.store.EnsureMapping(ctx, store.MappingInput{
-		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "gift:99", Descriptor: "火箭",
+		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "99", Descriptor: "火箭",
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -239,7 +239,7 @@ func TestSeedGiftCatalogKeepsMappingID(t *testing.T) {
 		t.Fatal(err)
 	}
 	second, _, err := engine.store.EnsureMapping(ctx, store.MappingInput{
-		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "gift:99", Descriptor: "火箭",
+		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "99", Descriptor: "火箭",
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -249,7 +249,7 @@ func TestSeedGiftCatalogKeepsMappingID(t *testing.T) {
 	}
 	engine.Emit(domain.Event{
 		Platform: domain.PlatformBilibili, Source: "test", Kind: domain.KindGift,
-		SourceID: "gift:99", Descriptor: "火箭", Item: "火箭", Action: "赠送礼物",
+		SourceID: "99", Descriptor: "火箭", Item: "火箭", Action: "赠送礼物",
 		User: domain.User{ID: "1", Name: "观众"}, OccurredAt: time.Now(),
 	})
 	waitFor(t, func() bool {
@@ -266,20 +266,20 @@ func TestSeedGiftCatalogAllowsDuplicateNames(t *testing.T) {
 	engine, _ := newTestEngine(t)
 	ctx := context.Background()
 	items := []domain.GiftItem{
-		{Platform: domain.PlatformBilibili, SourceID: "gift:101", Name: "辣条", Price: 0.1, Currency: "CNY"},
-		{Platform: domain.PlatformBilibili, SourceID: "gift:102", Name: "辣条", Price: 0.2, Currency: "CNY"},
+		{Platform: domain.PlatformBilibili, SourceID: "101", Name: "辣条", Price: 0.1, Currency: "CNY"},
+		{Platform: domain.PlatformBilibili, SourceID: "102", Name: "辣条", Price: 0.2, Currency: "CNY"},
 	}
 	if err := engine.SeedGiftCatalog(ctx, domain.PlatformBilibili, items); err != nil {
 		t.Fatal(err)
 	}
 	first, _, err := engine.store.EnsureMapping(ctx, store.MappingInput{
-		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "gift:101", Descriptor: "辣条",
+		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "101", Descriptor: "辣条",
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	second, _, err := engine.store.EnsureMapping(ctx, store.MappingInput{
-		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "gift:102", Descriptor: "辣条",
+		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "102", Descriptor: "辣条",
 	}, nil)
 	if err != nil {
 		t.Fatal(err)

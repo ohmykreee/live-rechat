@@ -115,7 +115,7 @@ func parseGiftCatalog(raw []byte) ([]domain.GiftItem, error) {
 		}
 		out = append(out, domain.GiftItem{
 			Platform: domain.PlatformBilibili,
-			SourceID: "gift:" + strconv.FormatInt(entry.ID, 10),
+			SourceID: strconv.FormatInt(entry.ID, 10),
 			Name:     name,
 			Price:    price,
 			Currency: "CNY",

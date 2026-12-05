@@ -166,7 +166,7 @@ func (p *parser) gift(root map[string]any) []domain.Event {
 		return nil
 	}
 	event := p.base(domain.KindGift)
-	event.SourceID = "gift:" + giftID
+	event.SourceID = giftID
 	event.Descriptor = strings.TrimSpace(giftName)
 	event.Item = giftName
 	event.Action = "赠送礼物"

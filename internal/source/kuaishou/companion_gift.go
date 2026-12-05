@@ -63,7 +63,7 @@ func companionGiftItems() ([]domain.GiftItem, error) {
 		}
 		items = append(items, domain.GiftItem{
 			Platform: domain.PlatformKuaishou,
-			SourceID: "gift:" + fmt.Sprintf("%d", gift.ID),
+			SourceID: fmt.Sprintf("%d", gift.ID),
 			Name:     name,
 			Price:    float64(gift.UnitPrice) / 10,
 			Currency: "CNY",

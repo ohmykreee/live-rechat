@@ -43,7 +43,7 @@ func (g *giftCatalog) count() int {
 func (g *giftCatalog) set(items []domain.GiftItem) {
 	next := make(map[uint64]giftInfo, len(items))
 	for _, item := range items {
-		raw := strings.TrimPrefix(strings.TrimSpace(item.SourceID), "gift:")
+		raw := strings.TrimSpace(item.SourceID)
 		id, err := strconv.ParseUint(raw, 10, 64)
 		if err != nil || id == 0 || strings.TrimSpace(item.Name) == "" {
 			continue
@@ -98,7 +98,7 @@ func catalogItems(items map[uint64]giftInfo) []domain.GiftItem {
 	for _, item := range items {
 		out = append(out, domain.GiftItem{
 			Platform: domain.PlatformKuaishou,
-			SourceID: "gift:" + strconv.FormatUint(item.ID, 10),
+			SourceID: strconv.FormatUint(item.ID, 10),
 			Name:     item.Name,
 			Price:    float64(item.UnitPrice) / 10,
 			Currency: "CNY",

@@ -286,9 +286,9 @@ func (s *Source) emitCompanionGiftEvent(user domain.User, giftID, giftName strin
 	if !known {
 		metadata["gift_lookup"] = "unknown"
 	}
-	sourceID := "gift:" + giftID
-	if giftID == "" {
-		sourceID = "gift:" + strings.ToLower(giftName)
+	sourceID := giftID
+	if sourceID == "" {
+		sourceID = strings.ToLower(giftName)
 	}
 	rt.Emit(domain.Event{
 		Platform: domain.PlatformKuaishou, Source: companionSource, Kind: domain.KindGift,

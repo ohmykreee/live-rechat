@@ -211,7 +211,7 @@ func (s *Source) emitRelayGift(data map[string]any, user domain.User, now time.T
 	metadata["msg_id"] = stringField(data, "MsgId", "msgId", "id")
 	rt.Emit(domain.Event{
 		Platform: domain.PlatformKuaishou, Source: relaySource, Kind: domain.KindGift,
-		SourceID: "gift:" + giftID, Descriptor: giftName, Item: giftName, Action: "赠送礼物",
+		SourceID: giftID, Descriptor: giftName, Item: giftName, Action: "赠送礼物",
 		User: user, Count: count, Amount: price, Currency: currency, OccurredAt: now, Metadata: metadata,
 	})
 }

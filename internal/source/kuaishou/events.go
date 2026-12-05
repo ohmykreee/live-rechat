@@ -108,7 +108,7 @@ func (s *Source) emitFeed(rt source.Runtime, feed feedPush) {
 			Platform:   domain.PlatformKuaishou,
 			Source:     directSource,
 			Kind:       domain.KindGift,
-			SourceID:   "gift:" + strconv.FormatUint(gift.GiftID, 10),
+			SourceID:   strconv.FormatUint(gift.GiftID, 10),
 			Descriptor: item,
 			Item:       item,
 			Action:     "赠送礼物",

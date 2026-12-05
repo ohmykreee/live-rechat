@@ -48,7 +48,7 @@ func TestCompanionGiftComboDelta(t *testing.T) {
 	if runtime.events[0].Item != "穿云箭" || runtime.events[0].Amount != 6 {
 		t.Fatalf("unexpected gift event: %+v", runtime.events[0])
 	}
-	if runtime.events[0].SourceID != "gift:7" {
+	if runtime.events[0].SourceID != "7" {
 		t.Fatalf("unexpected gift source id: %s", runtime.events[0].SourceID)
 	}
 }
@@ -151,7 +151,7 @@ func TestCompanionGiftList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 1 || items[0].Name != "玫瑰" || items[0].Price != 2 || items[0].SourceID != "gift:7" {
+	if len(items) != 1 || items[0].Name != "玫瑰" || items[0].Price != 2 || items[0].SourceID != "7" {
 		t.Fatalf("unexpected gift catalog: %+v", items)
 	}
 	if items[0].IconURL != "https://example.com/rose.jpg" {
@@ -216,12 +216,12 @@ func TestCompanionAuthorFrame(t *testing.T) {
 }
 
 func TestMergeGiftItems(t *testing.T) {
-	cached := []domain.GiftItem{{Platform: domain.PlatformKuaishou, SourceID: "gift:1", Name: "旧名字", Price: 1, Currency: "CNY"}}
+	cached := []domain.GiftItem{{Platform: domain.PlatformKuaishou, SourceID: "1", Name: "旧名字", Price: 1, Currency: "CNY"}}
 	local := []domain.GiftItem{
-		{Platform: domain.PlatformKuaishou, SourceID: "gift:1", Name: "本地名字", Price: 2, Currency: "CNY", IconURL: "https://local"},
-		{Platform: domain.PlatformKuaishou, SourceID: "gift:2", Name: "本地礼物", Price: 3, Currency: "CNY"},
+		{Platform: domain.PlatformKuaishou, SourceID: "1", Name: "本地名字", Price: 2, Currency: "CNY", IconURL: "https://local"},
+		{Platform: domain.PlatformKuaishou, SourceID: "2", Name: "本地礼物", Price: 3, Currency: "CNY"},
 	}
-	online := []domain.GiftItem{{Platform: domain.PlatformKuaishou, SourceID: "gift:1", Name: "在线名字", Price: 4, Currency: "CNY"}}
+	online := []domain.GiftItem{{Platform: domain.PlatformKuaishou, SourceID: "1", Name: "在线名字", Price: 4, Currency: "CNY"}}
 	merged := mergeGiftItems(cached, local, online)
 	if len(merged) != 2 {
 		t.Fatalf("expected two merged gifts, got %+v", merged)
@@ -229,7 +229,7 @@ func TestMergeGiftItems(t *testing.T) {
 	if merged[0].Name != "在线名字" || merged[0].Price != 4 || merged[0].IconURL != "https://local" {
 		t.Fatalf("unexpected merged first gift: %+v", merged[0])
 	}
-	if merged[1].SourceID != "gift:2" || merged[1].Name != "本地礼物" {
+	if merged[1].SourceID != "2" || merged[1].Name != "本地礼物" {
 		t.Fatalf("unexpected merged second gift: %+v", merged[1])
 	}
 }

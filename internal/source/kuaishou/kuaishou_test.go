@@ -221,7 +221,7 @@ func TestRelayMessages(t *testing.T) {
 	if runtime.events[2].Kind != domain.KindEnter {
 		t.Fatalf("unexpected relay enter: %+v", runtime.events[2])
 	}
-	if runtime.events[3].Kind != domain.KindGift || runtime.events[3].Count != 3 || runtime.events[3].SourceID != "gift:99" {
+	if runtime.events[3].Kind != domain.KindGift || runtime.events[3].Count != 3 || runtime.events[3].SourceID != "99" {
 		t.Fatalf("unexpected relay gift: %+v", runtime.events[3])
 	}
 }
