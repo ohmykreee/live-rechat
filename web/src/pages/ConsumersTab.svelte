@@ -19,7 +19,7 @@
   import { contentRegexApplies, validateMatchFields } from '$lib/match-rule';
   import type { AppConfig, Kind, Mapping, OSCRule, Platform, StateResponse, WebHighlightRule, WebhookRule } from '$lib/types';
   import { KINDS, PLATFORMS } from '$lib/types';
-  import { cn, moveItemToIndex } from '$lib/utils';
+  import { cn, moveItemToIndex, moveItemToPosition } from '$lib/utils';
   import HighlightRuleEditor from '$lib/components/HighlightRuleEditor.svelte';
   import ThemeSelect from '$lib/components/ThemeSelect.svelte';
   import RuleEditor from '$lib/components/RuleEditor.svelte';
@@ -40,6 +40,8 @@
     notify: (kind: 'success' | 'error' | 'info', text: string) => void;
     dirty: boolean;
   };
+
+  type RuleScope = 'osc' | 'highlight' | 'webhook';
 
   let { config, liveState, notify, dirty }: Props = $props();
 
@@ -66,7 +68,9 @@
   let testingWebhook = $state('');
   let draggingRuleId = $state('');
   let dragTargetIndex = $state(-1);
-  let dragScope = $state<'osc' | 'highlight' | 'webhook'>('osc');
+  let dragScope = $state<RuleScope>('osc');
+  let orderEditKey = $state('');
+  let orderDraft = $state('');
   let oscRulesEl = $state<HTMLDivElement | undefined>(undefined);
   let highlightRulesEl = $state<HTMLDivElement | undefined>(undefined);
   let webhookRulesEl = $state<HTMLDivElement | undefined>(undefined);
@@ -207,7 +211,7 @@
     notify('info', t('consumers.osc.ruleDeleted'));
   }
 
-  function startRuleDrag(event: DragEvent, id: string, scope: 'osc' | 'highlight' | 'webhook'): void {
+  function startRuleDrag(event: DragEvent, id: string, scope: RuleScope): void {
     draggingRuleId = id;
     dragScope = scope;
     dragTargetIndex = -1;
@@ -223,6 +227,44 @@
   function endRuleDrag(): void {
     draggingRuleId = '';
     dragTargetIndex = -1;
+  }
+
+  function ruleOrderKey(scope: RuleScope, id: string): string {
+    return `${scope}:${id}`;
+  }
+
+  function startOrderEdit(scope: RuleScope, id: string, index: number): void {
+    orderEditKey = ruleOrderKey(scope, id);
+    orderDraft = String(index + 1);
+  }
+
+  function cancelOrderEdit(): void {
+    orderEditKey = '';
+    orderDraft = '';
+  }
+
+  function focusOrderInput(node: HTMLInputElement): void {
+    node.focus();
+    node.select();
+  }
+
+  function commitOrderEdit(scope: RuleScope, id: string): void {
+    if (orderEditKey !== ruleOrderKey(scope, id)) return;
+    const text = orderDraft.trim();
+    cancelOrderEdit();
+    const value = text === '' ? Number.NaN : Number(text);
+    if (!Number.isFinite(value)) return;
+    // The UI numbers rules from 1 while the array is zero-based. Values below 1
+    // clamp to the first slot and values past the list clamp to the last one;
+    // a fractional input is truncated before the 1-based shift.
+    const target = Math.trunc(value) - 1;
+    if (scope === 'osc') {
+      config.consumers.osc.rules = moveItemToPosition(config.consumers.osc.rules, id, target);
+    } else if (scope === 'webhook') {
+      config.consumers.webhook.rules = moveItemToPosition(config.consumers.webhook.rules, id, target);
+    } else {
+      config.consumers.web.highlight.rules = moveItemToPosition(config.consumers.web.highlight.rules, id, target);
+    }
   }
 
   function activeDragRulesEl(): HTMLDivElement | undefined {
@@ -647,6 +689,54 @@
   ></div>
 {/snippet}
 
+{#snippet ruleHandle(scope: RuleScope, id: string, index: number, name: string)}
+  <div class="flex shrink-0 flex-col items-center justify-between gap-1 self-stretch">
+    <button
+      type="button"
+      class="mt-0.5 flex size-8 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground active:cursor-grabbing"
+      draggable="true"
+      ondragstart={(event) => startRuleDrag(event, id, scope)}
+      ondragend={endRuleDrag}
+      aria-label={t('common.dragRuleAria', { name })}
+      title={t('common.dragRule')}
+    >
+      <GripVertical class="size-4" />
+    </button>
+    {#if orderEditKey === ruleOrderKey(scope, id)}
+      <input
+        class="h-6 w-10 shrink-0 rounded-md border border-input bg-background px-1 text-center text-xs tabular-nums outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        type="text"
+        inputmode="numeric"
+        autocomplete="off"
+        bind:value={orderDraft}
+        use:focusOrderInput
+        aria-label={t('common.ruleOrderInputAria', { name })}
+        onblur={() => commitOrderEdit(scope, id)}
+        onkeydown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            (event.currentTarget as HTMLInputElement).blur();
+          } else if (event.key === 'Escape') {
+            event.preventDefault();
+            cancelOrderEdit();
+            (event.currentTarget as HTMLInputElement).blur();
+          }
+        }}
+      />
+    {:else}
+      <button
+        type="button"
+        class="flex h-6 min-w-6 shrink-0 cursor-pointer items-center justify-center rounded-md px-1 text-xs tabular-nums text-muted-foreground hover:bg-accent hover:text-foreground"
+        title={t('common.ruleOrderEdit')}
+        aria-label={t('common.ruleOrderEditAria', { name })}
+        onclick={() => startOrderEdit(scope, id, index)}
+      >
+        {index + 1}
+      </button>
+    {/if}
+  </div>
+{/snippet}
+
 <div class="space-y-5">
   <Tabs bind:value={sectionTab} class="gap-4">
     <TabsList variant="line" class="w-full justify-start overflow-x-auto overflow-y-hidden border-b pb-[5px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -896,17 +986,7 @@
                       >
                       <div class="flex flex-wrap items-start justify-between gap-3">
                         <div class="flex min-w-0 flex-1 items-start gap-2">
-                          <button
-                            type="button"
-                            class="mt-0.5 flex size-8 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground active:cursor-grabbing"
-                            draggable="true"
-                            ondragstart={(event) => startRuleDrag(event, rule.id, 'highlight')}
-                            ondragend={endRuleDrag}
-                            aria-label={t('common.dragRuleAria', { name: highlightRuleName(rule) })}
-                            title={t('common.dragRule')}
-                          >
-                            <GripVertical class="size-4" />
-                          </button>
+                          {@render ruleHandle('highlight', rule.id, index, highlightRuleName(rule))}
                           <div class="min-w-0 flex-1">
                           <div class="flex flex-wrap items-center gap-2">
                             <span class="text-sm font-medium">{highlightRuleName(rule)}</span>
@@ -1091,17 +1171,7 @@
                     >
                     <div class="flex flex-wrap items-start justify-between gap-3">
                       <div class="flex min-w-0 flex-1 items-start gap-2">
-                        <button
-                          type="button"
-                          class="mt-0.5 flex size-8 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground active:cursor-grabbing"
-                          draggable="true"
-                          ondragstart={(event) => startRuleDrag(event, rule.id, 'osc')}
-                          ondragend={endRuleDrag}
-                          aria-label={t('common.dragRuleAria', { name: rule.name || rule.param })}
-                          title={t('common.dragRule')}
-                        >
-                          <GripVertical class="size-4" />
-                        </button>
+                        {@render ruleHandle('osc', rule.id, index, rule.name || rule.param)}
                         <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-2">
                           <span class="text-sm font-medium">{rule.name || rule.param}</span>
@@ -1278,17 +1348,7 @@
                     >
                     <div class="flex flex-wrap items-start justify-between gap-3">
                       <div class="flex min-w-0 flex-1 items-start gap-2">
-                        <button
-                          type="button"
-                          class="mt-0.5 flex size-8 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground active:cursor-grabbing"
-                          draggable="true"
-                          ondragstart={(event) => startRuleDrag(event, rule.id, 'webhook')}
-                          ondragend={endRuleDrag}
-                          aria-label={t('common.dragRuleAria', { name: webhookRuleName(rule) })}
-                          title={t('common.dragRule')}
-                        >
-                          <GripVertical class="size-4" />
-                        </button>
+                        {@render ruleHandle('webhook', rule.id, index, webhookRuleName(rule))}
                         <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-2">
                           <span class="text-sm font-medium">{webhookRuleName(rule)}</span>

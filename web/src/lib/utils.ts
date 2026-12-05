@@ -49,6 +49,20 @@ export function moveItemToIndex<T extends { id: string }>(items: T[], id: string
   return next;
 }
 
+// Moves an item to a final 0-based position. Positions outside the list are
+// clamped to the first or last slot, so callers can pass an unchecked order
+// number.
+export function moveItemToPosition<T extends { id: string }>(items: T[], id: string, position: number): T[] {
+  const from = items.findIndex((item) => item.id === id);
+  if (from < 0) return items;
+  const to = Math.max(0, Math.min(position, items.length - 1));
+  if (from === to) return items;
+  const next = [...items];
+  const [item] = next.splice(from, 1);
+  next.splice(to, 0, item);
+  return next;
+}
+
 // Integer fields keep the whole part only; text that is not a number is left
 // alone so the field's own validation can report it.
 export function wholeNumberText(value: string): string {
