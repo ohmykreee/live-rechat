@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -208,13 +209,73 @@ func TestMappingsAllowDuplicateNames(t *testing.T) {
 	}
 }
 
-func TestOldUniqueNameSchemaIsRejected(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "old.db")
-	db, err := sql.Open("sqlite", path)
+func TestSchemaMetaRecorded(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "meta.db")
+	s, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = db.Exec(`CREATE TABLE mappings (
+	first := metaValues(t, s)
+	if got := first["schema_version"]; got != strconv.Itoa(schemaVersion) {
+		t.Fatalf("unexpected schema_version %q", got)
+	}
+	for _, key := range []string{"created_at", "last_opened_at", "last_opened_version"} {
+		if first[key] == "" {
+			t.Fatalf("missing meta value %q: %#v", key, first)
+		}
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	time.Sleep(2 * time.Millisecond)
+	reopened, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	second := metaValues(t, reopened)
+	if second["schema_version"] != first["schema_version"] {
+		t.Fatalf("schema_version changed: %q -> %q", first["schema_version"], second["schema_version"])
+	}
+	if second["created_at"] != first["created_at"] {
+		t.Fatalf("created_at was rewritten: %q -> %q", first["created_at"], second["created_at"])
+	}
+	if second["last_opened_at"] == first["last_opened_at"] {
+		t.Fatal("last_opened_at was not refreshed")
+	}
+}
+
+func metaValues(t *testing.T, s *Store) map[string]string {
+	t.Helper()
+	rows, err := s.db.Query(`SELECT key, value FROM meta`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var key, value string
+		if err := rows.Scan(&key, &value); err != nil {
+			t.Fatal(err)
+		}
+		out[key] = value
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// TestOpenRejectsUnexpectedSchema checks that a table layout differing from the
+// current build stops the startup.
+func TestOpenRejectsUnexpectedSchema(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.db")
+	seed, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = seed.Exec(`CREATE TABLE mappings (
 		id TEXT PRIMARY KEY,
 		platform TEXT NOT NULL,
 		kind TEXT NOT NULL,
@@ -230,9 +291,31 @@ func TestOldUniqueNameSchemaIsRejected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = db.Close()
+	if err := seed.Close(); err != nil {
+		t.Fatal(err)
+	}
+
 	_, err = Open(path)
-	if err == nil || !strings.Contains(err.Error(), "旧开发数据库") {
-		t.Fatalf("expected old database rejection, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "结构与当前版本不一致") {
+		t.Fatalf("expected the old layout to be refused, got %v", err)
+	}
+}
+
+func TestOpenRejectsOtherSchemaVersion(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "future.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`UPDATE meta SET value = ? WHERE key = 'schema_version'`, strconv.Itoa(schemaVersion+1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = Open(path)
+	if err == nil || !strings.Contains(err.Error(), "结构版本为") {
+		t.Fatalf("expected a version mismatch to be refused, got %v", err)
 	}
 }

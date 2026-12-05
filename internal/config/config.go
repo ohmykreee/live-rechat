@@ -126,7 +126,6 @@ type WebConfig struct {
 	FontSize          int                        `toml:"font_size" json:"font_size"`
 	Animation         bool                       `toml:"animation" json:"animation"`
 	Compact           bool                       `toml:"compact" json:"compact"`
-	KeepHistory       bool                       `toml:"keep_history" json:"keep_history"`
 	Filters           map[string]map[string]bool `toml:"filters" json:"filters"`
 	Highlight         WebHighlightConfig         `toml:"highlight" json:"highlight"`
 	// CSSOverride is a stylesheet extension for the overlay. An empty value
@@ -338,8 +337,10 @@ func Load(overrides Overrides) (Config, Runtime, error) {
 	cfg := Default()
 	created := false
 	if _, statErr := os.Stat(configPath); statErr == nil {
-		if _, err := toml.DecodeFile(configPath, &cfg); err != nil {
+		if meta, err := toml.DecodeFile(configPath, &cfg); err != nil {
 			return Config{}, rt, fmt.Errorf("无法读取配置文件 %s：%w", configPath, err)
+		} else if err := unknownKeysError(configPath, meta); err != nil {
+			return Config{}, rt, err
 		}
 	} else if errors.Is(statErr, os.ErrNotExist) {
 		created = true
@@ -396,6 +397,21 @@ func Load(overrides Overrides) (Config, Runtime, error) {
 		return Config{}, rt, err
 	}
 	return cfg, rt, nil
+}
+
+// unknownKeysError reports keys that no longer exist instead of ignoring them.
+// A mistyped or removed option would otherwise fall back to a default silently.
+func unknownKeysError(path string, meta toml.MetaData) error {
+	keys := meta.Undecoded()
+	if len(keys) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(keys))
+	for _, key := range keys {
+		names = append(names, key.String())
+	}
+	sort.Strings(names)
+	return fmt.Errorf("配置文件 %s 包含无法识别的配置项：%s；请删除或改正后重启", path, strings.Join(names, "、"))
 }
 
 func resolveConfigPath(flagPath, envPath, exeDir, cwd string, overrides *[]string) string {

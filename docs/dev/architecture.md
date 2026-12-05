@@ -58,12 +58,14 @@ source.Manager
 
 1. 输入事件先进入重排窗口（`middleware.reorder_window_ms`，默认 30 ms），窗口内按 `OccurredAt` 排序；时间相同时按到达顺序。
 2. 所有可见事件以 `(platform, kind, source_id)` 查询持久化样式。普通弹幕的 `source_id` 为 `chat`；缺失时创建新样式。
-3. 创建样式时使用事件描述或默认模板生成名称、颜色和显示文字；礼物目录会预先创建礼物样式。名称冲突时重试并加随机后缀。
+3. 创建样式时使用事件描述或默认模板生成名称、颜色和显示文字；礼物目录会预先创建礼物样式。
 4. 渲染显示文字，合并金额、数量与平台信息到 `metadata`，生成 `domain.Message`。
 5. 进场和身份变化更新在场名单；其他事件只刷新已在场人员的最后出现时间。带 `metadata.presence_snapshot=true` 的事件只更新在场，不产生消息。
 6. 保留最近 `history_size` 条消息用于诊断，然后按顺序分发给所有消费层。
 
 样式和礼物目录的写入在 `internal/store`。样式更新后只让进程内缓存失效，不回写历史消息。礼物目录在平台连接时按需获取，创建缺失的礼物样式；已下架的礼物不从样式表删除。
+
+数据库结构由 `internal/store` 独占维护。启动时既有文件会与当前版本的建表语句逐表比对；`meta` 表记录数据库自己的 `schema_version`（从 1 开始，与配置文件里的 `schema_version` 无关，两者各自维护）、`created_at`、`last_opened_at` 和 `last_opened_version`。版本号或表结构不一致时直接拒绝启动，并提示删除该数据库文件，避免旧结构被半读半写。
 
 中间层的历史与网页消费层的历史不是同一份：`history_size` 只影响诊断中的中间层历史；弹幕层实际显示条数由 `consumers.web.max_messages` 决定，网页消费层启用或过滤条件变化时会清空自己的可见历史。
 
@@ -95,6 +97,7 @@ source.Manager
 - 默认配置名 `config.toml`。先找可执行文件旁；不存在时找当前目录；都没有时在可执行文件旁创建。
 - 默认数据目录是配置目录下的 `data`；数据库默认是数据目录下的 `live-rechat.db`。`data_dir` / `database_path` 可为空，也可用参数、环境变量覆盖；`data_dir` 的相对路径按配置目录解析，`database_path` 为空时放在数据目录，相对路径按数据目录解析。
 - 配置文件使用临时文件 + rename 原子写入，权限为 `0600`。首次启动生成默认文件。
+- 配置文件出现程序不认识的配置项时启动失败并列出键名，不静默忽略；读取不会改写用户文件。
 - `config.Config` 是配置、API 和 TOML 的唯一结构，JSON 标签与 TOML 标签同时维护；前端类型在 `web/src/lib/types.ts`。不要为接口另建结构。
 - HTTPS 证书与私钥以 PEM 原文保存在 `server.tls_cert_pem` / `server.tls_key_pem`，由设置页导入，不读取外部证书文件。启动时校验配对；诊断接口使用 `Config.Redacted` 隐藏证书、登录信息、代理令牌和 Webhook 地址。
 - `server.trusted_proxies` 是逗号分隔的 IP / CIDR 列表，只决定是否从转发头解析访客地址；该地址只用于访问日志，不参与访问控制。直接连接地址不在列表中时忽略所有转发头。修改该字段需要重启，HTTP 服务在监听时构建解析器。

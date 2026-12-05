@@ -226,8 +226,12 @@ func TestFilterDefaults(t *testing.T) {
 
 func TestExampleConfig(t *testing.T) {
 	var cfg Config
-	if _, err := toml.DecodeFile(filepath.Join("..", "..", "config.example.toml"), &cfg); err != nil {
+	meta, err := toml.DecodeFile(filepath.Join("..", "..", "config.example.toml"), &cfg)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if unknown := meta.Undecoded(); len(unknown) != 0 {
+		t.Fatalf("example config has keys the program no longer knows: %v", unknown)
 	}
 	normalize(&cfg)
 	if err := cfg.Validate(); err != nil {
@@ -235,6 +239,24 @@ func TestExampleConfig(t *testing.T) {
 	}
 	if cfg.Server.Port != DefaultPort {
 		t.Fatalf("unexpected example port %d", cfg.Server.Port)
+	}
+}
+
+func TestUnknownConfigKeyStopsLoad(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	body := "schema_version = 1\n\n[app]\n  theme = \"auto\"\n  keep_history = false\n\n[[consumers.osc.rules]]\n  id = \"rule-1\"\n  nonsense = 1\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := Load(Overrides{ConfigPath: path, DataDir: filepath.Join(dir, "data")})
+	if err == nil {
+		t.Fatal("unknown keys should stop the load")
+	}
+	for _, want := range []string{"无法识别的配置项", "app.keep_history", "consumers.osc.rules.nonsense"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error should mention %q, got %v", want, err)
+		}
 	}
 }
 

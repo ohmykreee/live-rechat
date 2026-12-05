@@ -8,12 +8,15 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
 
 	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/version"
 )
 
 const mappingsTableSQL = `CREATE TABLE IF NOT EXISTS mappings (
@@ -86,75 +89,184 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("无法设置数据库同步模式：%w", err)
 	}
-	if err := ensureSchema(ctx, db); err != nil {
+	if err := ensureSchema(ctx, db, path); err != nil {
 		db.Close()
 		return nil, err
 	}
 	return &Store{db: db, path: path}, nil
 }
 
-func ensureSchema(ctx context.Context, db *sql.DB) error {
+// schemaVersion belongs to the database layout alone and starts at 1. The
+// config file keeps its own schema_version with the same starting point; the
+// two numbers are maintained separately and never read each other.
+const schemaVersion = 1
+
+// ensureSchema creates a missing database and checks an existing one: tables
+// that differ from this build stop the startup instead of being half-used.
+func ensureSchema(ctx context.Context, db *sql.DB, path string) error {
+	existing, err := tableExists(ctx, db, "mappings")
+	if err != nil {
+		return fmt.Errorf("无法读取数据库结构：%w", err)
+	}
+	if existing {
+		if err := verifySchemaVersion(ctx, db, path); err != nil {
+			return err
+		}
+		if err := verifyStructure(ctx, db, path); err != nil {
+			return err
+		}
+	}
 	if _, err := db.ExecContext(ctx, schema); err != nil {
 		return fmt.Errorf("无法准备消息样式：%w", err)
 	}
-	unique, err := mappingsHaveUniqueName(ctx, db)
-	if err != nil {
-		return fmt.Errorf("无法检查消息样式结构：%w", err)
+	return recordSchemaMeta(ctx, db)
+}
+
+func tableExists(ctx context.Context, db *sql.DB, name string) (bool, error) {
+	var found string
+	err := db.QueryRowContext(ctx,
+		`SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`, name).Scan(&found)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
 	}
-	if unique {
-		return errors.New("当前开发数据库仍限制消息样式名称唯一；请删除旧开发数据库后重启")
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// verifySchemaVersion rejects a database written by another schema version.
+// A file predating the version entry has none and is checked structurally.
+func verifySchemaVersion(ctx context.Context, db *sql.DB, path string) error {
+	known, err := tableExists(ctx, db, "meta")
+	if err != nil {
+		return fmt.Errorf("无法读取数据库结构：%w", err)
+	}
+	if !known {
+		return nil
+	}
+	var recorded string
+	err = db.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'schema_version'`).Scan(&recorded)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("无法读取数据库版本：%w", err)
+	}
+	if recorded != strconv.Itoa(schemaVersion) {
+		return fmt.Errorf("数据库 %s 的结构版本为 %s，当前程序需要 %d；请删除该文件后重启程序", path, recorded, schemaVersion)
 	}
 	return nil
 }
 
-func mappingsHaveUniqueName(ctx context.Context, db *sql.DB) (bool, error) {
-	rows, err := db.QueryContext(ctx, `PRAGMA index_list('mappings')`)
-	if err != nil {
-		return false, err
+// verifyStructure compares every owned table with the DDL this build declares.
+// Differences win over missing tables so the message names the real problem.
+// Extra tables are ignored.
+func verifyStructure(ctx context.Context, db *sql.DB, path string) error {
+	expected := expectedTables()
+	names := make([]string, 0, len(expected))
+	for name := range expected {
+		names = append(names, name)
 	}
-	defer rows.Close()
-	type index struct {
-		name   string
-		unique bool
-	}
-	indexes := []index{}
-	for rows.Next() {
-		var seq, unique, partial int
-		var name, origin string
-		if err := rows.Scan(&seq, &name, &unique, &origin, &partial); err != nil {
-			return false, err
+	sort.Strings(names)
+	present := make(map[string]bool, len(names))
+	for _, name := range names {
+		var ddl string
+		err := db.QueryRowContext(ctx,
+			`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?`, name).Scan(&ddl)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
 		}
-		if unique != 0 {
-			indexes = append(indexes, index{name: name, unique: true})
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return false, err
-	}
-	for _, item := range indexes {
-		infoRows, err := db.QueryContext(ctx, `PRAGMA index_info('`+strings.ReplaceAll(item.name, "'", "''")+`')`)
 		if err != nil {
-			return false, err
+			return fmt.Errorf("无法读取数据库结构：%w", err)
 		}
-		columns := []string{}
-		for infoRows.Next() {
-			var seq, cid int
-			var name string
-			if err := infoRows.Scan(&seq, &cid, &name); err != nil {
-				_ = infoRows.Close()
-				return false, err
-			}
-			columns = append(columns, name)
-		}
-		_ = infoRows.Close()
-		if err := infoRows.Err(); err != nil {
-			return false, err
-		}
-		if len(columns) == 1 && strings.EqualFold(columns[0], "name") {
-			return true, nil
+		present[name] = true
+		if normalizeDDL(ddl) != expected[name] {
+			return fmt.Errorf("数据库 %s 的 %s 表结构与当前版本不一致；请删除该文件后重启程序", path, name)
 		}
 	}
-	return false, nil
+	for _, name := range names {
+		if !present[name] {
+			return fmt.Errorf("数据库 %s 缺少 %s 表；请删除该文件后重启程序", path, name)
+		}
+	}
+	return nil
+}
+
+// expectedTables derives the expected CREATE TABLE text from schema, so the
+// check cannot drift from the DDL that creates a new file.
+func expectedTables() map[string]string {
+	out := map[string]string{}
+	for _, stmt := range strings.Split(schema, ";") {
+		stmt = strings.TrimSpace(stmt)
+		if !strings.HasPrefix(strings.ToUpper(stmt), "CREATE TABLE") {
+			continue
+		}
+		if name := ddlTableName(stmt); name != "" {
+			out[name] = normalizeDDL(stmt)
+		}
+	}
+	return out
+}
+
+func ddlTableName(stmt string) string {
+	upper := strings.ToUpper(stmt)
+	idx := strings.Index(upper, "CREATE TABLE")
+	if idx < 0 {
+		return ""
+	}
+	rest := stmt[idx+len("CREATE TABLE"):]
+	if at := strings.Index(strings.ToUpper(rest), "IF NOT EXISTS"); at >= 0 {
+		rest = rest[at+len("IF NOT EXISTS"):]
+	}
+	fields := strings.Fields(rest)
+	if len(fields) == 0 {
+		return ""
+	}
+	return strings.Trim(fields[0], "`\"[]")
+}
+
+func normalizeDDL(stmt string) string {
+	upper := strings.ToUpper(stmt)
+	upper = strings.ReplaceAll(upper, "IF NOT EXISTS", "")
+	return strings.Join(strings.Fields(upper), "")
+}
+
+// recordSchemaMeta stores the facts that identify a database file. Values that
+// describe its creation are written once; the open markers move forward.
+func recordSchemaMeta(ctx context.Context, db *sql.DB) error {
+	now := formatTime(time.Now())
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("无法写入数据库信息：%w", err)
+	}
+	defer tx.Rollback()
+	first := [][2]string{
+		{"schema_version", strconv.Itoa(schemaVersion)},
+		{"created_at", now},
+	}
+	for _, entry := range first {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING`,
+			entry[0], entry[1]); err != nil {
+			return fmt.Errorf("无法写入数据库信息：%w", err)
+		}
+	}
+	latest := [][2]string{
+		{"last_opened_at", now},
+		{"last_opened_version", version.Display()},
+	}
+	for _, entry := range latest {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+			entry[0], entry[1]); err != nil {
+			return fmt.Errorf("无法写入数据库信息：%w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("无法写入数据库信息：%w", err)
+	}
+	return nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
