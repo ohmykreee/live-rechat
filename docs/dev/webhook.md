@@ -1,6 +1,8 @@
 # Webhook 推送
 
-`internal/consumer/webhook` 是第三个消费层：某个消息命中规则时，把完整消息数据以 JSON POST 到远端 HTTP 地址。它和网页弹幕、VRChat OSC 相互独立，可以单独开关；推送失败、远端变慢都不会阻塞中间层或其它消费层。
+[← AGENTS.md](../../AGENTS.md)
+
+`internal/consumer/webhook` 是第三个消费层：消息命中规则时，把完整 `domain.Message` 以 JSON POST 到远端 HTTP 地址。它和网页弹幕、VRChat OSC 相互独立，可以单独开关；推送失败或远端变慢不会阻塞中间层和其他消费层。
 
 ## 配置
 
@@ -27,41 +29,39 @@ url = "https://example.com/live-rechat"
 - `url` 必须是以 `http://` 或 `https://` 开头的完整地址，否则保存和热更新都会拒绝。
 - 规则匹配字段复用 `internal/matcher`，与 VRChat OSC、网页醒目区语义一致：平台、类型、`mapping_id`、内容正则、金额范围。
 - 规则按数组顺序匹配，命中第一条后停止；同一条消息只会推送一次。金额优先取消息顶层金额，缺失时取 `metadata.amount`。
-
-配置页在“显示与互动 → Webhook 推送”，规则支持拖动排序、复制、编辑、删除和“发送测试”。
+- 配置页在“显示与互动 → Webhook 推送”，规则支持拖动排序、复制、编辑、删除和“发送测试”。
 
 ## 推送行为
 
-- 每个命中事件发送一个 `POST` 请求，`Content-Type: application/json; charset=utf-8`。
+- 每个命中事件发送一个 `POST` 请求，`Content-Type: application/json; charset=utf-8`，`Accept: application/json`。
 - 附加请求头：`X-Live-Rechat-Event: message`、`X-Live-Rechat-Rule: <规则 id>`、`User-Agent: live-rechat/<版本>`。程序不校验响应体；`2xx` 视为送达，其余状态码或网络错误记为失败。
 - 推送在独立队列中按消息到达顺序串行发送，不占用中间层的处理循环。队列上限 128 条；满时新消息被跳过，`dropped` 计数加一，页面显示“已跳过”。
 - 不自动重试，避免接收端收到重复事件。失败次数和最近错误显示在配置页，并出现在 `GET /api/state` 的 `webhook` 与 `GET /api/diagnostics` 的 `webhook_consumer` 中。
-- `enabled=false` 时不发送；`Apply` 在保存配置后热更新规则与超时，不需要重启。
+- `enabled=false` 时不发送；保存配置后热更新规则与超时，不需要重启。
 - “发送测试”是同步请求，直接把错误返回给页面；它要求配置已保存，并使用带 `test: true` 的示例消息，不会等待真实事件。
 
 ## 推送格式
 
-外层是同一条消息的包装，`message` 是完整 `domain.Message`（与网页消费层收到的是同一个对象），不做裁剪或重新渲染：
+外层是同一条消息的包装，`message` 是完整的 `domain.Message`（与网页消费层收到的是同一个对象），不做裁剪或重新渲染：
 
 ```json
 {
   "event": "message",
   "sent_at": "2026-12-05T03:21:07.498+08:00",
-  "test": false,
   "rule": { "id": "webhook-gift", "name": "高额礼物" },
   "message": {
     "id": "m_19b2c7e4a10_42",
     "seq": 42,
     "time": "2026-12-05T03:21:07.412+08:00",
     "platform": "bilibili",
-    "source": "gift",
+    "source": "web",
     "kind": "gift",
     "user": {
       "id": "2048123",
       "name": "观众甲",
       "avatar": "https://i0.hdslb.com/bfs/face/example.jpg",
       "level": 21,
-      "role": "guard",
+      "role": "guard:3",
       "role_label": "舰长"
     },
     "text": "观众甲 送出 小心心 ×1",
@@ -104,7 +104,7 @@ url = "https://example.com/live-rechat"
 | `rule.id` / `rule.name` | 命中的规则。接收端应以 `rule.id` 做分发，名称可随时修改。 |
 | `message.id` / `seq` | 进程内消息编号；重启后重新计数。 |
 | `message.time` | 消息发生时间，用于和平台侧事件对齐。 |
-| `message.platform` / `source` / `kind` | 平台、来源模块与统一消息类型（`message`、`paid_top`、`gift`、`interaction`、`membership`、`enter`）。 |
+| `message.platform` / `source` / `kind` | 平台、来源方式（`web`、`official`、`relay`、`demo`、`test`）与统一消息类型（`message`、`paid_top`、`gift`、`interaction`、`membership`、`enter`）。 |
 | `message.user` | 发送者；`role` / `role_label` 是平台身份，可能缺失。 |
 | `message.content` | 平台原文（弹幕、付费留言）。礼物、进场等类型没有该字段。 |
 | `message.text` | 按消息样式渲染的展示文字；只用于显示，不要用它解析语义。 |
@@ -114,7 +114,7 @@ url = "https://example.com/live-rechat"
 | `message.metadata` | 平台专有信息，如礼物 ID、粉丝牌、原始字段；结构随平台和类型变化，缺失或新增字段都不能让接收端报错。 |
 | `message.raw_source_id` | 平台侧稳定 ID（礼物 ID、身份档位、互动类型等），可用于自己维护的映射。 |
 
-弹幕和付费置顶会带 `content`，可用它做关键词处理；其余类型按 `kind` 和 `metadata` 判断。
+弹幕和付费置顶会带 `content`，可用它做关键词处理；其余类型按 `kind` 和 `metadata` 判断。适配器丢弃的原始大字段不会出现在 `metadata` 中。
 
 ### 测试推送示例
 
@@ -178,14 +178,4 @@ http.createServer((request, response) => {
 
 ## 测试
 
-`internal/consumer/webhook/webhook_test.go` 使用 `httptest` 覆盖：
-
-- 规则命中后发送完整 JSON，并校验请求头与字段；
-- 平台、类型、金额过滤与停用状态；
-- 第一条命中后停止，后续规则不再推送；
-- 非 2xx 记为失败、错误包含状态码；
-- 连接失败的错误不包含地址中的令牌；
-- 测试推送带 `test: true`，未知规则和未开启状态返回可读错误；
-- 非法地址、普通弹幕缺少正则、无效正则被 `Apply` 拒绝。
-
-`internal/server/server_test.go` 的 `TestWebhookTestEndpoint` 验证保存配置后通过 `POST /api/consumers/webhook/test` 能实际送达测试数据。
+`internal/consumer/webhook/webhook_test.go` 使用 `httptest` 覆盖规则命中、请求头与字段、平台 / 类型 / 金额过滤、第一条命中后停止、非 2xx 失败、连接失败不泄漏令牌、测试推送和非法配置拒绝。`internal/server/server_test.go` 的 `TestWebhookTestEndpoint` 验证保存配置后测试接口能实际送达。

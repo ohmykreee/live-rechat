@@ -1,31 +1,34 @@
 # 弹幕层 CSS 覆写
 
-“显示与互动 → 网页弹幕”最下方的“CSS 样式覆写”可以把一段样式追加到弹幕层。它只影响 `/overlay`，不影响配置页和其他消费层。
+[← AGENTS.md](../../AGENTS.md)
+
+“显示与互动 → 网页弹幕”最下方的“CSS 样式覆写”只影响 `/overlay`，不影响控制台和其他消费层。覆写保存在 `consumers.web.css_override`，随配置一起保存和推送。
 
 ## 行为
 
 - 文本为空（或只有空白）时关闭覆写；有内容时启用。
-- 内容保存在 `consumers.web.css_override`（TOML `[consumers.web] css_override`），保存后立即推送给已打开的弹幕层。
-- 覆写内容作为一段纯文本写进 `<style id="lr-css-override">`，再追加到 `document.head` 末尾；不会作为 HTML 解析。覆写被清空时该元素被移除。
-- 单项上限 64 KiB。超过上限、或包含不安全写法时，保存会被拒绝并给出提示。
-- 配置页在保存前用同一组关键字做一次快速检查；后端在保存、加载配置文件和生成弹幕层数据时都会再处理一次，手改配置文件同样会被清洗。
+- 覆写文本写入 `<style id="lr-css-override">`，追加到 `document.head` 末尾；不会作为 HTML 解析。清空覆写时移除该元素。
+- 单项上限 64 KiB。超过上限、或清洗后与原文不一致时，保存会被拒绝并提示。
+- 控制台在保存前做一次快速检查；后端在加载配置、保存和生成弹幕层数据时都会重新清洗。
+- 手改配置文件时，无法清洗成“恰好一个不带属性的 `<style>` 元素”的内容会被整段丢弃，界面显示为未开启覆写。
 
 ## 安全边界
 
-覆写内容属于样式，不进入 HTML。后端用 [bluemonday](https://github.com/microcosm-cc/bluemonday) 处理：
+覆写属于样式，不进入 HTML。后端用 [bluemonday](https://github.com/microcosm-cc/bluemonday) 处理：
 
-- 把文本包进 `<style>` 重新解析和序列化；结果必须是“恰好一个不带属性的 `<style>` 元素”，出现额外的 HTML 结构时整段丢弃，界面显示为未开启覆写；
-- 样式文本里仍出现标签形状的内容（例如 `<svg …>`、`<script …>`）时同样整段丢弃；
-- 另外移除 `@import`、`expression(`、`javascript:` / `vbscript:`、`-moz-binding`、`behavior:` 等旧式写法。
+- 把文本包进 `<style>` 重新解析和序列化；结果必须是恰好一个不带属性的 `<style>` 元素，出现额外 HTML 结构时整段丢弃。
+- 样式文本里仍出现标签形状的内容（例如 `<svg …>`、`<script …>`）时同样整段丢弃。
+- 移除 `@import`、`expression(`、`javascript:` / `vbscript:`、`-moz-binding`、`behavior:` 和 HTML 注释等旧式写法。
+- 保存时会比较清洗结果与原文，出现上述内容即拒绝，而不是静默改写。
 
 弹幕层在 CSP `style-src 'self' 'unsafe-inline'` 下运行，外部样式表本来就无法加载。覆写只用于改变外观，不能执行脚本。
 
 ## 样式层叠
 
-弹幕层内置样式在 `web/src/overlay/overlay.css`，是**全局、未分层**的普通 CSS；元素类名固定，Svelte 不会改写。覆写样式表在运行时最后追加，因此：
+弹幕层内置样式在 `web/src/overlay/overlay.css`，是全局、未分层的普通 CSS；元素类名固定，Svelte 不会改写。覆写样式表运行时最后追加，因此：
 
 - 直接写 `.lr-chat-text { ... }` 这类单类选择器即可覆盖内置声明；同名类、同等特异性时后写入的覆写胜出。
-- 内置的主题变体和紧凑模式用 `:where()` 把特异性保持在一个类，避免 `light` 主题压过覆写。
+- 内置主题变体和紧凑模式用 `:where()` 把特异性保持在一个类，避免 `light` 主题压过覆写。
 - 需要覆盖已经使用多个类的内置规则时，写更高特异性的选择器（例如 `.lr-theme-light .lr-chat-text`），或使用 `!important`。
 - 不要依赖 Tailwind 工具类或 Svelte 自动添加的作用域类，它们不是稳定接口。
 
@@ -34,9 +37,9 @@
 | 变量 | 位置 | 说明 |
 |---|---|---|
 | `--lr-font-size` | `.lr-overlay` 行内样式 | 用户在设置页选择的文字大小，单位 px。 |
-| `--lr-accent` | `.lr-chat-line`、`.lr-message-card`、`.lr-highlight-card`、`.lr-present-chip` 行内样式 | 当前消息/观众的颜色（来自消息样式）。 |
+| `--lr-accent` | `.lr-chat-line`、`.lr-message-card`、`.lr-highlight-card`、`.lr-present-chip` 行内样式 | 当前消息或观众的颜色，来自消息样式。 |
 
-这两个变量由行内样式写入，优先级高于普通 CSS 声明，因此覆写时不要试图重新定义同名变量；应直接覆盖 `font-size`、`color`、`background` 等属性。需要沿用消息颜色时读取变量即可：
+这两个变量由行内样式写入，优先级高于普通 CSS 声明，因此覆写时不要重新定义同名变量；应直接覆盖 `font-size`、`color`、`background` 等属性。需要沿用消息颜色时读取变量即可：
 
 ```css
 .lr-chat-text {
@@ -58,13 +61,13 @@
 
 ### 在场栏
 
-| 类名 | 元素/组件 | 说明 |
+| 类名 | 元素 / 组件 | 说明 |
 |---|---|---|
 | `lr-present-bar` | 在场栏 `<header>` | 顶部胶囊容器。 |
 | `lr-present-stats` | 平台状态容器 | 有在线人数时替代标题显示。 |
-| `lr-stat-pill` | 单个平台状态胶囊 | 哔哩哔哩/快手的在线信息。 |
+| `lr-stat-pill` | 单个平台状态胶囊 | 哔哩哔哩 / 快手的在线信息。 |
 | `lr-stat-platform` | 状态胶囊内平台名 | |
-| `lr-stat-metric` | 状态胶囊内指标名 | 在线/观看/热度。 |
+| `lr-stat-metric` | 状态胶囊内指标名 | 在线 / 观看 / 热度。 |
 | `lr-stat-value` | 状态胶囊内数值 | |
 | `lr-present-title` | 在场标题 | 没有平台状态时显示。 |
 | `lr-present-label` | 在场标题文字 | |
@@ -80,7 +83,7 @@
 
 ### 舞台与消息流
 
-| 类名 | 元素/组件 | 说明 |
+| 类名 | 元素 / 组件 | 说明 |
 |---|---|---|
 | `lr-stage` | 舞台容器 | 弹幕与醒目区分栏的父级。 |
 | `lr-columns` | 左右分栏 | 醒目区关闭时只有左栏。 |
@@ -184,3 +187,12 @@
   display: none;
 }
 ```
+
+## 改动检查
+
+修改弹幕层结构或样式时：
+
+- 新增、改名或删除 `lr-` 类名，必须同步本文档和外部覆写的兼容性。
+- 需要外部覆写的属性不要依赖 Svelte 作用域类、Tailwind 工具类或易变的 DOM 层级。
+- 保持类名稳定；需要新增视觉状态时优先叠加新的修饰类，不要替换已有类名。
+- 更新 `web/src/overlay/overlay.css` 后确认覆写示例仍然有效。

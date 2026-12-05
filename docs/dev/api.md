@@ -1,0 +1,114 @@
+# 接口与协议
+
+[← AGENTS.md](../../AGENTS.md)
+
+本文件覆盖本地 HTTP API、静态资源和弹幕层 WebSocket 的线格式。程序不提供远程管理接口，也没有登录保护；默认只监听 `127.0.0.1:8420`。三层与配置见 [`architecture.md`](architecture.md)。
+
+**类型源**：前端消息类型在 `web/src/lib/types.ts`，路由在 `internal/server/server.go`，WebSocket 在 `internal/consumer/web/web.go`。改字段时优先让 TypeScript 和 Go 测试报错；本文件只记录代码表达不了的语义。
+
+## 本地 HTTP
+
+### 路由
+
+| 方法 | 路径 | 处理 |
+|---|---|---|
+| GET | `/api/health` | 返回 `{ok, time}`，不需要认证 |
+| GET | `/api/state` | 源状态、处理统计、网页 / OSC / Webhook 状态、路径与覆盖项 |
+| GET | `/api/config` | `{config, runtime}`；包含登录信息、证书私钥等敏感字段 |
+| PUT | `/api/config` | 应用并保存整份配置 |
+| GET | `/api/diagnostics` | 诊断信息；配置为脱敏副本 |
+| GET | `/api/mappings` | 样式列表；支持 `platform`、`kind`、`q`、`limit`、`offset`、`include_demo` |
+| PATCH | `/api/mappings/{id}` | 修改名称、颜色和显示文字 |
+| DELETE | `/api/mappings/{id}` | 删除样式；之后收到同类事件会重新生成 |
+| POST | `/api/sources/{id}/restart` | 重启一个输入层（`bilibili`、`kuaishou`、`demo`） |
+| POST | `/api/consumers/osc/test` | 按已保存规则发送一次 OSC 测试 |
+| POST | `/api/consumers/webhook/test` | 按已保存规则同步发送一次 Webhook 测试 |
+| POST | `/api/demo/event` | 注入一条后端演示事件；Web 界面不暴露 |
+| POST | `/api/browser/login` | 打开登录浏览器并等待凭证 |
+| POST | `/api/gifts/refresh` | 重连已开启平台并强制刷新礼物目录 |
+| GET | `/ws` | 弹幕层 WebSocket |
+| GET | `/`, `/overlay`, `/overlay/`, `/assets/*`, `/favicon.svg` | 控制台与弹幕层静态资源 |
+
+`GET /api/mappings` 默认排除 `demo` 平台；显式传 `include_demo=true` 或 `platform=demo` 时才返回。`limit` 默认 100，合法范围为 1–500；超出范围时回到默认值。
+
+### 请求与响应
+
+- 带请求体的写接口使用 JSON。`PUT /api/config` 上限 2 MiB；样式编辑 64 KiB；测试、登录和演示接口 16 KiB。配置、样式、测试和登录接口会拒绝未知字段；保存配置不会接受旧页面拼出的多余字段。
+- 写接口检查 `Origin`：存在且与 `Host` 不同源时返回 403；没有 `Origin` 的请求放行。这是给非浏览器调用方的兼容口，不是完整的 CSRF 防护。
+- JSON 响应为 `{...}`；失败响应为 `{error: {code, message}}`，`message` 必须能指导用户下一步操作。
+- API 和 `/ws` 响应带 `Cache-Control: no-store`。
+- `PUT /api/config` 返回 `{ok, restart_required, config}`。`restart_required` 非空时界面显示重启提示；配置仍然已保存。
+- `POST /api/browser/login` 是同步接口，默认最多等待 120 秒；浏览器窗口关闭或超时后返回失败。成功时只更新对应平台的登录字段，不覆盖页面中其他未保存修改。
+- `POST /api/gifts/refresh` 在没有可刷新平台时返回 400；成功时返回 `{ok, platforms}`，平台重连会中断当前连接。
+- `POST /api/demo/event` 接受可选的 `{index}`，用于固定演示事件。仅用于后端调试，配置页不显示入口。
+
+### 静态资源与安全头
+
+- 控制台和弹幕层来自嵌入的 `web/dist`。根路径返回 `index.html`；`/assets/` 和 `/favicon.svg` 读取构建产物。
+- 静态页面不设置 `Cache-Control: no-store`；`index.html` 使用 `no-cache`，避免升级后仍打开旧入口。
+- 所有响应带 `X-Content-Type-Options: nosniff` 与 `Referrer-Policy: same-origin`；控制台带 `X-Frame-Options: SAMEORIGIN`，弹幕层不加该头，允许被第三方页面 iframe 嵌入。
+- 页面 CSP：`default-src 'self'`；图片允许 `https:` 和 `data:`；样式允许 `'unsafe-inline'`；脚本只允许 `'self'`；连接允许 `ws:` / `wss:`；字体允许 `'self'` 和 `data:`。
+- 默认只监听回环地址。改为 `0.0.0.0` 或 `::` 后没有认证；HTTPS 只保护传输，不改变访问控制。
+
+## WebSocket
+
+`GET /ws` 只服务于网页弹幕层，不承载配置操作。握手规则：
+
+- 如果请求带 `Origin`，必须与 `Host` 同源；没有 `Origin` 时放行。
+- 没有令牌或登录要求；访问控制仅依赖监听地址和网络边界。
+- 读上限 1 KiB；客户端不发送业务消息，服务端只读并忽略内容。
+- 服务端每 25 秒发 WebSocket ping；70 秒没有 pong 或数据则关闭连接。
+- 每个连接有 64 条待发送队列。队列满时直接断开该客户端，不能拖慢中间层或其他客户端。
+
+### 服务端 → 弹幕层
+
+连接成功后先发一条完整快照：
+
+```json
+{ "type": "snapshot", "config": {}, "messages": [], "highlights": [], "present": [], "stats": [] }
+```
+
+后续帧：
+
+| type | 内容 |
+|---|---|
+| `message` | `{type, message}`：一条新消息 |
+| `highlight` | `{type, message}`：命中醒目规则的消息，同时也会以 `message` 出现 |
+| `presence` | `{type, present, stats}`：在场名单与平台在线信息 |
+| `config` | `{type, config, reset, highlight_reset, present?, stats?}`：设置变化 |
+
+`config` 的字段：
+
+| 字段 | 说明 |
+|---|---|
+| `enabled` | 网页消费层开关 |
+| `theme` | `auto` / `light` / `dark` |
+| `show_present` | 是否显示在场栏 |
+| `font_size` | 弹幕文字大小（px） |
+| `animation` | 是否启用消息进入动画 |
+| `compact` | 紧凑排版 |
+| `max_messages` | 弹幕流保留的最大条数 |
+| `highlight_enabled` | 右侧醒目区是否开启；没有启用规则时也为 false |
+| `highlight_history` | 醒目区保留条数 |
+| `css_override` | 已清洗的 CSS 文本；空字符串表示关闭覆写 |
+
+`reset: true` 表示弹幕历史被清空（网页消费层重新启用或过滤条件变化）；`highlight_reset: true` 表示醒目区历史被清空（醒目开关或规则变化）。收到 `config` 后弹幕层整体替换设置，并按这两个标记清空对应列表；`present` / `stats` 缺失时保持原值。
+
+### 语义
+
+- 消息按中间层顺序推送；网页消费层的 `max_messages` 只保留最近的消息，不提供分页或历史回放。重新连接时只依赖快照，不重放已断开期间的消息。
+- 醒目消息由网页消费层按 `consumers.web.highlight.rules` 匹配，和 OSC 规则使用同一套字段；命中后进入右侧列表，左侧完整弹幕流仍然保留。
+- 网页消费层关闭时仍可连接并收到 `config`（`enabled: false`），但不推送新消息和在场变化；弹幕层显示关闭提示。
+- 过滤条件只影响网页消息与醒目区，不影响 OSC 和 Webhook。
+- `presence` 中的平台统计按哔哩哔哩、快手顺序排列；在场人员按最近出现时间倒序，受 `present_limit` 限制。`present` 是跨平台合并后的人员列表。
+- 服务端不做消息压缩和分片扩展；新增帧仍应保持单条 JSON，避免依赖浏览器的特殊能力。
+
+## 改动清单
+
+改接口或帧时同时检查：
+
+1. `internal/server/server.go` / `api.go`（路由、错误、限制）
+2. `internal/consumer/web/web.go`（连接、广播、快照、帧）
+3. `web/src/lib/types.ts`（前端类型）
+4. `web/src/overlay/Overlay.svelte`（消费帧）
+5. 本文件与相关测试（`internal/server/server_test.go`、`internal/consumer/web/web_test.go`）

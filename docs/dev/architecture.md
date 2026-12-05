@@ -1,98 +1,120 @@
 # 架构与运行
 
+[← AGENTS.md](../../AGENTS.md)
+
+程序是一个进程：`main.go` 装配三层，`internal/server` 暴露控制台、HTTP API 与 `/ws`，前端构建产物通过 `go:embed` 嵌在二进制里。接口与帧格式见 [`api.md`](api.md)，构建与测试见 [`build-test.md`](build-test.md)。
+
 ## 数据流
 
 ```text
-平台适配器 → source.Manager → pipeline.Engine → web.Consumer     → /ws
-   (domain.Event)                  ↓           → osc.Consumer     → OSC UDP
-                                  store         → webhook.Consumer → HTTP POST
-                            (消息样式/历史/在场)
+source.Manager
+  ├─ bilibili（web | official） ─┐
+  ├─ kuaishou（web | relay）    ─┼─→ pipeline.Engine ─→ store（mappings / gift catalog）
+  └─ demo（仅调试）              ─┘          │
+                                            ├─ web.Consumer     → /ws → /overlay
+                                            ├─ osc.Consumer     → OSC UDP
+                                            └─ webhook.Consumer → HTTP POST
 ```
 
-Go 入口在 `main.go`，装配代码在 `internal/app`，HTTP 路由在 `internal/server`。
+`internal/app.App` 是装配点：打开数据库、初始化消费层、创建中间层和输入层管理器，然后由 `main.go` 启动 HTTP 服务。中间层只认 `domain.Event`，消费层只认 `domain.Message` 和 `domain.Present`。
 
-## 三层
+## 包职责
 
-### 输入层
+| 包 | 职责 |
+|---|---|
+| `internal/app` | 装配、应用配置、刷新礼物目录、浏览器登录、诊断 |
+| `internal/config` | TOML 读取与保存、环境变量与命令行覆盖、路径解析、默认值、校验、CSS 覆写清洗 |
+| `internal/domain` | `Event`、`Message`、`Mapping`、`Present`、`RoomStats`、显示模板渲染 |
+| `internal/source` | `Source` 接口、按配置启停、断线重连与状态 |
+| `internal/source/bilibili` | 哔哩哔哩直连与官方身份码、协议解析、礼物目录 |
+| `internal/source/kuaishou` | 快手直连、转发服务、礼物目录 |
+| `internal/source/demo` | 仅用于开发和端到端测试的演示输入 |
+| `internal/pipeline` | 排序、样式解析、渲染、在场更新、历史、消费层分发 |
+| `internal/store` | SQLite：样式与礼物目录持久化 |
+| `internal/consumer/web` | 网页弹幕历史、过滤、醒目消息、在场名单、WebSocket |
+| `internal/consumer/osc` | 规则匹配与 OSC UDP 发送 |
+| `internal/consumer/webhook` | 规则匹配、异步 HTTP 推送与状态 |
+| `internal/server` | 路由、同源检查、静态资源、HTTPS、访问日志 |
+| `internal/browser` | 启动 Chromium 系浏览器并通过调试接口读取登录信息 |
+| `internal/logging` | 日志级别、控制台 / 文件输出与清理 |
+| `internal/matcher` | 网页醒目区、OSC、Webhook 共用的匹配语义 |
+| `internal/version` | 版本、渠道、提交与构建时间 |
 
-- `internal/source.Source` 暴露 `ID / Platform / Method / Run`。
-- `source.Manager` 负责启动、停止、按指数退避重连，并把当前状态报告给配置页。
-- 一个平台同时只存在一个 `Source`。哔哩哔哩通过 `Config.Method` 在 `web|official` 中选择；快手通过 `kuaishou.Config.Method` 在 `web|relay` 中选择。
-- 平台适配器输出 `domain.Event`。事件中的 `SourceID` 必须对同类语义稳定：礼物 ID、身份档位、互动类型等。`Descriptor` 尽量带平台给出的可读描述。
+## 输入层
 
-### 中间层
+- `source.Source` 暴露 `ID / Platform / Method / Run`。一个实例只实现一种连接方式；平台同一时间只能有一个实例。
+- `source.Manager` 按配置指纹判断是否重启。连接失败从 2 秒开始指数退避，上限 30 秒；稳定运行超过 30 秒后重新从 2 秒开始。状态为 `connecting / online / retrying / error / stopped`，`disabled` 由 `App` 根据开关补出。
+- 输入层负责平台判断、连接、鉴权、心跳、协议解析和重试。它只产出 `domain.Event`，不生成展示文字，也不写数据库。
+- `Event.SourceID` 必须是同一语义的稳定值：礼物 ID、身份档位、互动类型、进场身份等。`Descriptor` 是平台给出的可读描述，只在首次创建样式时使用；缺失时由中间层生成名称。
+- `Event.Metadata` 保存金额、数量、原始字段等平台信息。消费层按需读取，缺失时不能报错。
+- 房间在线人数、观看数等非消息信息放在 `Event.Room`。它不创建样式或消息，只更新在场统计。
+- 平台没有提供的事件不要伪造。官方身份码通常没有进场和在场，快手直连可能没有关注或身份事件。
 
-`pipeline.Engine` 在单 goroutine 中顺序处理事件：
+平台协议约束见 [`platforms.md`](platforms.md)。
 
-1. 输入事件先进入短时间重排窗口（`middleware.reorder_window_ms`，默认 30ms），窗口内按 `OccurredAt` 排序，同时到达时按进入顺序。
-2. 所有事件（含普通弹幕）以 `(platform, kind, source_id)` 查询/创建持久化消息样式。普通弹幕使用 `chat` 键和内置样式。
-3. 样式包含唯一名称、`#RRGGBB` 颜色和显示模板。礼物目录从平台接口获取并预建样式；下架礼物保留，已存在的 ID 不因刷新改变。
-4. 渲染显示文字，合并金额/数量/平台信息到 `metadata`，生成 `domain.Message`。
-5. 进场和身份事件通过网页消费层持有的在场跟踪器更新在场名单；带 `metadata.presence_snapshot=true` 的事件只更新在场，不产生消息。
-6. 保留最近 `history_size` 条完整消息，然后把消息按顺序推给已注册的消费层。
+## 中间层
 
-消息样式更新后只重新加载样式缓存，不回写历史消息。
+`pipeline.Engine` 在单 goroutine 中按顺序处理事件：
 
-### 消费层
+1. 输入事件先进入重排窗口（`middleware.reorder_window_ms`，默认 30 ms），窗口内按 `OccurredAt` 排序；时间相同时按到达顺序。
+2. 所有可见事件以 `(platform, kind, source_id)` 查询持久化样式。普通弹幕的 `source_id` 为 `chat`；缺失时创建新样式。
+3. 创建样式时使用事件描述或默认模板生成名称、颜色和显示文字；礼物目录会预先创建礼物样式。名称冲突时重试并加随机后缀。
+4. 渲染显示文字，合并金额、数量与平台信息到 `metadata`，生成 `domain.Message`。
+5. 进场和身份变化更新在场名单；其他事件只刷新已在场人员的最后出现时间。带 `metadata.presence_snapshot=true` 的事件只更新在场，不产生消息。
+6. 保留最近 `history_size` 条消息用于诊断，然后按顺序分发给所有消费层。
 
-- `internal/consumer/web` 是网页消费层，负责过滤、历史内存、在场名单与配置、右侧醒目消息匹配、房间在线统计、WebSocket 快照和广播。在场跟踪器在 `internal/consumer/web/presence.go`，中间层通过 `pipeline.Presence` 接口调用。过滤只影响网页，不影响 OSC 和 Webhook。
-- `internal/consumer/osc` 独立消费每条消息并匹配规则。发送目标 / 规则变化通过 `Apply` 热更新；停用后关闭套接字。
-- `internal/consumer/webhook` 独立消费每条消息并匹配规则，把完整消息 JSON POST 到规则填写的地址，格式见 [webhook.md](webhook.md)。推送走独立队列异步发送，配置页可查看送达、失败、排队和跳过数量；队列满时丢弃新消息，失败不自动重试。地址为空或不是 http/https 时 `Apply` 拒绝更新并保留原规则。
-- 规则匹配的公共字段（平台、类型、样式、金额、内容正则）在 `internal/matcher` 中实现，网页醒目区、OSC 与 Webhook 共用同一套语义。
-- 在线人数/观看数通过 `domain.Event.Room` 进入中间层，只更新 `PresenceTracker` 的平台统计，不创建消息或样式。规则按配置顺序从上到下匹配，OSC 与 Webhook 命中第一条后停止。
-- 消费层可单独禁用，中间层继续处理并生成历史，供重新启用后的快照使用。
+样式和礼物目录的写入在 `internal/store`。样式更新后只让进程内缓存失效，不回写历史消息。礼物目录在平台连接时按需获取，创建缺失的礼物样式；已下架的礼物不从样式表删除。
 
-## 消息样式生成
+中间层的历史与网页消费层的历史不是同一份：`history_size` 只影响诊断中的中间层历史；弹幕层实际显示条数由 `consumers.web.max_messages` 决定，网页消费层启用或过滤条件变化时会清空自己的可见历史。
 
-- 已知、稳定的互动/身份档位由 `pipeline.SeedBuiltins` 预置，包括哔哩哔哩舰长/提督/总督、关注、分享、点赞、进场身份和快手对应项。
-- 礼物不预置。礼物 ID 第一次出现时，用平台返回值或礼物目录中的名称创建样式；无法获取描述时生成“未知礼物 + 随机串”。
-- 平台、类型和稳定 ID 组成数据库唯一键；名称也唯一，冲突时加随机后缀重试。
-- 颜色取调色板哈希，允许重复。用户修改的样式通过 API 写入数据库并使进程内样式缓存失效。
+## 消费层
+
+- 三个消费层由 `Engine.AddSink` 注册，可以独立开关。单个消费层 panic 会被捕获，不得阻断其他消费层或中间层。
+- **网页**：维护自己的消息历史、醒目消息历史、在场名单和平台统计；按 `consumers.web.filters` 过滤。过滤只影响网页，不影响 OSC 和 Webhook。连接、广播、慢客户端处理与帧格式见 [`api.md`](api.md)。
+- **OSC**：每条消息按规则顺序匹配，命中第一条后停止；发送一个 OSC 参数，必要时按规则恢复。细节见 [`osc.md`](osc.md)。
+- **Webhook**：每条消息按规则顺序匹配，命中第一条后停止；完整消息进入独立队列异步 POST，队列满时丢弃新消息，不自动重试。细节见 [`webhook.md`](webhook.md)。
+- 网页醒目区、OSC、Webhook 共用 `internal/matcher` 的匹配字段：平台、消息类型、样式 ID、内容正则、金额范围。空平台或空类型表示不限；内容正则只对普通弹幕和付费置顶生效；金额优先取消息顶层金额，缺失时取 `metadata.amount`。
+
+## 生命周期
+
+`main.go`：
+
+1. 先处理 `version` / `--version`。
+2. 解析命令行，调用 `config.Load`：定位配置、读取或创建默认配置、应用环境变量和命令行覆盖、规范化、校验。
+3. 初始化日志，创建 `app.App`：打开 SQLite、写入内置样式、创建三个消费层、引擎和输入层管理器。
+4. 创建 HTTP 服务并监听。启用 HTTPS 时从内嵌 PEM 加载证书；TLS 失败直接返回可操作的启动错误。
+5. 启动引擎与输入层；打印控制台地址、配置、数据库和日志位置；可选打开浏览器。
+6. 收到 Ctrl+C / SIGTERM 后先关闭 HTTP，再停止输入层、引擎与消费层，最后关闭数据库。
+
+`App.UpdateConfig` 校验并写入 TOML，然后应用不需要重启的部分。返回的 `restart_required` 包含监听地址、端口、HTTPS / 证书、可信反向代理和日志输出相关字段。其余配置立即应用：输入层按新指纹重启，消费层热更新，日志级别立即生效。
 
 ## 配置与路径
 
 优先级：命令行参数 > 环境变量 > `config.toml` > 内置默认值。
 
-- 默认配置名 `config.toml`。默认在可执行文件旁查找；不存在时再看当前目录；两者都没有则在可执行文件旁创建。
-- 默认数据目录是配置目录下的 `data`；数据库默认是数据目录下的 `live-rechat.db`。
-- 配置文件、数据目录、数据库路径可通过参数/环境变量覆盖。网页监听地址、端口、HTTPS、证书和可信反向代理只能在重启后生效。
-- HTTPS 证书与私钥以 PEM 原文（私钥未加密）保存在 `server.tls_cert_pem` / `server.tls_key_pem`，由设置页导入，不读取外部证书文件。诊断接口使用 `Config.Redacted` 隐藏它们，Webhook 规则地址也以“已配置”替换。启动横幅只在 `server.https=true` 时列出证书中的 DNS 名称，并一律使用 https URL；绑定通配地址时再列出所有非回环接口地址（跳过回环、链路本地和组播）。
-- `server.trusted_proxies` 是逗号分隔的 IP/CIDR 列表，只决定是否读取转发头。直接连接地址不在列表内时忽略所有转发头；即使在列表内，转发头也只写访问日志，不参与访问控制。读取顺序为 `CF-Connecting-IP`、`True-Client-IP`、`CloudFront-Viewer-Address`、`X-Azure-ClientIP`、`Fastly-Client-IP`、`Fly-Client-IP`、`X-Real-IP`、`X-Envoy-External-Address`、`X-ARR-Client-IP`、`X-Client-IP`、`X-Original-IP`、`X-Original-Forwarded-For`、`X-Forwarded-For`、`Forwarded`、`X-Forwarded`、`Proxy-Client-IP`、`WL-Proxy-Client-IP`、`X-Cluster-Client-IP`，取第一个有效地址并记录 `via`。
-- 配置启动后会被规范化并写入 TOML；首次运行生成默认文件。
-- 配置的 JSON 字段必须与 TOML 标签同步维护，前端类型在 `web/src/lib/types.ts`。
+- 默认配置名 `config.toml`。先找可执行文件旁；不存在时找当前目录；都没有时在可执行文件旁创建。
+- 默认数据目录是配置目录下的 `data`；数据库默认是数据目录下的 `live-rechat.db`。`data_dir` / `database_path` 可为空，也可用参数、环境变量覆盖；`data_dir` 的相对路径按配置目录解析，`database_path` 为空时放在数据目录，相对路径按数据目录解析。
+- 配置文件使用临时文件 + rename 原子写入，权限为 `0600`。首次启动生成默认文件。
+- `config.Config` 是配置、API 和 TOML 的唯一结构，JSON 标签与 TOML 标签同时维护；前端类型在 `web/src/lib/types.ts`。不要为接口另建结构。
+- HTTPS 证书与私钥以 PEM 原文保存在 `server.tls_cert_pem` / `server.tls_key_pem`，由设置页导入，不读取外部证书文件。启动时校验配对；诊断接口使用 `Config.Redacted` 隐藏证书、登录信息、代理令牌和 Webhook 地址。
+- `server.trusted_proxies` 是逗号分隔的 IP / CIDR 列表，只决定是否从转发头解析访客地址；该地址只用于访问日志，不参与访问控制。直接连接地址不在列表中时忽略所有转发头。修改该字段需要重启，HTTP 服务在监听时构建解析器。
+- 配置校验错误要能告诉用户改什么；修改字段时必须同步 `config.example.toml`、前端类型、文档和测试。
 
-## 构建与版本
+## 日志
 
-- 版本元数据在 `internal/version`，构建脚本用链接参数写入：`scripts/build.ps1` 与 `scripts/build.sh` 通过 `-X github.com/ohmykreee/live-rechat/internal/version.<字段>` 覆盖 `Version`、`Channel`、`Commit`、`BuildTime`。直接 `go build` 时保留包内默认值。
-- `Channel` 由当前提交是否带版本标签决定：`git describe --tags --exact-match HEAD` 成功记为 `release`，版本号取标签去掉 `v` 前缀；失败记为 `nightly`，版本号取脚本参数 `-Version`。
-- 展示文字由 `version.Display()` 统一生成：正式版为 `v0.1.0`，nightly 为 `nightly v0.1.0`。诊断接口的 `version_display` 与 `live-rechat version` 使用它；`version` 字段仍是不带前缀的版本号，Webhook 的 `User-Agent` 也用它。
-- `scripts/build-ci.sh <windows|linux|macos> <amd64|arm64>` 供 CI 使用：构建前端、按标签写入版本、用 `CGO_ENABLED=0` 交叉编译、为 Windows 生成图标资源，然后暂存 `live-rechat-<平台>-<架构>`（可执行文件、`config.toml`、`README.md`、`LICENSE`）。Windows 打包为 zip，Linux/macOS 为 tar.gz。
-- 六个目标（windows/linux/macos × amd64/arm64）都在 Ubuntu 上交叉编译，macOS 使用 `GOOS=darwin`。程序为纯 Go，SQLite 驱动为 `modernc.org/sqlite`，不依赖 cgo，所以 macOS 也不需要 macOS runner。
-- `.github/workflows/checks.yml` 是 `build.yml` 与 `release.yml` 共用的门禁：`pnpm install --frozen-lockfile`、`pnpm check`、`pnpm build`，然后 `go vet ./...`、`go test ./...`。`build.yml` 在 push 到 `main` 或手动运行时上传六个 artifact；`release.yml` 在创建 release 时把六个压缩包附加到该 release。
+- 使用 `log/slog` 文本格式。级别为 `debug / info / warn / error`，保存在 `app.loglevel`；修改后立即生效。
+- 文件模式每次启动创建一个 `live-rechat-<时间>.log`，同时镜像到控制台；超过 `app.log_max_mb` 时删除最早的 `.log`，当前文件不删除。`stdout` 模式不生成文件。
+- 日志输出方式、目录和大小上限修改后需要重启。
+- `info` 级别记录每次 HTTP 访问：方法、路径、状态、字节数、耗时、`Host`、直接连接地址、访客地址；只有直接连接地址命中可信代理时才读取转发头并记录 `via`。
+- 日志不得打印完整登录信息、代理令牌、证书私钥或带令牌的 Webhook 地址。
 
-## HTTP API
+## 版本
 
-- `GET /api/health`
-- `GET /api/state`：源状态、处理统计、网页、OSC 与 Webhook 状态。
-- `GET /api/config`、`PUT /api/config`
-- `GET /api/diagnostics`
-- `GET /api/mappings?platform=&kind=&q=&limit=&offset=&include_demo=true`：默认从列表排除 demo 平台，显式 `include_demo=true` 供调试。
-- `PATCH /api/mappings/{id}`、`DELETE /api/mappings/{id}`
-- `POST /api/sources/{id}/restart`
-- `POST /api/consumers/osc/test`
-- `POST /api/consumers/webhook/test`：按已保存规则发送一次测试推送，返回远端是否接受。
-- `POST /api/demo/event`：后端调试入口，Web 界面不暴露。
-- `POST /api/browser/login`
-- `POST /api/gifts/refresh`：手动刷新已开启平台的礼物目录，会重连对应平台。
-- `GET /ws`：网页弹幕实时快照与增量消息。
+`internal/version` 保存 `Version`、`Channel`、`Commit`、`BuildTime`。构建脚本通过 `-ldflags -X` 写入；`version.Display()` 输出 `v0.1.0` 或 `nightly v0.1.0`。带版本标签的提交构建为 release，否则为 nightly。构建与发布流程见 [`build-test.md`](build-test.md)。
 
-除只读接口外，服务会拒绝跨站请求来源。默认只监听 loopback；非 loopback 监听没有认证。启用 `server.https` 后，HTTP 服务和 `/ws` 使用配置中的 PEM 证书；WebSocket 客户端根据页面协议自动使用 `wss`。
+## 相关文档
 
-## 日志与关闭
-
-- 日志级别为 `debug|info|warn|error`，配置键 `app.loglevel`，可在 Settings 中修改，保存后立即生效；`--loglevel` 或 `LIVE_RECHAT_LOGLEVEL` 可覆盖，`--debug` 等同 `--loglevel debug`。
-- 日志输出支持仅 stdout，或每次启动创建一个 `.log` 文件（默认 `logs` 目录）。文件模式同时镜像到 stdout。
-- 文件模式按总大小上限删除最早的 `.log`；当前正在写入的文件不删除。
-- `--log` / `LIVE_RECHAT_LOG` 可覆盖为 `stdout` 或目录；日志目标修改需要重启。
-- info 级别记录每次 HTTP 访问：方法、路径、状态、字节数、耗时、`Host`、直接连接地址 `remote_ip` 和访客地址 `client_ip`。`client_ip` 只有在直接连接地址属于 `server.trusted_proxies` 时才从常见转发头读取，并同时记录 `via`；它只用于日志。
-- 收到 Ctrl+C 或 SIGTERM 后：停止源代码、关闭引擎、停止 OSC、关闭数据库，然后结束 HTTP 服务。
+- 改平台连接：[`platforms.md`](platforms.md)
+- 改接口或弹幕层数据：[`api.md`](api.md)
+- 改控制台或弹幕层：[`frontend.md`](frontend.md)
+- 改构建、测试、发布：[`build-test.md`](build-test.md)
