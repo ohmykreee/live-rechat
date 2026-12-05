@@ -93,7 +93,7 @@ func New(cfg config.WebhookConfig, logger *slog.Logger) *Consumer {
 		client: &http.Client{Timeout: timeoutDuration(cfg.TimeoutMS)},
 	}
 	if err := c.Apply(cfg); err != nil {
-		c.logger.Warn("Webhook 配置未生效", "error", err)
+		c.logger.Warn("webhook config not applied", "error", err)
 		c.mu.Lock()
 		c.status.LastError = err.Error()
 		c.mu.Unlock()
@@ -180,7 +180,7 @@ func (c *Consumer) Test(ruleID string) error {
 	}
 	c.mu.RUnlock()
 	if selected == nil {
-		return errors.New("Webhook 规则不存在")
+		return errors.New("webhook rule not found")
 	}
 	body, err := buildPayload(*selected, sampleMessage(*selected), true)
 	if err != nil {
@@ -209,7 +209,7 @@ func (c *Consumer) run(ctx context.Context) {
 func (c *Consumer) enqueue(rule compiledRule, message domain.Message) {
 	body, err := buildPayload(rule, message, false)
 	if err != nil {
-		c.recordError(fmt.Errorf("无法组装推送内容：%w", err), rule.Name)
+		c.recordError(fmt.Errorf("build push payload: %w", err), rule.Name)
 		return
 	}
 	c.mu.Lock()
@@ -221,15 +221,15 @@ func (c *Consumer) enqueue(rule compiledRule, message domain.Message) {
 	case c.queue <- delivery{ruleID: rule.ID, ruleName: rule.Name, url: rule.url, payload: body}:
 	default:
 		c.status.Dropped++
-		c.status.LastError = "推送队列已满，这条消息没有发送"
+		c.status.LastError = "push queue is full, message not sent"
 		c.mu.Unlock()
-		c.logger.Warn("Webhook 推送队列已满", "rule", rule.Name)
+		c.logger.Warn("webhook queue full", "rule", rule.Name)
 		return
 	}
 	c.mu.Unlock()
 }
 
-var errNotRunning = errors.New("Webhook 推送未开启，请先开启并保存")
+var errNotRunning = errors.New("webhook push is not enabled, enable and save it first")
 
 func (c *Consumer) deliver(d delivery) error {
 	c.mu.RLock()
@@ -264,7 +264,7 @@ func headerValue(value string) string {
 func (c *Consumer) post(client *http.Client, d delivery) error {
 	request, err := http.NewRequestWithContext(c.ctx, http.MethodPost, d.url, bytes.NewReader(d.payload))
 	if err != nil {
-		return errors.New("Webhook 推送地址无效，请重新填写")
+		return errors.New("invalid webhook url, check the address")
 	}
 	request.Header.Set("Content-Type", "application/json; charset=utf-8")
 	request.Header.Set("Accept", "application/json")
@@ -273,12 +273,12 @@ func (c *Consumer) post(client *http.Client, d delivery) error {
 	request.Header.Set("X-Live-Rechat-Rule", headerValue(d.ruleID))
 	response, err := client.Do(request)
 	if err != nil {
-		return fmt.Errorf("无法连接 Webhook 地址，请检查地址和网络：%w", transportError(err))
+		return fmt.Errorf("cannot reach the webhook endpoint, check the address and network: %w", transportError(err))
 	}
 	defer func() { _ = response.Body.Close() }()
 	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 16<<10))
 	if response.StatusCode < 200 || response.StatusCode > 299 {
-		return fmt.Errorf("Webhook 返回状态码 %d，请检查接收端是否正常", response.StatusCode)
+		return fmt.Errorf("webhook returned status %d, check the receiving endpoint", response.StatusCode)
 	}
 	return nil
 }
@@ -288,7 +288,7 @@ func (c *Consumer) recordError(err error, ruleName string) {
 	c.status.Failed++
 	c.status.LastError = err.Error()
 	c.mu.Unlock()
-	c.logger.Warn("Webhook 推送失败", "rule", ruleName, "error", err)
+	c.logger.Warn("webhook push failed", "rule", ruleName, "error", err)
 }
 
 func compileRules(cfg config.WebhookConfig) ([]compiledRule, error) {
@@ -297,24 +297,24 @@ func compileRules(cfg config.WebhookConfig) ([]compiledRule, error) {
 		label := ruleLabel(rule)
 		target := strings.TrimSpace(rule.URL)
 		if target == "" {
-			return nil, fmt.Errorf("Webhook 规则“%s”缺少推送地址", label)
+			return nil, fmt.Errorf("webhook rule \"%s\" is missing a push URL", label)
 		}
 		parsed, err := url.Parse(target)
 		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-			return nil, fmt.Errorf("Webhook 规则“%s”的推送地址需以 http:// 或 https:// 开头", label)
+			return nil, fmt.Errorf("webhook rule \"%s\" must have a push URL starting with http:// or https://", label)
 		}
 		pattern := strings.TrimSpace(rule.ContentRegex)
 		if rule.Kind != string(domain.KindMessage) && rule.Kind != string(domain.KindPaidTop) {
 			pattern = ""
 		}
 		if pattern == "" && rule.Kind == string(domain.KindMessage) {
-			return nil, fmt.Errorf("Webhook 规则“%s”的普通弹幕需要填写正则表达式", label)
+			return nil, fmt.Errorf("webhook rule \"%s\" chat messages require a regular expression", label)
 		}
 		var contentRegex *regexp.Regexp
 		if pattern != "" {
 			contentRegex, err = regexp.Compile(pattern)
 			if err != nil {
-				return nil, fmt.Errorf("Webhook 规则“%s”的正则表达式无效：%w", label, err)
+				return nil, fmt.Errorf("webhook rule \"%s\" has an invalid regular expression: %w", label, err)
 			}
 		}
 		out = append(out, compiledRule{
@@ -365,9 +365,9 @@ func sampleMessage(rule compiledRule) domain.Message {
 		Platform: platform,
 		Source:   "test",
 		Kind:     kind,
-		User:     domain.User{ID: "test", Name: "测试观众"},
-		Content:  "测试消息",
-		Text:     "测试观众：测试消息",
+		User:     domain.User{ID: "test", Name: "test viewer"},
+		Content:  "test message",
+		Text:     "test viewer: test message",
 		Color:    "#7c9c86",
 		Metadata: map[string]any{"test": true},
 	}

@@ -24,14 +24,14 @@ func ParseIPRanges(raw string) ([]*net.IPNet, error) {
 		if strings.Contains(item, "/") {
 			_, network, err := net.ParseCIDR(item)
 			if err != nil {
-				return nil, fmt.Errorf("“%s”不是有效的 IP 段", item)
+				return nil, fmt.Errorf("\"%s\" is not a valid IP range", item)
 			}
 			networks = append(networks, network)
 			continue
 		}
 		ip := net.ParseIP(strings.Trim(item, "[]"))
 		if ip == nil {
-			return nil, fmt.Errorf("“%s”不是有效的 IP 地址", item)
+			return nil, fmt.Errorf("\"%s\" is not a valid IP address", item)
 		}
 		bits := 32
 		if ip.To4() == nil {
@@ -40,7 +40,7 @@ func ParseIPRanges(raw string) ([]*net.IPNet, error) {
 		networks = append(networks, &net.IPNet{IP: ip, Mask: net.CIDRMask(bits, bits)})
 	}
 	if len(networks) == 0 {
-		return nil, errors.New("请填写至少一个 IP 地址或 IP 段")
+		return nil, errors.New("enter at least one IP address or IP range")
 	}
 	return networks, nil
 }

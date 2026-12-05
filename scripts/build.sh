@@ -10,26 +10,26 @@ if command -v go >/dev/null 2>&1; then
 elif [[ -x "$HOME/.version-fox/sdks/golang/bin/go" ]]; then
   GO="$HOME/.version-fox/sdks/golang/bin/go"
 else
-  echo "未找到 Go。请先运行：vfox add golang; vfox install golang@1.27.4; vfox use golang@1.27.4" >&2
+  echo "Go not found. Run: vfox add golang; vfox install golang@1.27.4; vfox use golang@1.27.4" >&2
   exit 1
 fi
 
 if ! command -v pnpm >/dev/null 2>&1; then
-  echo "未找到 pnpm。请安装 Node.js 与 pnpm 后重试。" >&2
+  echo "pnpm not found. Install Node.js and pnpm, then retry." >&2
   exit 1
 fi
 
 ICON="$ROOT/assets/app.ico"
 if [[ ! -f "$ICON" ]]; then
-  echo "未找到应用图标 assets/app.ico。" >&2
+  echo "Application icon not found: assets/app.ico." >&2
   exit 1
 fi
-echo "生成 Windows 图标资源..."
+echo "Generating Windows icon resource..."
 "$GO" tool rsrc -arch amd64 -ico "$ICON" -o "$ROOT/rsrc_windows_amd64.syso"
 "$GO" tool rsrc -arch arm64 -ico "$ICON" -o "$ROOT/rsrc_windows_arm64.syso"
 
 if [[ "${SKIP_WEB:-0}" != "1" ]]; then
-  echo "构建网页界面..."
+  echo "Building web interface..."
   (cd web && pnpm install --frozen-lockfile && pnpm build)
 fi
 
@@ -37,7 +37,7 @@ COMMIT="dev"
 if git rev-parse --short HEAD >/dev/null 2>&1; then
   COMMIT="$(git rev-parse --short HEAD)"
 fi
-# 当前提交带版本标签时是正式版，标签即版本号；没有标签时按 nightly 构建。
+# A version tag pointing at the current commit marks a release, with the tag as the version; otherwise build nightly.
 CHANNEL="nightly"
 if TAG="$(git describe --tags --exact-match HEAD 2>/dev/null)" && [[ -n "$TAG" ]]; then
   CHANNEL="release"
@@ -52,17 +52,17 @@ LABEL="v$VERSION"
 if [[ "$CHANNEL" == "nightly" ]]; then
   LABEL="nightly v$VERSION"
 fi
-echo "版本 $LABEL（提交 $COMMIT）"
-echo "构建 live-rechat..."
+echo "Version $LABEL (commit $COMMIT)"
+echo "Building live-rechat..."
 "$GO" build -trimpath -ldflags "$LDFLAGS" -o "$OUT/live-rechat" .
 cp "$ROOT/README.md" "$OUT/README.md"
 cp "$ROOT/LICENSE" "$OUT/LICENSE"
 if [[ ! -f "$ROOT/config.example.toml" ]]; then
-  echo "未找到 config.example.toml。" >&2
+  echo "config.example.toml not found." >&2
   exit 1
 fi
 cp "$ROOT/config.example.toml" "$OUT/config.toml"
 rm -rf "$OUT/data"
 rm -f "$OUT"/*.db "$OUT"/*.db-wal "$OUT"/*.db-shm
 echo
-echo "构建完成：$OUT"
+echo "Build complete: $OUT"

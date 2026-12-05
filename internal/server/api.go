@@ -60,13 +60,13 @@ func (s *Server) handlePutConfig(w http.ResponseWriter, r *http.Request) {
 		if field != "" {
 			args = append(args, "field", field)
 		}
-		s.logger.Warn("保存配置失败：内容无法解析", args...)
+		s.logger.Warn("config save failed: bad json", args...)
 		writeError(w, http.StatusBadRequest, "bad_json", message)
 		return
 	}
 	restart, err := s.app.UpdateConfig(body.Config)
 	if err != nil {
-		s.logger.Warn("保存配置失败：配置校验未通过", "error", err)
+		s.logger.Warn("config save failed: validation", "error", err)
 		writeError(w, http.StatusBadRequest, "invalid_config", err.Error())
 		return
 	}
@@ -86,12 +86,12 @@ func (s *Server) handleListMappings(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	platform := strings.TrimSpace(query.Get("platform"))
 	if platform != "" && !validPlatform(platform) {
-		writeError(w, http.StatusBadRequest, "invalid_platform", "平台参数无效")
+		writeError(w, http.StatusBadRequest, "invalid_platform", "invalid platform parameter")
 		return
 	}
 	kind := strings.TrimSpace(query.Get("kind"))
 	if kind != "" && !domain.Kind(kind).Valid() {
-		writeError(w, http.StatusBadRequest, "invalid_kind", "消息类型参数无效")
+		writeError(w, http.StatusBadRequest, "invalid_kind", "invalid message kind parameter")
 		return
 	}
 	limit, _ := strconv.Atoi(query.Get("limit"))
@@ -108,8 +108,8 @@ func (s *Server) handleListMappings(w http.ResponseWriter, r *http.Request) {
 	}
 	items, total, err := s.app.Repo().List(r.Context(), filter)
 	if err != nil {
-		s.logger.Error("读取映射失败", "error", err)
-		writeError(w, http.StatusInternalServerError, "mapping_list_failed", "暂时无法读取消息样式，请稍后重试")
+		s.logger.Error("mapping list failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "mapping_list_failed", "cannot list message styles right now, try again later")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -120,7 +120,7 @@ func (s *Server) handleListMappings(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleUpdateMapping(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
 	if id == "" {
-		writeError(w, http.StatusBadRequest, "missing_id", "缺少消息样式编号")
+		writeError(w, http.StatusBadRequest, "missing_id", "missing message style id")
 		return
 	}
 	var body struct {
@@ -129,7 +129,7 @@ func (s *Server) handleUpdateMapping(w http.ResponseWriter, r *http.Request) {
 		TextTemplate string `json:"text_template"`
 	}
 	if err := readJSON(w, r, &body, 64<<10); err != nil {
-		writeError(w, http.StatusBadRequest, "bad_json", "消息样式格式不正确")
+		writeError(w, http.StatusBadRequest, "bad_json", "invalid message style body")
 		return
 	}
 	updated, err := s.app.Repo().UpdateMapping(r.Context(), id, body.Name, body.Color, body.TextTemplate)
@@ -144,7 +144,7 @@ func (s *Server) handleUpdateMapping(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDeleteMapping(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
 	if id == "" {
-		writeError(w, http.StatusBadRequest, "missing_id", "缺少消息样式编号")
+		writeError(w, http.StatusBadRequest, "missing_id", "missing message style id")
 		return
 	}
 	if err := s.app.Repo().DeleteMapping(r.Context(), id); err != nil {
@@ -160,7 +160,7 @@ func (s *Server) handleRestartSource(w http.ResponseWriter, r *http.Request) {
 	switch id {
 	case "bilibili", "kuaishou", "demo":
 	default:
-		writeError(w, http.StatusNotFound, "source_not_found", "平台不存在")
+		writeError(w, http.StatusNotFound, "source_not_found", "platform not found")
 		return
 	}
 	s.app.RestartSource(id)
@@ -193,11 +193,11 @@ func (s *Server) handleOSCTest(w http.ResponseWriter, r *http.Request) {
 		RuleID string `json:"rule_id"`
 	}
 	if err := readJSON(w, r, &body, 16<<10); err != nil {
-		writeError(w, http.StatusBadRequest, "bad_json", "测试请求格式不正确")
+		writeError(w, http.StatusBadRequest, "bad_json", "invalid test request body")
 		return
 	}
 	if strings.TrimSpace(body.RuleID) == "" {
-		writeError(w, http.StatusBadRequest, "missing_rule", "请选择要测试的规则")
+		writeError(w, http.StatusBadRequest, "missing_rule", "select a rule to test")
 		return
 	}
 	if err := s.app.OSC().Test(body.RuleID); err != nil {
@@ -212,11 +212,11 @@ func (s *Server) handleWebhookTest(w http.ResponseWriter, r *http.Request) {
 		RuleID string `json:"rule_id"`
 	}
 	if err := readJSON(w, r, &body, 16<<10); err != nil {
-		writeError(w, http.StatusBadRequest, "bad_json", "测试请求格式不正确")
+		writeError(w, http.StatusBadRequest, "bad_json", "invalid test request body")
 		return
 	}
 	if strings.TrimSpace(body.RuleID) == "" {
-		writeError(w, http.StatusBadRequest, "missing_rule", "请选择要测试的规则")
+		writeError(w, http.StatusBadRequest, "missing_rule", "select a rule to test")
 		return
 	}
 	if err := s.app.Webhook().Test(body.RuleID); err != nil {
@@ -243,7 +243,7 @@ func (s *Server) handleDemoEvent(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(io.LimitReader(r.Body, 16<<10))
 		if len(strings.TrimSpace(string(raw))) > 0 {
 			if err := json.Unmarshal(raw, &body); err != nil {
-				writeError(w, http.StatusBadRequest, "bad_json", "测试消息参数格式不正确")
+				writeError(w, http.StatusBadRequest, "bad_json", "invalid test message body")
 				return
 			}
 		}
@@ -265,12 +265,12 @@ func (s *Server) handleBrowserLogin(w http.ResponseWriter, r *http.Request) {
 		Platform string `json:"platform"`
 	}
 	if err := readJSON(w, r, &body, 16<<10); err != nil {
-		writeError(w, http.StatusBadRequest, "bad_json", "登录请求格式不正确")
+		writeError(w, http.StatusBadRequest, "bad_json", "invalid login request body")
 		return
 	}
 	body.Platform = strings.TrimSpace(body.Platform)
 	if body.Platform != "bilibili" && body.Platform != "kuaishou" {
-		writeError(w, http.StatusBadRequest, "invalid_platform", "请选择要登录的平台")
+		writeError(w, http.StatusBadRequest, "invalid_platform", "select a platform to log in to")
 		return
 	}
 	if err := s.app.CaptureLogin(r.Context(), body.Platform); err != nil {
@@ -300,17 +300,17 @@ func describeConfigDecodeError(err error) (field, message string) {
 	if errors.As(err, &typeErr) {
 		field = strings.TrimPrefix(typeErr.Field, "config.")
 		if field == "" {
-			return "", "配置内容格式不正确，请刷新页面后重试"
+			return "", "invalid config body, refresh the page and try again"
 		}
-		return field, fmt.Sprintf("配置项 %s 的值类型不正确：需要 %s，收到 %s", field, typeErr.Type, typeErr.Value)
+		return field, fmt.Sprintf("config field %s has the wrong type: expected %s, got %s", field, typeErr.Type, typeErr.Value)
 	}
 	var syntaxErr *json.SyntaxError
 	if errors.As(err, &syntaxErr) {
-		return "", "配置内容不是合法的 JSON，请刷新页面后重试"
+		return "", "config body is not valid json, refresh the page and try again"
 	}
 	if name, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
 		name = strings.Trim(name, `"`)
-		return name, fmt.Sprintf("配置里包含无法识别的字段「%s」，请刷新页面后重试", name)
+		return name, fmt.Sprintf("config contains an unrecognized field \"%s\", refresh the page and try again", name)
 	}
-	return "", "配置内容格式不正确，请刷新页面后重试"
+	return "", "invalid config body, refresh the page and try again"
 }

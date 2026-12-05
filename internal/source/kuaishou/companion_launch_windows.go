@@ -29,19 +29,19 @@ func companionRunning() bool {
 func launchCompanion(executable string, args ...string) error {
 	verb, err := syscall.UTF16PtrFromString("open")
 	if err != nil {
-		return fmt.Errorf("无法启动直播伴侣：%w", err)
+		return fmt.Errorf("cannot start the live companion: %w", err)
 	}
 	file, err := syscall.UTF16PtrFromString(executable)
 	if err != nil {
-		return fmt.Errorf("无法启动直播伴侣：%w", err)
+		return fmt.Errorf("cannot start the live companion: %w", err)
 	}
 	params, err := syscall.UTF16PtrFromString(strings.Join(args, " "))
 	if err != nil {
-		return fmt.Errorf("无法启动直播伴侣：%w", err)
+		return fmt.Errorf("cannot start the live companion: %w", err)
 	}
 	directory, err := syscall.UTF16PtrFromString(filepath.Dir(executable))
 	if err != nil {
-		return fmt.Errorf("无法启动直播伴侣：%w", err)
+		return fmt.Errorf("cannot start the live companion: %w", err)
 	}
 	result, _, _ := shellExecuteW.Call(
 		0,
@@ -52,7 +52,7 @@ func launchCompanion(executable string, args ...string) error {
 		1, // SW_SHOWNORMAL
 	)
 	if result <= 32 {
-		return fmt.Errorf("无法启动直播伴侣（ShellExecute 返回 %d），请尝试手动打开或以管理员身份运行", result)
+		return fmt.Errorf("cannot start the live companion (ShellExecute returned %d), open it manually or run as administrator", result)
 	}
 	return nil
 }

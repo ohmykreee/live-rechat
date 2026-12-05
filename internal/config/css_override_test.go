@@ -14,7 +14,7 @@ func TestSanitizeCSSOverrideKeepsValidStylesheet(t *testing.T) {
 		`@media (max-width: 600px) { .lr-chat-text { font-size: 16px; } }`,
 		`.lr-chat-text::before { content: "→"; }`,
 		`.lr-present-avatar { background-image: url("data:image/png;base64,AAAA"); }`,
-		"/* 说明 */ .lr-overlay { background: transparent; }",
+		"/* note */ .lr-overlay { background: transparent; }",
 	}
 	for _, input := range tests {
 		if got := SanitizeCSSOverride(input); got != input {
@@ -68,7 +68,7 @@ func TestSanitizeCSSOverrideEmptyAndLongInput(t *testing.T) {
 	if got := SanitizeCSSOverride("  \n\t "); got != "" {
 		t.Errorf("whitespace-only override should be empty, got %q", got)
 	}
-	long := ".lr-chat-text { color: red; }\n" + strings.Repeat("/* 填充 */\n", 20000)
+	long := ".lr-chat-text { color: red; }\n" + strings.Repeat("/* filler */\n", 20000)
 	got := SanitizeCSSOverride(long)
 	if len(got) > CSSOverrideMaxBytes {
 		t.Fatalf("sanitized override is %d bytes, want at most %d", len(got), CSSOverrideMaxBytes)
@@ -86,7 +86,7 @@ func TestCSSOverrideValidation(t *testing.T) {
 		t.Fatalf("CRLF override rejected: %v", err)
 	}
 	cfg.Consumers.Web.CSSOverride = "</style><script>alert(1)</script>"
-	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "CSS 覆写") {
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "CSS override") {
 		t.Fatalf("unsafe override should be rejected, got %v", err)
 	}
 	cfg.Consumers.Web.CSSOverride = strings.Repeat("a", CSSOverrideMaxBytes+1)

@@ -58,11 +58,11 @@ func SeedBuiltins(ctx context.Context, repo *store.Store, logger *slog.Logger) e
 			Builtin:      true,
 		}
 		if err := repo.SeedBuiltin(ctx, mapping); err != nil {
-			logger.Warn("内置映射初始化失败", "mapping", entry.id, "error", err)
+			logger.Warn("builtin mapping seed failed", "mapping", entry.id, "error", err)
 		}
 	}
 	if logger != nil {
-		logger.Debug("内置映射已就绪", "count", len(entries))
+		logger.Debug("builtin mappings ready", "count", len(entries))
 	}
 	return nil
 }

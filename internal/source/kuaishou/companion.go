@@ -36,8 +36,8 @@ func (s *Source) runCompanion(ctx context.Context, rt source.Runtime) error {
 		s.companionGiftTotals = map[string]int{}
 	}
 	s.loadCompanionGiftCatalog(ctx, rt)
-	rt.Connected("已连接快手直播伴侣")
-	rt.Warn("只读取连接后新增的互动消息；请保持直播伴侣打开。")
+	rt.Connected("connected to the Kuaishou live companion")
+	rt.Warn("only interactions added after connecting are read; keep the live companion open")
 
 	ticker := time.NewTicker(400 * time.Millisecond)
 	defer ticker.Stop()
@@ -61,13 +61,13 @@ func (s *Source) loadCompanionGiftCatalog(ctx context.Context, rt source.Runtime
 	cached := rt.CachedGiftCatalog(domain.PlatformKuaishou)
 	local, localErr := companionGiftItems()
 	if localErr != nil {
-		s.logger.Debug("无法读取直播伴侣礼物列表，将使用在线或本地缓存", "error", localErr)
+		s.logger.Debug("companion gift list unreadable, using cache", "error", localErr)
 	}
 	needsRefresh := rt.NeedsGiftCatalog(domain.PlatformKuaishou)
 	var online []domain.GiftItem
 	if !s.companionCatalogDone {
 		if gifts, err := fetchGiftCatalog(ctx, s.httpClient(), s); err != nil {
-			s.logger.Warn("快手在线礼物列表获取失败，将使用直播伴侣本地列表", "error", err)
+			s.logger.Warn("kuaishou online gift catalog failed", "error", err)
 		} else if len(gifts) > 0 {
 			online = catalogItems(gifts)
 			s.companionCatalogDone = true
@@ -80,7 +80,7 @@ func (s *Source) loadCompanionGiftCatalog(ctx context.Context, rt source.Runtime
 	s.gifts.set(merged)
 	if needsRefresh || len(online) > 0 {
 		if err := rt.SaveGiftCatalog(domain.PlatformKuaishou, merged); err != nil {
-			s.logger.Warn("快手礼物列表保存失败", "error", err)
+			s.logger.Warn("kuaishou gift catalog save failed", "error", err)
 		}
 	}
 }
@@ -148,7 +148,7 @@ func (s *Source) handleCompanionComments(payload string, rt source.Runtime) {
 	if strings.HasPrefix(payload, "[") {
 		var rows []map[string]any
 		if err := decodeJSON(payload, &rows); err != nil {
-			s.logger.Debug("直播伴侣评论日志解析失败", "error", err)
+			s.logger.Debug("companion comment log parse failed", "error", err)
 			return
 		}
 		for _, row := range rows {
@@ -158,7 +158,7 @@ func (s *Source) handleCompanionComments(payload string, rt source.Runtime) {
 	}
 	var row map[string]any
 	if err := decodeJSON(payload, &row); err != nil {
-		s.logger.Debug("直播伴侣评论日志解析失败", "error", err)
+		s.logger.Debug("companion comment log parse failed", "error", err)
 		return
 	}
 	s.emitCompanionComment(row, rt)
@@ -205,7 +205,7 @@ func (s *Source) handleCompanionGiftPayload(payload string, rt source.Runtime) {
 	}
 	var row map[string]any
 	if err := decodeJSON(payload, &row); err != nil {
-		s.logger.Debug("直播伴侣礼物日志解析失败", "error", err)
+		s.logger.Debug("companion gift log parse failed", "error", err)
 		return
 	}
 	s.emitCompanionGift(row, rt)
@@ -355,7 +355,7 @@ func (s *Source) handleCompanionBehaviorPayload(payload string, rt source.Runtim
 	}
 	var row map[string]any
 	if err := decodeJSON(payload, &row); err != nil {
-		s.logger.Debug("直播伴侣互动日志解析失败", "error", err)
+		s.logger.Debug("companion interaction log parse failed", "error", err)
 		return
 	}
 	s.emitCompanionBehavior(row, rt)

@@ -41,14 +41,14 @@ func TestRuleMatch(t *testing.T) {
 		},
 		{
 			name:  "content fallback to text",
-			rule:  Rule{Kind: "message", ContentRegex: regexp.MustCompile("上车")},
-			input: domain.Message{Platform: "bilibili", Kind: domain.KindMessage, Text: "我要上车"},
+			rule:  Rule{Kind: "message", ContentRegex: regexp.MustCompile("board")},
+			input: domain.Message{Platform: "bilibili", Kind: domain.KindMessage, Text: "I want to board"},
 			want:  true,
 		},
 		{
 			name:  "content mismatch",
-			rule:  Rule{Kind: "message", ContentRegex: regexp.MustCompile("上车")},
-			input: domain.Message{Platform: "bilibili", Kind: domain.KindMessage, Content: "普通弹幕"},
+			rule:  Rule{Kind: "message", ContentRegex: regexp.MustCompile("board")},
+			input: domain.Message{Platform: "bilibili", Kind: domain.KindMessage, Content: "plain chat"},
 			want:  false,
 		},
 		{
@@ -59,20 +59,20 @@ func TestRuleMatch(t *testing.T) {
 		},
 		{
 			name:  "mapping name matches first duplicate",
-			rule:  Rule{Kind: "gift", MappingName: "相同礼物"},
-			input: domain.Message{Platform: "bilibili", Kind: domain.KindGift, Mapping: &domain.Mapping{ID: "mapping-a", Name: "相同礼物"}},
+			rule:  Rule{Kind: "gift", MappingName: "same gift"},
+			input: domain.Message{Platform: "bilibili", Kind: domain.KindGift, Mapping: &domain.Mapping{ID: "mapping-a", Name: "same gift"}},
 			want:  true,
 		},
 		{
 			name:  "mapping name matches second duplicate",
-			rule:  Rule{Kind: "gift", MappingName: "相同礼物"},
-			input: domain.Message{Platform: "bilibili", Kind: domain.KindGift, Mapping: &domain.Mapping{ID: "mapping-b", Name: "相同礼物"}},
+			rule:  Rule{Kind: "gift", MappingName: "same gift"},
+			input: domain.Message{Platform: "bilibili", Kind: domain.KindGift, Mapping: &domain.Mapping{ID: "mapping-b", Name: "same gift"}},
 			want:  true,
 		},
 		{
 			name:  "mapping name mismatch",
-			rule:  Rule{Kind: "gift", MappingName: "相同礼物"},
-			input: domain.Message{Platform: "bilibili", Kind: domain.KindGift, Mapping: &domain.Mapping{ID: "mapping-c", Name: "其他礼物"}},
+			rule:  Rule{Kind: "gift", MappingName: "same gift"},
+			input: domain.Message{Platform: "bilibili", Kind: domain.KindGift, Mapping: &domain.Mapping{ID: "mapping-c", Name: "other gift"}},
 			want:  false,
 		},
 		{

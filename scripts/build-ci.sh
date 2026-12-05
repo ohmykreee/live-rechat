@@ -19,20 +19,20 @@ cd "$ROOT"
 TARGET="${1:-}"
 GOARCH="${2:-}"
 if [[ -z "$TARGET" || -z "$GOARCH" ]]; then
-  echo "用法：scripts/build-ci.sh <windows|linux|macos> <amd64|arm64>" >&2
+  echo "Usage: scripts/build-ci.sh <windows|linux|macos> <amd64|arm64>" >&2
   exit 2
 fi
 case "$TARGET" in
   windows | linux | macos) ;;
   *)
-    echo "不支持的平台：$TARGET" >&2
+    echo "Unsupported platform: $TARGET" >&2
     exit 2
     ;;
 esac
 case "$GOARCH" in
   amd64 | arm64) ;;
   *)
-    echo "不支持的 GOARCH：$GOARCH（仅构建 amd64 与 arm64）" >&2
+    echo "Unsupported GOARCH: $GOARCH (only amd64 and arm64 are built)" >&2
     exit 2
     ;;
 esac
@@ -43,25 +43,25 @@ if [[ "$TARGET" == "macos" ]]; then
 fi
 
 if ! command -v go >/dev/null 2>&1; then
-  echo "未找到 Go。" >&2
+  echo "Go not found." >&2
   exit 1
 fi
 
 if [[ "${SKIP_WEB:-0}" == "1" ]]; then
   if [[ ! -f "$ROOT/web/dist/index.html" ]]; then
-    echo "web/dist 尚未构建；请先运行 pnpm --dir web build。" >&2
+    echo "web/dist has not been built; run pnpm --dir web build first." >&2
     exit 1
   fi
 else
   if ! command -v pnpm >/dev/null 2>&1; then
-    echo "未找到 pnpm。" >&2
+    echo "pnpm not found." >&2
     exit 1
   fi
-  echo "构建网页界面..."
+  echo "Building web interface..."
   (cd "$ROOT/web" && pnpm install --frozen-lockfile && pnpm build)
 fi
 
-# 版本标签指向当前提交时是正式版，否则按 nightly 构建。
+# A version tag pointing at the current commit marks a release; otherwise build nightly.
 VERSION="0.1.0"
 CHANNEL="nightly"
 if TAG="$(git describe --tags --exact-match HEAD 2>/dev/null)" && [[ -n "$TAG" ]]; then
@@ -73,21 +73,21 @@ BUILT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
 if [[ "$GOOS" == "windows" ]]; then
   if [[ ! -f "$ROOT/assets/app.ico" ]]; then
-    echo "未找到应用图标 assets/app.ico。" >&2
+    echo "Application icon not found: assets/app.ico." >&2
     exit 1
   fi
-  echo "生成 Windows 图标资源（$GOARCH）..."
+  echo "Generating Windows icon resource ($GOARCH)..."
   go tool rsrc -arch "$GOARCH" -ico "$ROOT/assets/app.ico" -o "$ROOT/rsrc_windows_${GOARCH}.syso"
 fi
 
 NAME="live-rechat-${TARGET}-${GOARCH}"
 OUT="$ROOT/dist"
 STAGE="$OUT/$NAME"
-# 只允许清理本次构建的暂存目录。
+# Only clean the staging directory of this build.
 case "$STAGE" in
   "$OUT"/live-rechat-*) ;;
   *)
-    echo "拒绝清理意外路径：$STAGE" >&2
+    echo "Refusing to clean unexpected path: $STAGE" >&2
     exit 1
     ;;
 esac
@@ -101,7 +101,7 @@ fi
 
 LDFLAGS="-s -w -X github.com/ohmykreee/live-rechat/internal/version.Version=$VERSION -X github.com/ohmykreee/live-rechat/internal/version.Channel=$CHANNEL -X github.com/ohmykreee/live-rechat/internal/version.Commit=$COMMIT -X github.com/ohmykreee/live-rechat/internal/version.BuildTime=$BUILT"
 
-echo "构建 $NAME（$CHANNEL v$VERSION，提交 $COMMIT）..."
+echo "Building $NAME ($CHANNEL v$VERSION, commit $COMMIT)..."
 CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" \
   go build -trimpath -ldflags "$LDFLAGS" -o "$STAGE/$BIN" .
 # Windows ignores the executable bit; Unix targets need it inside the tar.gz.
@@ -126,5 +126,5 @@ case "$TARGET" in
 esac
 
 echo
-echo "打包完成：$ARCHIVE"
+echo "Package complete: $ARCHIVE"
 ls -lh "$ARCHIVE"

@@ -229,7 +229,7 @@ func TestConsumerTestRequiresEnabled(t *testing.T) {
 	}, testLogger())
 	defer consumer.Stop()
 
-	if err := consumer.Test("gift"); err == nil || !strings.Contains(err.Error(), "未开启") {
+	if err := consumer.Test("gift"); err == nil || !strings.Contains(err.Error(), "not enabled") {
 		t.Fatalf("expected a disabled error, got %v", err)
 	}
 }
@@ -243,11 +243,11 @@ func TestApplyRejectsInvalidRules(t *testing.T) {
 		rule config.WebhookRule
 		want string
 	}{
-		{"empty url", config.WebhookRule{ID: "x", Name: "x"}, "缺少推送地址"},
-		{"bad scheme", config.WebhookRule{ID: "x", Name: "x", URL: "ftp://example.com/hook"}, "推送地址需以"},
-		{"missing host", config.WebhookRule{ID: "x", Name: "x", URL: "http://"}, "推送地址需以"},
-		{"message regex", config.WebhookRule{ID: "x", Name: "x", URL: "https://example.com", Kind: "message"}, "普通弹幕需要填写正则表达式"},
-		{"bad regex", config.WebhookRule{ID: "x", Name: "x", URL: "https://example.com", Kind: "paid_top", ContentRegex: "("}, "正则表达式无效"},
+		{"empty url", config.WebhookRule{ID: "x", Name: "x"}, "missing a push URL"},
+		{"bad scheme", config.WebhookRule{ID: "x", Name: "x", URL: "ftp://example.com/hook"}, "must have a push URL starting with http:// or https://"},
+		{"missing host", config.WebhookRule{ID: "x", Name: "x", URL: "http://"}, "must have a push URL starting with http:// or https://"},
+		{"message regex", config.WebhookRule{ID: "x", Name: "x", URL: "https://example.com", Kind: "message"}, "require a regular expression"},
+		{"bad regex", config.WebhookRule{ID: "x", Name: "x", URL: "https://example.com", Kind: "paid_top", ContentRegex: "("}, "invalid regular expression"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

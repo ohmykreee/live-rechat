@@ -38,7 +38,7 @@ func FindExecutable(configured string) (string, error) {
 		if isExecutable(path) {
 			return path, nil
 		}
-		return "", errors.New("指定的浏览器不存在，请检查其他设置中的浏览器路径")
+		return "", errors.New("configured browser not found, check the browser path in settings")
 	}
 	candidates := []string{}
 	if preferred := defaultBrowserExecutable(); preferred != "" {
@@ -50,7 +50,7 @@ func FindExecutable(configured string) (string, error) {
 			return candidate, nil
 		}
 	}
-	return "", errors.New("没有找到可用的浏览器，请在设置中指定浏览器路径")
+	return "", errors.New("no usable browser found, set the browser path in settings")
 }
 
 func isExecutable(path string) bool {
@@ -120,7 +120,7 @@ func (c *Controller) OpenURL(target, configured, profileDir string) error {
 	command.Stdout = nil
 	command.Stderr = nil
 	if err := command.Start(); err != nil {
-		return errors.New("无法启动浏览器，请检查浏览器路径")
+		return errors.New("start browser, check the browser path")
 	}
 	return nil
 }
@@ -142,12 +142,12 @@ func (c *Controller) CaptureCookies(ctx context.Context, opts Options, domains [
 	}
 	if opts.ProfileDir != "" {
 		if err := os.MkdirAll(opts.ProfileDir, 0o755); err != nil {
-			return "", errors.New("无法创建浏览器资料目录")
+			return "", errors.New("create browser profile directory")
 		}
 	}
 	port, err := freePort(opts.DebugPort)
 	if err != nil {
-		return "", errors.New("无法为登录浏览器分配端口，请关闭其他占用端口的程序")
+		return "", errors.New("allocate a port for the login browser, close the program using it")
 	}
 	args := []string{
 		fmt.Sprintf("--remote-debugging-port=%d", port),
@@ -165,7 +165,7 @@ func (c *Controller) CaptureCookies(ctx context.Context, opts Options, domains [
 	command.Stdout = nil
 	command.Stderr = nil
 	if err := command.Start(); err != nil {
-		return "", errors.New("无法启动浏览器，请检查其他设置中的浏览器路径")
+		return "", errors.New("start browser, check the browser path in settings")
 	}
 	_ = command.Process.Release()
 
@@ -178,7 +178,7 @@ func (c *Controller) CaptureCookies(ctx context.Context, opts Options, domains [
 	}
 
 	deadline := time.Now().Add(opts.Timeout)
-	var lastErr error = errors.New("等待登录超时，请重新点击登录按钮并在浏览器中完成登录")
+	var lastErr error = errors.New("login timed out, click login again and finish signing in in the browser")
 	for time.Now().Before(deadline) {
 		select {
 		case <-ctx.Done():
@@ -191,7 +191,7 @@ func (c *Controller) CaptureCookies(ctx context.Context, opts Options, domains [
 			continue
 		}
 		if !hasRequiredCookie(cookies, opts.RequiredAny) {
-			lastErr = errors.New("尚未检测到登录完成，请重新点击登录并在浏览器中完成登录")
+			lastErr = errors.New("login not detected, click login again and finish signing in in the browser")
 			continue
 		}
 		matched := filterCookieString(cookies, domains)
@@ -214,7 +214,7 @@ func waitForCDP(ctx context.Context, port int, timeout time.Duration) error {
 			return nil
 		}
 	}
-	return errors.New("浏览器无法启用调试接口，请改用 Chrome 或 Edge，或关闭已打开的登录窗口后重试")
+	return errors.New("browser did not expose the debugging interface, use Chrome or Edge, or close the open login window and retry")
 }
 
 func cdpAvailable(port int) bool {

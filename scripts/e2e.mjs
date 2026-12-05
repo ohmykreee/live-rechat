@@ -45,7 +45,7 @@ async function waitForHealth(baseURL, child, logs) {
   const deadline = Date.now() + 15000;
   while (Date.now() < deadline) {
     if (child.exitCode !== null) {
-      fail(`程序提前退出（${child.exitCode}）：\n${logs.join('')}`);
+      fail(`process exited early (${child.exitCode}):\n${logs.join('')}`);
     }
     try {
       const response = await fetch(`${baseURL}/api/health`);
@@ -55,7 +55,7 @@ async function waitForHealth(baseURL, child, logs) {
     }
     await new Promise((resolve) => setTimeout(resolve, 150));
   }
-  fail(`等待程序启动超时：\n${logs.join('')}`);
+  fail(`timed out waiting for the process to start:\n${logs.join('')}`);
 }
 
 async function stopProcess(child) {
@@ -76,7 +76,7 @@ async function putConfig(baseURL, mutate) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ config: current.config })
   });
-  if (!response.ok) fail(`保存测试配置失败：${response.status} ${await response.text()}`);
+  if (!response.ok) fail(`failed to save test config: ${response.status} ${await response.text()}`);
 }
 
 async function demoEvent(baseURL, index) {
@@ -93,12 +93,12 @@ async function waitCount(locator, expected, timeout = 6000) {
     if ((await locator.count()) === expected) return;
     await new Promise((resolve) => setTimeout(resolve, 120));
   }
-  fail(`等待元素数量 ${expected} 超时，当前为 ${await locator.count()}`);
+  fail(`timed out waiting for element count ${expected}, current count ${await locator.count()}`);
 }
 
 async function main() {
   await access(executable).catch(() => {
-    fail(`未找到 ${executable}。请先运行 scripts/build.ps1 或 scripts/build.sh。`);
+    fail(`${executable} not found. Run scripts/build.ps1 or scripts/build.sh first.`);
   });
 
   const workDir = await mkdtemp(path.join(tmpdir(), 'live-rechat-e2e-'));
@@ -123,7 +123,7 @@ async function main() {
   let context;
   try {
     await waitForHealth(baseURL, child, logs);
-    log(`程序已启动：${baseURL}`);
+    log(`process started: ${baseURL}`);
 
     browser = await chromium.launch({ headless: !headed });
     context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
@@ -135,17 +135,17 @@ async function main() {
     });
 
     await page.goto(baseURL, { waitUntil: 'networkidle' });
-    if ((await page.title()) !== 'ReChat') fail(`页面标题应为 ReChat，实际为 ${await page.title()}`);
+    if ((await page.title()) !== 'ReChat') fail(`page title should be ReChat, got ${await page.title()}`);
     await page.getByRole('heading', { name: '直播平台', level: 1 }).waitFor();
 
     const tabLabels = ['直播平台', '消息样式', '显示与互动', '设置'];
     const tabTexts = await page.getByRole('tab').allInnerTexts();
     for (const label of tabLabels) {
-      if (!tabTexts.some((text) => text.includes(label))) fail(`缺少一级标签：${label}`);
+      if (!tabTexts.some((text) => text.includes(label))) fail(`missing top-level tab: ${label}`);
     }
     const bodyText = await page.locator('body').innerText();
     for (const forbidden of ['输入层', '中间层', '消费层', '演示输入', '发送一条演示消息', 'osc-mock']) {
-      if (bodyText.includes(forbidden)) fail(`配置页不应出现：${forbidden}`);
+      if (bodyText.includes(forbidden)) fail(`config page should not show: ${forbidden}`);
     }
     if (screenshots) {
       await mkdir(screenshotDir, { recursive: true });
@@ -156,7 +156,7 @@ async function main() {
     await page.getByRole('heading', { name: '消息样式', level: 1 }).waitFor();
     await page.locator('[data-slot="select-trigger"]').first().waitFor();
     const selectTexts = await page.locator('[data-slot="select-value"]').allInnerTexts();
-    if (!selectTexts.some((text) => text.includes('全部平台'))) fail('消息样式页的平台筛选没有显示可读名称。');
+    if (!selectTexts.some((text) => text.includes('全部平台'))) fail('the platform filter on the style page shows no readable name.');
     if (screenshots) await page.screenshot({ path: path.join(screenshotDir, 'config-styles.png'), fullPage: true });
 
     await page.getByRole('tab', { name: '显示与互动' }).click();
@@ -171,7 +171,7 @@ async function main() {
     await ruleDialog.getByRole('group', { name: '平台' }).getByRole('button', { name: '快手' }).click();
     await ruleDialog.getByText('请至少选择一个平台。').waitFor();
     if (!(await ruleDialog.getByRole('button', { name: '保存', exact: true }).isDisabled())) {
-      fail('未选择平台时不应允许保存 OSC 规则。');
+      fail('saving an OSC rule without a platform should be disabled.');
     }
     await ruleDialog.locator('[data-slot="select-trigger"]').first().click();
     const styleSearch = page.getByLabel('搜索样式');
@@ -183,7 +183,7 @@ async function main() {
     await ruleDialog.waitFor({ state: 'hidden' });
     const outputText = await page.locator('body').innerText();
     if (outputText.includes('模拟接收器') || outputText.includes('osc-mock')) {
-      fail('VRChat 互动页不应出现模拟接收器提示。');
+      fail('the VRChat interaction page should not show the mock receiver hint.');
     }
     if (screenshots) await page.screenshot({ path: path.join(screenshotDir, 'config-output.png'), fullPage: true });
 
@@ -194,11 +194,11 @@ async function main() {
     await webhookDialog.waitFor();
     await webhookDialog.getByLabel('推送地址').waitFor();
     if (!(await webhookDialog.getByRole('button', { name: '保存', exact: true }).isDisabled())) {
-      fail('未填写推送地址时不应允许保存 Webhook 规则。');
+      fail('saving a Webhook rule without a push URL should be disabled.');
     }
     await webhookDialog.getByLabel('推送地址').fill('https://example.com/live-rechat');
     if (await webhookDialog.getByRole('button', { name: '保存', exact: true }).isDisabled()) {
-      fail('填写推送地址后应允许保存 Webhook 规则。');
+      fail('saving a Webhook rule should be enabled after filling in the push URL.');
     }
     await webhookDialog.getByRole('button', { name: '取消' }).click();
     await webhookDialog.waitFor({ state: 'hidden' });
@@ -219,7 +219,7 @@ async function main() {
       body: getComputedStyle(document.body).backgroundColor
     }));
     if (backgrounds.html !== 'rgba(0, 0, 0, 0)' || backgrounds.body !== 'rgba(0, 0, 0, 0)') {
-      fail(`弹幕层背景不是透明的：${JSON.stringify(backgrounds)}`);
+      fail(`overlay background is not transparent: ${JSON.stringify(backgrounds)}`);
     }
     if (screenshots) await overlay.screenshot({ path: path.join(screenshotDir, 'overlay.png'), omitBackground: true });
 
@@ -231,7 +231,7 @@ async function main() {
       const element = document.querySelector('.lr-chat-text');
       return element ? getComputedStyle(element).fontSize : '';
     });
-    if (overriddenFont !== '30px') fail(`CSS 覆写没有生效：${overriddenFont}`);
+    if (overriddenFont !== '30px') fail(`CSS override had no effect: ${overriddenFont}`);
 
     const unsafeConfig = (await (await fetch(`${baseURL}/api/config`)).json()).config;
     unsafeConfig.consumers.web.css_override = '</style><script>alert(1)</script>';
@@ -241,7 +241,7 @@ async function main() {
       body: JSON.stringify({ config: unsafeConfig })
     });
     if (unsafeResponse.status !== 400) {
-      fail(`不安全的 CSS 覆写没有被拒绝：${unsafeResponse.status}`);
+      fail(`unsafe CSS override was not rejected: ${unsafeResponse.status}`);
     }
 
     await putConfig(baseURL, (config) => {
@@ -254,7 +254,7 @@ async function main() {
         enabled: true,
         history: 20,
         rules: [{
-          id: 'highlight-e2e', name: 'E2E 礼物', enabled: true,
+          id: 'highlight-e2e', name: 'E2E Gift', enabled: true,
           platforms: ['demo'], kind: 'gift', mapping_id: '',
           content_regex: '', min_amount: 0, max_amount: 0
         }]
@@ -283,7 +283,7 @@ async function main() {
     });
     for (const [side, stack] of Object.entries(stackOverflow)) {
       if (!stack || stack.overflowY !== 'auto' || stack.scrollHeight <= stack.clientHeight) {
-        fail(`${side} 弹幕流没有出现可滚动的溢出区域：${JSON.stringify(stack)}`);
+        fail(`${side} message stream has no scrollable overflow: ${JSON.stringify(stack)}`);
       }
     }
     if (screenshots) await overlay.screenshot({ path: path.join(screenshotDir, 'overlay-highlight.png'), omitBackground: true });
@@ -293,7 +293,7 @@ async function main() {
     });
     await overlay.locator('.lr-highlight-panel').waitFor({ state: 'detached', timeout: 5000 });
     if ((await overlay.locator('.lr-message-stack article').count()) === 0) {
-      fail('关闭醒目消息区后左侧弹幕流不应消失。');
+      fail('the left message stream should not disappear when the highlight panel is off.');
     }
 
     await page.getByRole('tab', { name: '显示与互动' }).click();
@@ -318,10 +318,10 @@ async function main() {
     if (screenshots) await page.screenshot({ path: path.join(screenshotDir, 'config-settings.png'), fullPage: true });
 
     if (browserErrors.length > 0) {
-      fail(`浏览器运行时报错：\n${browserErrors.join('\n')}`);
+      fail(`browser runtime error:\n${browserErrors.join('\n')}`);
     }
-    log('通过：配置页、标签结构、调试接口和透明弹幕层。');
-    if (screenshots) log(`截图：${screenshotDir}`);
+    log('passed: config page, tab structure, debug endpoints, and transparent overlay.');
+    if (screenshots) log(`screenshots: ${screenshotDir}`);
   } finally {
     await context?.close().catch(() => {});
     await browser?.close().catch(() => {});
@@ -329,12 +329,12 @@ async function main() {
     if (!keep) {
       await rm(workDir, { recursive: true, force: true }).catch(() => {});
     } else {
-      log(`保留临时目录：${workDir}`);
+      log(`kept temporary directory: ${workDir}`);
     }
   }
 }
 
 main().catch((error) => {
-  console.error(`[e2e] 失败：${error.message}`);
+  console.error(`[e2e] failed: ${error.message}`);
   process.exit(1);
 });

@@ -23,7 +23,7 @@ func TestAccessLogRecordsForwardedClientIP(t *testing.T) {
 
 	logged := output.String()
 	for _, want := range []string{
-		"HTTP 访问", "method=GET", "path=/api/state", "status=200",
+		"http request", "method=GET", "path=/api/state", "status=200",
 		"remote_ip=127.0.0.1", "client_ip=203.0.113.9", "via=X-Real-IP",
 	} {
 		if !strings.Contains(logged, want) {

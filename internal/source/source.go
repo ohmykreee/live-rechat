@@ -124,7 +124,7 @@ func (m *Manager) Apply(specs []Spec) {
 		if keep && spec.Fingerprint == existing.spec.Fingerprint && !existing.stopped {
 			continue
 		}
-		m.stopLocked(id, "配置已更新")
+		m.stopLocked(id, "configuration updated")
 	}
 	for id, spec := range next {
 		if existing, ok := m.entries[id]; ok && !existing.stopped {
@@ -147,11 +147,11 @@ func (m *Manager) startLocked(spec Spec) {
 				ID:        spec.ID,
 				State:     "error",
 				LastError: err.Error(),
-				Detail:    "配置有误",
+				Detail:    "invalid configuration",
 				Since:     time.Now(),
 			},
 		}
-		m.logger.Error("输入层配置有误", "source", spec.ID, "error", err)
+		m.logger.Error("source config invalid", "source", spec.ID, "error", err)
 		return
 	}
 	runCtx, cancel := context.WithCancel(context.Background())
@@ -164,7 +164,7 @@ func (m *Manager) startLocked(spec Spec) {
 			Platform: src.Platform(),
 			Method:   src.Method(),
 			State:    "connecting",
-			Detail:   "正在连接",
+			Detail:   "connecting",
 			Since:    time.Now(),
 		},
 	}
@@ -181,7 +181,7 @@ func (m *Manager) supervise(ctx context.Context, e *entry) {
 		started := time.Now()
 		m.setStatus(e, func(s *Status) {
 			s.State = "connecting"
-			s.Detail = "正在连接"
+			s.Detail = "connecting"
 			s.Since = started
 			s.Warnings = nil
 		})
@@ -189,7 +189,7 @@ func (m *Manager) supervise(ctx context.Context, e *entry) {
 		if ctx.Err() != nil {
 			m.setStatus(e, func(s *Status) {
 				s.State = "stopped"
-				s.Detail = "已停止"
+				s.Detail = "stopped"
 			})
 			return
 		}
@@ -203,16 +203,16 @@ func (m *Manager) supervise(ctx context.Context, e *entry) {
 			return
 		}
 		e.state.Attempts++
-		e.state.LastError = "连接已断开"
+		e.state.LastError = "connection lost"
 		if err != nil {
 			e.state.LastError = err.Error()
 		}
 		e.state.State = "retrying"
-		e.state.Detail = fmt.Sprintf("%d 秒后自动重连", int(backoff/time.Second))
+		e.state.Detail = fmt.Sprintf("reconnecting in %d seconds", int(backoff/time.Second))
 		e.state.Since = time.Now()
 		m.mu.Unlock()
 		m.changed()
-		m.logger.Warn("输入层连接中断，准备重试", "source", e.spec.ID, "error", err, "retry_in", backoff)
+		m.logger.Warn("source disconnected, retrying", "source", e.spec.ID, "error", err, "retry_in", backoff)
 		timer := time.NewTimer(backoff)
 		select {
 		case <-ctx.Done():
@@ -392,10 +392,10 @@ func (r managerRuntime) NeedsGiftCatalog(platform string) bool {
 
 func (r managerRuntime) SaveGiftCatalog(platform string, items []domain.GiftItem) error {
 	if r.manager.catalog.Save == nil {
-		return errors.New("礼物列表存储未配置")
+		return errors.New("gift catalog store is not configured")
 	}
 	return r.manager.catalog.Save(platform, items)
 }
 
 // ErrNotConfigured is returned by factories when a required field is absent.
-var ErrNotConfigured = errors.New("缺少必要的连接信息")
+var ErrNotConfigured = errors.New("missing required connection details")

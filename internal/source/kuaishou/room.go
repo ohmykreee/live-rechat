@@ -15,7 +15,7 @@ import (
 
 const defaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
-var errKuaishouRiskControl = errors.New("快手登录状态已失效或触发平台风控，请重新登录快手，或改用转发服务")
+var errKuaishouRiskControl = errors.New("kuaishou login expired or risk control was triggered, sign in to kuaishou again or switch to the relay")
 
 type roomInfo struct {
 	PrincipalID   string
@@ -57,7 +57,7 @@ func (s *Source) requestHeaders(referer string) http.Header {
 func (s *Source) resolveRoom(ctx context.Context, client *http.Client) (roomInfo, error) {
 	raw := strings.TrimSpace(s.cfg.Room)
 	if raw == "" {
-		return roomInfo{}, errors.New("请先填写快手直播间地址或快手号")
+		return roomInfo{}, errors.New("enter a kuaishou room URL or account ID first")
 	}
 	inputURL := extractURL(raw)
 	var pageURL string
@@ -90,7 +90,7 @@ func (s *Source) resolveRoom(ctx context.Context, client *http.Client) (roomInfo
 		}
 	}
 	if principal == "" {
-		return roomInfo{}, errors.New("无法识别快手直播间地址，请填写直播链接或快手号")
+		return roomInfo{}, errors.New("unrecognized kuaishou room URL, enter a live link or account ID")
 	}
 	if pageURL == "" {
 		pageURL = "https://live.kuaishou.com/u/" + url.PathEscape(principal)
@@ -124,9 +124,9 @@ func (s *Source) resolveRoom(ctx context.Context, client *http.Client) (roomInfo
 			info.DisplayName = firstNonEmpty(mobileInfo.DisplayName, info.DisplayName)
 			info.PageURL = firstNonEmpty(mobileInfo.PageURL, info.PageURL)
 			info.Mobile = true
-			s.logger.Info("快手桌面接口不可用，已切换到移动端接口", "principal", principal, "stream", info.LiveStreamID)
+			s.logger.Info("kuaishou desktop api unavailable, using mobile", "principal", principal, "stream", info.LiveStreamID)
 		} else {
-			s.logger.Debug("快手移动端兜底失败", "error", mobileErr)
+			s.logger.Debug("kuaishou mobile fallback failed", "error", mobileErr)
 			if errors.Is(mobileErr, errKuaishouRiskControl) {
 				riskErr = mobileErr
 			}
@@ -137,12 +137,12 @@ func (s *Source) resolveRoom(ctx context.Context, client *http.Client) (roomInfo
 	}
 	if info.LiveStreamID == "" {
 		if err != nil {
-			return info, errors.New("没有找到这个快手直播间，请检查链接或快手号")
+			return info, errors.New("kuaishou room not found, check the link or account ID")
 		}
-		return info, errors.New("主播当前未开播，程序会自动重试")
+		return info, errors.New("the streamer is offline, retrying automatically")
 	}
 	if info.Token == "" || len(info.WebSocketURLs) == 0 {
-		return info, errors.New("快手没有返回可用的弹幕连接，请检查登录凭证或稍后重试；也可以改用转发服务")
+		return info, errors.New("kuaishou did not return a usable danmaku connection, check the login credentials or try again later, or switch to the relay")
 	}
 	return info, nil
 }

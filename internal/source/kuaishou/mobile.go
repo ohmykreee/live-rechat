@@ -53,11 +53,11 @@ func (s *Source) fetchMobileRoomInfo(ctx context.Context, client *http.Client, p
 		return roomInfo{}, err
 	}
 	if strings.TrimSpace(byUser.Token) == "" || len(byUser.WebSocketAddresses) == 0 {
-		return roomInfo{}, errors.New("快手移动端接口没有返回可用的弹幕连接")
+		return roomInfo{}, errors.New("the kuaishou mobile API did not return a usable danmaku connection")
 	}
 	streamID := firstNonEmpty(byUser.LiveStream.LiveStreamID, byUser.LiveStream.ID)
 	if streamID == "" {
-		return roomInfo{}, errors.New("快手移动端接口没有返回直播间标识")
+		return roomInfo{}, errors.New("the kuaishou mobile API did not return a live stream ID")
 	}
 	return roomInfo{
 		PrincipalID:   principal,
@@ -99,7 +99,7 @@ func (s *Source) fetchMobilePage(ctx context.Context, client *http.Client, princ
 		eid = principal
 	}
 	if eid == "" {
-		return "", "", errors.New("无法从快手移动端页面识别直播间")
+		return "", "", errors.New("cannot identify the room from the kuaishou mobile page")
 	}
 	return eid, finalURL, nil
 }
@@ -148,7 +148,7 @@ func (s *Source) fetchMobileByUser(ctx context.Context, client *http.Client, eid
 		}
 	}
 	if response.StatusCode != http.StatusOK {
-		return mobileRoomResponse{}, fmt.Errorf("快手移动端接口返回状态 %d", response.StatusCode)
+		return mobileRoomResponse{}, fmt.Errorf("kuaishou mobile API returned status %d", response.StatusCode)
 	}
 	var result mobileRoomResponse
 	if err := json.Unmarshal(raw, &result); err != nil {
@@ -160,9 +160,9 @@ func (s *Source) fetchMobileByUser(ctx context.Context, client *http.Client, eid
 			return mobileRoomResponse{}, errKuaishouRiskControl
 		}
 		if message != "" {
-			return mobileRoomResponse{}, fmt.Errorf("快手移动端接口返回错误：%s", message)
+			return mobileRoomResponse{}, fmt.Errorf("kuaishou mobile API returned an error: %s", message)
 		}
-		return mobileRoomResponse{}, errors.New("快手移动端接口返回错误")
+		return mobileRoomResponse{}, errors.New("kuaishou mobile API returned an error")
 	}
 	return result, nil
 }

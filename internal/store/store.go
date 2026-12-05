@@ -66,11 +66,11 @@ type Store struct {
 
 func Open(path string) (*Store, error) {
 	if strings.TrimSpace(path) == "" {
-		return nil, errors.New("数据库路径不能为空")
+		return nil, errors.New("database path is empty")
 	}
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
-		return nil, fmt.Errorf("无法打开数据库：%w", err)
+		return nil, fmt.Errorf("open database: %w", err)
 	}
 	// A single writer connection is enough and avoids SQLITE_BUSY under bursts.
 	db.SetMaxOpenConns(1)
@@ -79,15 +79,15 @@ func Open(path string) (*Store, error) {
 	defer cancel()
 	if _, err := db.ExecContext(ctx, "PRAGMA busy_timeout = 5000;"); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("无法初始化数据库：%w", err)
+		return nil, fmt.Errorf("initialize database: %w", err)
 	}
 	if _, err := db.ExecContext(ctx, "PRAGMA journal_mode = WAL;"); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("无法启用数据库写前日志：%w", err)
+		return nil, fmt.Errorf("enable database write-ahead log: %w", err)
 	}
 	if _, err := db.ExecContext(ctx, "PRAGMA synchronous = NORMAL;"); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("无法设置数据库同步模式：%w", err)
+		return nil, fmt.Errorf("set database synchronous mode: %w", err)
 	}
 	if err := ensureSchema(ctx, db, path); err != nil {
 		db.Close()
@@ -106,7 +106,7 @@ const schemaVersion = 1
 func ensureSchema(ctx context.Context, db *sql.DB, path string) error {
 	existing, err := tableExists(ctx, db, "mappings")
 	if err != nil {
-		return fmt.Errorf("无法读取数据库结构：%w", err)
+		return fmt.Errorf("read database schema: %w", err)
 	}
 	if existing {
 		if err := verifySchemaVersion(ctx, db, path); err != nil {
@@ -117,7 +117,7 @@ func ensureSchema(ctx context.Context, db *sql.DB, path string) error {
 		}
 	}
 	if _, err := db.ExecContext(ctx, schema); err != nil {
-		return fmt.Errorf("无法准备消息样式：%w", err)
+		return fmt.Errorf("prepare mappings: %w", err)
 	}
 	return recordSchemaMeta(ctx, db)
 }
@@ -140,7 +140,7 @@ func tableExists(ctx context.Context, db *sql.DB, name string) (bool, error) {
 func verifySchemaVersion(ctx context.Context, db *sql.DB, path string) error {
 	known, err := tableExists(ctx, db, "meta")
 	if err != nil {
-		return fmt.Errorf("无法读取数据库结构：%w", err)
+		return fmt.Errorf("read database schema: %w", err)
 	}
 	if !known {
 		return nil
@@ -151,10 +151,10 @@ func verifySchemaVersion(ctx context.Context, db *sql.DB, path string) error {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("无法读取数据库版本：%w", err)
+		return fmt.Errorf("read database schema version: %w", err)
 	}
 	if recorded != strconv.Itoa(schemaVersion) {
-		return fmt.Errorf("数据库 %s 的结构版本为 %s，当前程序需要 %d；请删除该文件后重启程序", path, recorded, schemaVersion)
+		return fmt.Errorf("database %s has schema version %s, this build requires %d; delete the file and restart", path, recorded, schemaVersion)
 	}
 	return nil
 }
@@ -178,16 +178,16 @@ func verifyStructure(ctx context.Context, db *sql.DB, path string) error {
 			continue
 		}
 		if err != nil {
-			return fmt.Errorf("无法读取数据库结构：%w", err)
+			return fmt.Errorf("read database schema: %w", err)
 		}
 		present[name] = true
 		if normalizeDDL(ddl) != expected[name] {
-			return fmt.Errorf("数据库 %s 的 %s 表结构与当前版本不一致；请删除该文件后重启程序", path, name)
+			return fmt.Errorf("database %s table %s does not match this build; delete the file and restart", path, name)
 		}
 	}
 	for _, name := range names {
 		if !present[name] {
-			return fmt.Errorf("数据库 %s 缺少 %s 表；请删除该文件后重启程序", path, name)
+			return fmt.Errorf("database %s is missing table %s; delete the file and restart", path, name)
 		}
 	}
 	return nil
@@ -238,7 +238,7 @@ func recordSchemaMeta(ctx context.Context, db *sql.DB) error {
 	now := formatTime(time.Now())
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("无法写入数据库信息：%w", err)
+		return fmt.Errorf("write database metadata: %w", err)
 	}
 	defer tx.Rollback()
 	first := [][2]string{
@@ -249,7 +249,7 @@ func recordSchemaMeta(ctx context.Context, db *sql.DB) error {
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING`,
 			entry[0], entry[1]); err != nil {
-			return fmt.Errorf("无法写入数据库信息：%w", err)
+			return fmt.Errorf("write database metadata: %w", err)
 		}
 	}
 	latest := [][2]string{
@@ -260,11 +260,11 @@ func recordSchemaMeta(ctx context.Context, db *sql.DB) error {
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
 			entry[0], entry[1]); err != nil {
-			return fmt.Errorf("无法写入数据库信息：%w", err)
+			return fmt.Errorf("write database metadata: %w", err)
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("无法写入数据库信息：%w", err)
+		return fmt.Errorf("write database metadata: %w", err)
 	}
 	return nil
 }
@@ -335,10 +335,10 @@ func (s *Store) EnsureMapping(ctx context.Context, in MappingInput, seed func() 
 			return m, true, nil
 		}
 		if !isUniqueSourceError(err) {
-			return domain.Mapping{}, false, fmt.Errorf("无法创建消息样式：%w", err)
+			return domain.Mapping{}, false, fmt.Errorf("create mapping: %w", err)
 		}
 	}
-	return domain.Mapping{}, false, errors.New("无法创建消息样式，请稍后重试")
+	return domain.Mapping{}, false, errors.New("create mapping; try again later")
 }
 
 func (s *Store) insertBuiltin(ctx context.Context, m domain.Mapping) (domain.Mapping, error) {
@@ -412,7 +412,7 @@ func (s *Store) List(ctx context.Context, filter ListFilter) ([]domain.Mapping, 
 	clause := strings.Join(where, " AND ")
 	var total int
 	if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM mappings WHERE "+clause, args...).Scan(&total); err != nil {
-		return nil, 0, fmt.Errorf("无法统计消息样式：%w", err)
+		return nil, 0, fmt.Errorf("count mappings: %w", err)
 	}
 	queryArgs := append(append([]any{}, args...), filter.Limit, filter.Offset)
 	rows, err := s.db.QueryContext(ctx, `
@@ -420,7 +420,7 @@ func (s *Store) List(ctx context.Context, filter ListFilter) ([]domain.Mapping, 
 		FROM mappings WHERE `+clause+`
 		ORDER BY platform, kind, name LIMIT ? OFFSET ?`, queryArgs...)
 	if err != nil {
-		return nil, 0, fmt.Errorf("无法读取消息样式：%w", err)
+		return nil, 0, fmt.Errorf("read mappings: %w", err)
 	}
 	defer rows.Close()
 	var out []domain.Mapping
@@ -443,29 +443,29 @@ func (s *Store) UpdateMapping(ctx context.Context, id, name, color, template str
 	color = strings.ToUpper(strings.TrimSpace(color))
 	template = strings.TrimSpace(template)
 	if name == "" {
-		return domain.Mapping{}, errors.New("消息样式名称不能为空")
+		return domain.Mapping{}, errors.New("mapping name is empty")
 	}
 	if len([]rune(name)) > 100 {
-		return domain.Mapping{}, errors.New("消息样式名称不能超过 100 个字符")
+		return domain.Mapping{}, errors.New("mapping name exceeds 100 characters")
 	}
 	if !validHexColor(color) {
-		return domain.Mapping{}, errors.New("颜色需为 #RRGGBB 格式")
+		return domain.Mapping{}, errors.New("color must use #RRGGBB")
 	}
 	if template == "" {
-		return domain.Mapping{}, errors.New("显示文字不能为空")
+		return domain.Mapping{}, errors.New("display text is empty")
 	}
 	if len([]rune(template)) > 500 {
-		return domain.Mapping{}, errors.New("显示文字不能超过 500 个字符")
+		return domain.Mapping{}, errors.New("display text exceeds 500 characters")
 	}
 	result, err := s.db.ExecContext(ctx, `
 		UPDATE mappings SET name = ?, color = ?, text_template = ?, updated_at = ?
 		WHERE id = ?`, name, color, template, formatTime(time.Now().UTC()), id)
 	if err != nil {
-		return domain.Mapping{}, fmt.Errorf("无法保存消息样式：%w", err)
+		return domain.Mapping{}, fmt.Errorf("save mapping: %w", err)
 	}
 	affected, _ := result.RowsAffected()
 	if affected == 0 {
-		return domain.Mapping{}, errors.New("消息样式不存在，可能已被删除")
+		return domain.Mapping{}, errors.New("mapping not found, it may have been deleted")
 	}
 	return s.GetByID(ctx, id)
 }
@@ -474,11 +474,11 @@ func (s *Store) UpdateMapping(ctx context.Context, id, name, color, template str
 func (s *Store) DeleteMapping(ctx context.Context, id string) error {
 	result, err := s.db.ExecContext(ctx, "DELETE FROM mappings WHERE id = ?", id)
 	if err != nil {
-		return fmt.Errorf("无法删除消息样式：%w", err)
+		return fmt.Errorf("delete mapping: %w", err)
 	}
 	n, _ := result.RowsAffected()
 	if n == 0 {
-		return errors.New("消息样式不存在")
+		return errors.New("mapping not found")
 	}
 	return nil
 }
@@ -494,7 +494,7 @@ func scanMapping(scanner Scanner) (domain.Mapping, error) {
 		if errors.Is(err, sql.ErrNoRows) {
 			return domain.Mapping{}, err
 		}
-		return domain.Mapping{}, fmt.Errorf("无法读取消息样式：%w", err)
+		return domain.Mapping{}, fmt.Errorf("read mappings: %w", err)
 	}
 	m.Kind = domain.Kind(kind)
 	m.Builtin = builtin == 1
@@ -627,7 +627,7 @@ func (s *Store) SaveGiftCatalog(ctx context.Context, platform string, items []do
 	now := time.Now().UTC()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("无法保存礼物列表：%w", err)
+		return fmt.Errorf("save gift catalog: %w", err)
 	}
 	defer tx.Rollback()
 	for _, item := range items {
@@ -650,17 +650,17 @@ func (s *Store) SaveGiftCatalog(ctx context.Context, platform string, items []do
 				icon_url = excluded.icon_url,
 				fetched_at = excluded.fetched_at`,
 			platform, sourceKey, name, item.Price, currency, item.IconURL, formatTime(now)); err != nil {
-			return fmt.Errorf("无法保存礼物列表：%w", err)
+			return fmt.Errorf("save gift catalog: %w", err)
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO gift_catalog_sync (platform, fetched_at, item_count) VALUES (?, ?, ?)
 		ON CONFLICT(platform) DO UPDATE SET fetched_at = excluded.fetched_at, item_count = excluded.item_count`,
 		platform, formatTime(now), len(items)); err != nil {
-		return fmt.Errorf("无法保存礼物列表时间：%w", err)
+		return fmt.Errorf("save gift catalog fetch time: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("无法保存礼物列表：%w", err)
+		return fmt.Errorf("save gift catalog: %w", err)
 	}
 	return nil
 }
@@ -671,14 +671,14 @@ func (s *Store) GiftCatalog(ctx context.Context, platform string) ([]domain.Gift
 		SELECT source_key, name, price, currency, icon_url FROM gift_catalog
 		WHERE platform = ? ORDER BY source_key`, platform)
 	if err != nil {
-		return nil, time.Time{}, fmt.Errorf("无法读取礼物列表：%w", err)
+		return nil, time.Time{}, fmt.Errorf("read gift catalog: %w", err)
 	}
 	defer rows.Close()
 	items := make([]domain.GiftItem, 0, 128)
 	for rows.Next() {
 		item := domain.GiftItem{Platform: platform}
 		if err := rows.Scan(&item.SourceID, &item.Name, &item.Price, &item.Currency, &item.IconURL); err != nil {
-			return nil, time.Time{}, fmt.Errorf("无法读取礼物列表：%w", err)
+			return nil, time.Time{}, fmt.Errorf("read gift catalog: %w", err)
 		}
 		items = append(items, item)
 	}
@@ -691,7 +691,7 @@ func (s *Store) GiftCatalog(ctx context.Context, platform string) ([]domain.Gift
 		return items, time.Time{}, nil
 	}
 	if err != nil {
-		return nil, time.Time{}, fmt.Errorf("无法读取礼物列表时间：%w", err)
+		return nil, time.Time{}, fmt.Errorf("read gift catalog fetch time: %w", err)
 	}
 	at, _ := parseTime(fetchedAt)
 	return items, at, nil
@@ -706,7 +706,7 @@ func (s *Store) GiftCatalogNeedsRefresh(ctx context.Context, platform string, ma
 		return true, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("无法读取礼物列表时间：%w", err)
+		return false, fmt.Errorf("read gift catalog fetch time: %w", err)
 	}
 	at, err := parseTime(fetchedAt)
 	if err != nil || at.IsZero() || maxAge > 0 && time.Since(at) > maxAge {
@@ -714,7 +714,7 @@ func (s *Store) GiftCatalogNeedsRefresh(ctx context.Context, platform string, ma
 	}
 	var count int
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM mappings WHERE platform = ? AND kind = 'gift'`, platform).Scan(&count); err != nil {
-		return false, fmt.Errorf("无法读取礼物样式：%w", err)
+		return false, fmt.Errorf("read gift mappings: %w", err)
 	}
 	return count == 0, nil
 }
@@ -723,7 +723,7 @@ func (s *Store) GiftCatalogNeedsRefresh(ctx context.Context, platform string, ma
 // items and mapping IDs are kept.
 func (s *Store) InvalidateGiftCatalog(ctx context.Context, platform string) error {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM gift_catalog_sync WHERE platform = ?`, platform); err != nil {
-		return fmt.Errorf("无法标记礼物列表需要刷新：%w", err)
+		return fmt.Errorf("mark gift catalog for refresh: %w", err)
 	}
 	return nil
 }

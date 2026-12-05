@@ -29,23 +29,23 @@ func FindCompanionExecutable(configured string) (string, error) {
 			return path, nil
 		}
 	}
-	return "", errors.New("没有找到快手直播伴侣，请先安装直播伴侣，或在快手设置中填写 kwailive.exe 路径")
+	return "", errors.New("live companion not found, install it first or set the kwailive.exe path in the kuaishou settings")
 }
 
 func resolveCompanionExecutable(value string) (string, error) {
 	absolute, err := filepath.Abs(value)
 	if err != nil {
-		return "", errors.New("直播伴侣路径无效，请检查后重试")
+		return "", errors.New("invalid companion path, check it and try again")
 	}
 	info, err := os.Stat(absolute)
 	if err != nil {
-		return "", errors.New("指定的直播伴侣不存在，请检查快手设置中的可执行文件路径")
+		return "", errors.New("the configured companion does not exist, check the executable path in the kuaishou settings")
 	}
 	if info.IsDir() {
 		if path, ok := findCompanionInRoot(absolute); ok {
 			return path, nil
 		}
-		return "", errors.New("指定目录中没有找到 kwailive.exe，请填写可执行文件路径")
+		return "", errors.New("kwailive.exe not found in the given directory, enter the executable path")
 	}
 	return absolute, nil
 }
@@ -133,11 +133,11 @@ func companionInspectorAvailable() bool {
 // process. It returns the executable and whether a new process was launched.
 func OpenCompanion(configured string, inject bool) (string, bool, error) {
 	if runtime.GOOS != "windows" {
-		return "", false, errors.New("快手直播伴侣仅支持 Windows")
+		return "", false, errors.New("the kuaishou live companion is only supported on Windows")
 	}
 	if CompanionRunning() {
 		if inject && !companionInspectorAvailable() {
-			return "", false, errors.New("直播伴侣已在运行，但没有开启注入接口；请先完全退出直播伴侣，再点击打开")
+			return "", false, errors.New("the live companion is running without the injection endpoint, quit it completely and open it again")
 		}
 		return "", false, nil
 	}

@@ -80,7 +80,7 @@ func runCompanionInspector(ctx context.Context) (*companionInspector, error) {
 	header.Set("Origin", "http://127.0.0.1:9229")
 	conn, _, err := dialer.DialContext(ctx, target, header)
 	if err != nil {
-		return nil, errors.New("无法连接快手直播伴侣注入接口，请确认已勾选“使用注入方式”并重新打开直播伴侣")
+		return nil, errors.New("cannot connect to the live companion injection endpoint, enable injection mode and reopen the companion")
 	}
 	conn.SetReadLimit(maxKuaishouPayload)
 	return &companionInspector{conn: conn}, nil
@@ -94,7 +94,7 @@ func companionInspectorTarget(ctx context.Context) (string, error) {
 	client := &http.Client{Timeout: 3 * time.Second}
 	response, err := client.Do(request)
 	if err != nil {
-		return "", errors.New("未检测到快手直播伴侣注入接口；请确认已开启注入方式，并完全退出后重新打开直播伴侣")
+		return "", errors.New("live companion injection endpoint not detected, enable injection mode and reopen the companion after quitting it completely")
 	}
 	defer response.Body.Close()
 	var targets []struct {
@@ -103,7 +103,7 @@ func companionInspectorTarget(ctx context.Context) (string, error) {
 		WebSocketDebuggerURL string `json:"webSocketDebuggerUrl"`
 	}
 	if err := json.NewDecoder(response.Body).Decode(&targets); err != nil {
-		return "", errors.New("快手直播伴侣注入接口返回异常")
+		return "", errors.New("the live companion injection endpoint returned an unexpected response")
 	}
 	for _, target := range targets {
 		if target.Type != "node" || target.WebSocketDebuggerURL == "" {
@@ -118,7 +118,7 @@ func companionInspectorTarget(ctx context.Context) (string, error) {
 			return target.WebSocketDebuggerURL, nil
 		}
 	}
-	return "", errors.New("没有找到快手直播伴侣的注入目标，请保持直播伴侣窗口打开")
+	return "", errors.New("no live companion injection target found, keep the companion window open")
 }
 
 func (c *companionInspector) Close() error {
@@ -205,8 +205,8 @@ func (s *Source) runCompanionInjection(ctx context.Context, rt source.Runtime) e
 	if s.companionInjectCombos == nil {
 		s.companionInjectCombos = map[string]int{}
 	}
-	rt.Connected("已连接快手直播伴侣（注入）")
-	rt.Warn("注入方式依赖直播伴侣版本；页面或客户端更新后可能需要切回日志方式。")
+	rt.Connected("connected to the Kuaishou live companion (injection)")
+	rt.Warn("injection depends on the companion version; switch back to the log method after an update")
 
 	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
@@ -216,14 +216,14 @@ func (s *Source) runCompanionInjection(ctx context.Context, rt source.Runtime) e
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			return fmt.Errorf("快手直播伴侣注入连接中断：%w", err)
+			return fmt.Errorf("the live companion injection connection was lost: %w", err)
 		}
 		var result companionInjectionResult
 		if err := json.Unmarshal(value, &result); err != nil {
-			return fmt.Errorf("快手直播伴侣注入返回异常：%w", err)
+			return fmt.Errorf("the live companion injection returned an unexpected response: %w", err)
 		}
 		if !result.OK {
-			return fmt.Errorf("快手直播伴侣注入失败：%s", result.Error)
+			return fmt.Errorf("live companion injection failed: %s", result.Error)
 		}
 		for _, frame := range result.Frames {
 			s.handleCompanionInjectionFrame(frame, rt)
@@ -258,7 +258,7 @@ func (s *Source) handleCompanionInjectionFrame(frame companionInjectionFrame, rt
 		}
 	}
 	if err := s.handleCompanionAuthorFrame(payload, rt); err != nil {
-		s.logger.Debug("直播伴侣注入帧未解析", "url", frame.URL, "error", err)
+		s.logger.Debug("companion frame parse failed", "url", frame.URL, "error", err)
 	}
 }
 
@@ -270,7 +270,7 @@ func (s *Source) handleCompanionAuthorFrame(payload []byte, rt source.Runtime) e
 	data := payload
 	if message.payloadType == 310 {
 		if message.compression == 3 {
-			return errors.New("直播伴侣返回了加密帧")
+			return errors.New("the live companion returned an encrypted frame")
 		}
 		decoded, err := decompressPayload(message.compression, message.payload)
 		if err != nil {

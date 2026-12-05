@@ -95,7 +95,7 @@ func TestWaitForCDPMissingEndpoint(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = waitForCDP(context.Background(), port, 400*time.Millisecond)
-	if err == nil || !strings.Contains(err.Error(), "调试接口") {
+	if err == nil || !strings.Contains(err.Error(), "debugging interface") {
 		t.Fatalf("expected unsupported browser error, got %v", err)
 	}
 }

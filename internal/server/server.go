@@ -72,7 +72,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /favicon.svg", s.serveAsset)
 	mux.HandleFunc("GET /{$}", s.serveIndex)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusNotFound, "not_found", "接口不存在")
+		writeError(w, http.StatusNotFound, "not_found", "api endpoint not found")
 	})
 	return s.middleware(mux)
 }
@@ -83,22 +83,23 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 		recorder := &accessWriter{ResponseWriter: w}
 		defer func() {
 			if recovered := recover(); recovered != nil {
-				s.logger.Error("HTTP 处理异常", "error", recovered, "path", r.URL.Path)
+				s.logger.Error("http handler panic", "error", recovered, "path", r.URL.Path)
 				if strings.HasPrefix(r.URL.Path, "/api/") {
-					writeError(recorder, http.StatusInternalServerError, "internal", "服务暂时不可用，请稍后重试")
+					writeError(recorder, http.StatusInternalServerError, "internal", "service is temporarily unavailable, try again later")
 				}
 			}
 			s.logAccess(r, recorder, time.Since(start))
 		}()
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			if origin := r.Header.Get("Origin"); origin != "" && !sameOriginHost(origin, r.Host) {
-				writeError(recorder, http.StatusForbidden, "origin_rejected", "请求来源未被允许")
+				writeError(recorder, http.StatusForbidden, "origin_rejected", "request origin is not allowed")
 				return
 			}
 		}
 		recorder.Header().Set("X-Content-Type-Options", "nosniff")
 		recorder.Header().Set("Referrer-Policy", "same-origin")
-		// 弹幕层会被第三方页面通过 iframe 嵌入，因此不限制来源；控制台仍只允许同源嵌入。
+		// The overlay is embedded in third-party pages through an iframe, so it
+		// allows any origin; the console only allows same-origin embedding.
 		if !isOverlayPath(r.URL.Path) {
 			recorder.Header().Set("X-Frame-Options", "SAMEORIGIN")
 		}
@@ -134,7 +135,7 @@ func (s *Server) logAccess(r *http.Request, recorder *accessWriter, elapsed time
 	if via != "" {
 		args = append(args, "via", via)
 	}
-	s.logger.Info("HTTP 访问", args...)
+	s.logger.Info("http request", args...)
 }
 
 func ipText(ip net.IP) string {
@@ -150,7 +151,7 @@ func (s *Server) Listen() (string, error) {
 	if cfg.Server.HTTPS {
 		certificate, err := tls.X509KeyPair([]byte(cfg.Server.TLSCertPEM), []byte(cfg.Server.TLSKeyPEM))
 		if err != nil {
-			return "", fmt.Errorf("无法启用 HTTPS：证书和私钥无法读取；请重新导入 PEM 格式、未加密的证书和私钥后重启")
+			return "", fmt.Errorf("cannot enable https: certificate or key is not readable; import an unencrypted PEM certificate and key again, then restart")
 		}
 		tlsConfig = &tls.Config{
 			Certificates: []tls.Certificate{certificate},
@@ -160,7 +161,7 @@ func (s *Server) Listen() (string, error) {
 	address := net.JoinHostPort(cfg.Server.Host, fmt.Sprintf("%d", cfg.Server.Port))
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
-		return "", fmt.Errorf("无法监听 %s：%v；请关闭占用该端口的程序，或修改网页端口", address, err)
+		return "", fmt.Errorf("cannot listen on %s: %v; close the program using this port or change the web port", address, err)
 	}
 	s.listener = listener
 	s.proxy = newProxyResolver(cfg.Server.TrustedProxies)
@@ -180,13 +181,13 @@ func (s *Server) Listen() (string, error) {
 			args = append(args, "certificate_domains", strings.Join(domains, ","))
 		}
 	}
-	s.logger.Info("HTTP 服务已启动", args...)
+	s.logger.Info("http server listening", args...)
 	return baseURL, nil
 }
 
 func (s *Server) Serve() error {
 	if s.listener == nil {
-		return errors.New("服务器尚未监听")
+		return errors.New("server is not listening")
 	}
 	var err error
 	if s.tlsConfig != nil {
@@ -222,7 +223,7 @@ func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := fs.ReadFile(s.assets, entry)
 	if err != nil {
-		writePlain(w, http.StatusServiceUnavailable, "前端资源尚未构建，请运行构建脚本后重启。")
+		writePlain(w, http.StatusServiceUnavailable, "frontend assets are not built, run the build script and restart")
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -264,7 +265,7 @@ func readJSON(w http.ResponseWriter, r *http.Request, target any, limit int64) e
 		return err
 	}
 	if decoder.Decode(&struct{}{}) != io.EOF {
-		return errors.New("请求包含多余内容")
+		return errors.New("request body contains trailing data")
 	}
 	return nil
 }

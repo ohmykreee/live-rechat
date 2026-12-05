@@ -42,7 +42,7 @@ func (s *Source) runWeb(ctx context.Context, rt source.Runtime) error {
 		}
 	}
 	if wsURL == "" {
-		return errors.New("快手没有返回可用的弹幕连接，请稍后重试或改用转发服务")
+		return errors.New("kuaishou did not return a usable danmaku connection, try again later or switch to the relay")
 	}
 	header := http.Header{}
 	header.Set("User-Agent", defaultUserAgent)
@@ -58,10 +58,10 @@ func (s *Source) runWeb(ctx context.Context, rt source.Runtime) error {
 	conn, response, err := dialer.DialContext(ctx, wsURL, header)
 	if err != nil {
 		if response != nil {
-			s.logger.Warn("快手弹幕连接被拒绝", "status", response.Status)
-			return fmt.Errorf("快手弹幕连接被拒绝（%d），请更新登录凭证或改用转发服务", response.StatusCode)
+			s.logger.Warn("kuaishou websocket rejected", "status", response.Status)
+			return fmt.Errorf("kuaishou rejected the danmaku connection (%d), update the login credentials or switch to the relay", response.StatusCode)
 		}
-		return errors.New("无法连接快手弹幕服务，请检查网络或改用转发服务")
+		return errors.New("cannot reach the kuaishou danmaku server, check the network or switch to the relay")
 	}
 	defer conn.Close()
 	conn.SetReadLimit(maxKuaishouPayload)
@@ -74,15 +74,15 @@ func (s *Source) runWeb(ctx context.Context, rt source.Runtime) error {
 	}
 	pageID := makePageID()
 	if err := write(buildEnterRoom(info.Token, info.LiveStreamID, pageID)); err != nil {
-		return errors.New("无法进入快手直播间，请稍后重试")
+		return errors.New("cannot join the kuaishou room, try again later")
 	}
 	name := strings.TrimSpace(info.DisplayName)
 	if name == "" {
 		name = info.PrincipalID
 	}
-	rt.Connected("已连接快手直播间 " + name)
-	rt.Warn("快手直连只提供公开互动信息，部分关注或进场类型可能缺失。")
-	s.logger.Info("快手弹幕已连接", "principal", info.PrincipalID, "stream", info.LiveStreamID, "gifts", s.gifts.count())
+	rt.Connected("connected to Kuaishou room " + name)
+	rt.Warn("the Kuaishou direct connection only carries public interactions; some follow or enter events may be missing")
+	s.logger.Info("kuaishou connected", "principal", info.PrincipalID, "stream", info.LiveStreamID, "gifts", s.gifts.count())
 
 	closeDone := make(chan struct{})
 	defer close(closeDone)
@@ -120,8 +120,8 @@ func (s *Source) runWeb(ctx context.Context, rt source.Runtime) error {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			s.logger.Warn("快手弹幕连接中断", "error", err)
-			return errors.New("快手弹幕连接中断，正在自动重连")
+			s.logger.Warn("kuaishou websocket lost", "error", err)
+			return errors.New("kuaishou danmaku connection lost, reconnecting")
 		}
 		if messageType != websocket.BinaryMessage {
 			continue
@@ -136,12 +136,12 @@ func (s *Source) runWeb(ctx context.Context, rt source.Runtime) error {
 func (s *Source) handleSocketPayload(payload []byte, rt source.Runtime) error {
 	message, err := decodeSocketMessage(payload)
 	if err != nil {
-		s.logger.Debug("快手消息外层解析失败", "error", err)
+		s.logger.Debug("kuaishou envelope decode failed", "error", err)
 		return nil
 	}
 	data, err := decompressPayload(message.compression, message.payload)
 	if err != nil {
-		s.logger.Warn("快手消息解压失败", "error", err)
+		s.logger.Warn("kuaishou payload decompress failed", "error", err)
 		return nil
 	}
 	switch message.payloadType {
@@ -149,15 +149,15 @@ func (s *Source) handleSocketPayload(payload []byte, rt source.Runtime) error {
 		return nil
 	case 103:
 		code, text := decodeError(data)
-		s.logger.Warn("快手返回错误", "code", code, "message", text)
+		s.logger.Warn("kuaishou error response", "code", code, "message", text)
 		if text == "" {
-			text = fmt.Sprintf("错误码 %d", code)
+			text = fmt.Sprintf("error code %d", code)
 		}
-		return fmt.Errorf("快手弹幕服务返回错误（%s），请稍后重试或改用转发服务", text)
+		return fmt.Errorf("kuaishou danmaku server returned an error (%s), try again later or switch to the relay", text)
 	case 310:
 		feed, err := decodeFeedPush(data)
 		if err != nil {
-			s.logger.Debug("快手互动数据解析失败", "error", err)
+			s.logger.Debug("kuaishou interaction decode failed", "error", err)
 			return nil
 		}
 		s.emitFeed(rt, feed)
@@ -167,9 +167,9 @@ func (s *Source) handleSocketPayload(payload []byte, rt source.Runtime) error {
 		s.emitWatching(rt, list)
 		return nil
 	case 325:
-		return errors.New("快手直播已结束，等待主播重新开播")
+		return errors.New("kuaishou stream has ended, waiting for the streamer to go live again")
 	default:
-		s.logger.Debug("忽略未处理的快手消息", "type", message.payloadType, "size", len(data))
+		s.logger.Debug("kuaishou message ignored", "type", message.payloadType, "size", len(data))
 		return nil
 	}
 }

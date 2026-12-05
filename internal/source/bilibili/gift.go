@@ -40,18 +40,18 @@ func (s *Source) loadGiftCatalog(ctx context.Context, client *http.Client, roomI
 	}
 	items, err := s.fetchGiftCatalog(ctx, client, roomID)
 	if err != nil {
-		s.logger.Warn("B站礼物列表获取失败，礼物将在首次出现时生成样式", "error", err)
+		s.logger.Warn("bilibili gift catalog fetch failed", "error", err)
 		return
 	}
 	if len(items) == 0 {
-		s.logger.Warn("B站礼物列表为空，礼物将在首次出现时生成样式")
+		s.logger.Warn("bilibili gift catalog empty")
 		return
 	}
 	if err := rt.SaveGiftCatalog(domain.PlatformBilibili, items); err != nil {
-		s.logger.Warn("B站礼物列表保存失败", "error", err)
+		s.logger.Warn("bilibili gift catalog save failed", "error", err)
 		return
 	}
-	s.logger.Info("B站礼物列表已更新", "count", len(items))
+	s.logger.Info("bilibili gift catalog updated", "count", len(items))
 }
 
 func (s *Source) fetchGiftCatalog(ctx context.Context, client *http.Client, roomID int64) ([]domain.GiftItem, error) {
@@ -80,7 +80,7 @@ func (s *Source) fetchGiftCatalog(ctx context.Context, client *http.Client, room
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("礼物列表返回状态 %d", response.StatusCode)
+		return nil, fmt.Errorf("gift catalog returned status %d", response.StatusCode)
 	}
 	raw, err := io.ReadAll(io.LimitReader(response.Body, 16<<20))
 	if err != nil {
@@ -97,7 +97,7 @@ func parseGiftCatalog(raw []byte) ([]domain.GiftItem, error) {
 	if payload.Code != 0 {
 		message := strings.TrimSpace(payload.Message)
 		if message == "" {
-			message = fmt.Sprintf("错误码 %d", payload.Code)
+			message = fmt.Sprintf("error code %d", payload.Code)
 		}
 		return nil, fmt.Errorf("%s", message)
 	}

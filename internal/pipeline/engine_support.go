@@ -39,7 +39,7 @@ func (e *Engine) resolveMapping(event domain.Event) (*domain.Mapping, bool) {
 		Role:       event.Role,
 	}, nil)
 	if err != nil {
-		e.logger.Error("无法读取或创建映射", "platform", event.Platform, "kind", event.Kind, "source", sourceID, "error", err)
+		e.logger.Error("mapping upsert failed", "platform", event.Platform, "kind", event.Kind, "source", sourceID, "error", err)
 		return nil, false
 	}
 	e.cacheMu.Lock()
@@ -109,7 +109,7 @@ func (e *Engine) deliver(message domain.Message) {
 func safeConsume(sink Sink, message domain.Message) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			slog.Error("消费层处理消息时发生异常", "error", recovered, "message", message.ID)
+			slog.Error("consumer panic: message", "error", recovered, "message", message.ID)
 		}
 	}()
 	sink.Consume(message)
@@ -128,7 +128,7 @@ func (e *Engine) publishPresence() {
 		func(sink Sink) {
 			defer func() {
 				if recovered := recover(); recovered != nil {
-					slog.Error("消费层更新在场状态时发生异常", "error", recovered)
+					slog.Error("consumer panic: presence", "error", recovered)
 				}
 			}()
 			sink.PresenceChanged(present, stats)
@@ -191,7 +191,7 @@ func (e *Engine) SeedGiftCatalog(ctx context.Context, platform string, items []d
 		}
 	}
 	e.InvalidateMappingCache()
-	e.logger.Info("礼物列表已写入消息样式", "platform", platform, "count", len(items), "created", created)
+	e.logger.Info("gift catalog applied", "platform", platform, "count", len(items), "created", created)
 	return firstErr
 }
 

@@ -73,7 +73,7 @@ func main() {
 
 	cfg, rt, err := config.Load(overrides)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "启动失败：%v\n", err)
+		fmt.Fprintf(os.Stderr, "startup failed: %v\n", err)
 		waitForKey()
 		os.Exit(1)
 	}
@@ -89,28 +89,28 @@ func main() {
 		defer logCloser.Close()
 	}
 	if logErr != nil {
-		logger.Warn("无法初始化日志文件，已改为仅输出到控制台", "error", logErr)
+		logger.Warn("log file unavailable, console only", "error", logErr)
 	}
 	if logPath != "" {
-		logger.Info("日志文件已创建", "path", logPath)
+		logger.Info("log file opened", "path", logPath)
 	}
 
 	application, err := app.New(cfg, rt, logger)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "启动失败：%v\n", err)
+		fmt.Fprintf(os.Stderr, "startup failed: %v\n", err)
 		waitForKey()
 		os.Exit(1)
 	}
 	webDist, err := fs.Sub(webAssets, "web/dist")
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "启动失败：无法读取网页界面：%v\n", err)
+		fmt.Fprintf(os.Stderr, "startup failed: cannot read web assets: %v\n", err)
 		waitForKey()
 		os.Exit(1)
 	}
 	httpServer := server.New(application, logger, webDist)
 	baseURL, err := httpServer.Listen()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "启动失败：%v\n", err)
+		fmt.Fprintf(os.Stderr, "startup failed: %v\n", err)
 		waitForKey()
 		os.Exit(1)
 	}
@@ -128,16 +128,16 @@ func main() {
 	if *open {
 		controller := browser.New(logger)
 		if err := controller.OpenURL(consoleURL, cfg.Browser.Executable, ""); err != nil {
-			logger.Warn("无法自动打开浏览器，请手动访问控制台地址", "error", err)
+			logger.Warn("browser launch failed, open the console URL manually", "error", err)
 		}
 	}
 
 	select {
 	case <-ctx.Done():
-		fmt.Println("\n正在关闭…")
+		fmt.Println("\nshutting down…")
 	case err := <-serveErr:
 		if err != nil {
-			logger.Error("网页服务异常停止", "error", err)
+			logger.Error("http server failed", "error", err)
 		}
 		cancel()
 	}
@@ -146,14 +146,14 @@ func main() {
 	defer shutdownCancel()
 	_ = httpServer.Shutdown(shutdownCtx)
 	application.Stop()
-	fmt.Println("已退出。配置已保存。")
+	fmt.Println("stopped, config saved.")
 }
 
 func printVersion() {
 	fmt.Printf("live-rechat %s\n", version.Display())
-	fmt.Printf("提交：%s\n", version.Commit)
-	fmt.Printf("构建时间：%s\n", version.BuildTime)
-	fmt.Printf("运行环境：%s\n", version.GoVersion())
+	fmt.Printf("commit: %s\n", version.Commit)
+	fmt.Printf("built: %s\n", version.BuildTime)
+	fmt.Printf("runtime: %s\n", version.GoVersion())
 }
 
 func printBanner(cfg config.Config, rt config.Runtime, consoleURL, logPath string) {
@@ -300,7 +300,7 @@ func waitForKey() {
 	if err != nil || (stat.Mode()&os.ModeCharDevice) == 0 {
 		return
 	}
-	fmt.Fprintln(os.Stderr, "按回车键退出…")
+	fmt.Fprintln(os.Stderr, "press enter to exit…")
 	var line string
 	_, _ = fmt.Fscanln(os.Stdin, &line)
 }

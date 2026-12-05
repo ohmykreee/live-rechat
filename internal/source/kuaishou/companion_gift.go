@@ -36,20 +36,20 @@ func companionGiftItems() ([]domain.GiftItem, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return nil, errors.New("直播伴侣还没有缓存礼物列表")
+			return nil, errors.New("the live companion has not cached a gift list yet")
 		}
-		return nil, fmt.Errorf("无法读取直播伴侣礼物列表：%w", err)
+		return nil, fmt.Errorf("cannot read the live companion gift list: %w", err)
 	}
 	if info.Size() > companionGiftMaxBytes {
-		return nil, errors.New("直播伴侣礼物列表过大，已跳过")
+		return nil, errors.New("the live companion gift list is too large, skipped")
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("无法读取直播伴侣礼物列表：%w", err)
+		return nil, fmt.Errorf("cannot read the live companion gift list: %w", err)
 	}
 	var payload companionGiftPayload
 	if err := json.Unmarshal(raw, &payload); err != nil {
-		return nil, fmt.Errorf("直播伴侣礼物列表格式异常：%w", err)
+		return nil, fmt.Errorf("the live companion gift list is malformed: %w", err)
 	}
 	items := make([]domain.GiftItem, 0, len(payload.Gifts))
 	for _, gift := range payload.Gifts {

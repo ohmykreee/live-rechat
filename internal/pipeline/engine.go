@@ -141,7 +141,7 @@ func (e *Engine) Emit(event domain.Event) {
 		e.metricsMu.Lock()
 		e.dropped++
 		e.metricsMu.Unlock()
-		e.logger.Warn("中间层队列已满，丢弃一条输入事件", "platform", event.Platform, "kind", event.Kind)
+		e.logger.Warn("input queue full, event dropped", "platform", event.Platform, "kind", event.Kind)
 	}
 }
 
@@ -224,7 +224,7 @@ func (e *Engine) flush(pending []inbound, force bool) {
 func (e *Engine) process(event domain.Event) {
 	if event.Room != nil {
 		if event.Platform == "" {
-			e.logger.Warn("忽略缺少平台的直播间状态")
+			e.logger.Warn("room state ignored: missing platform")
 			return
 		}
 		if e.presence.UpdateStats(event.Platform, *event.Room) {
@@ -233,7 +233,7 @@ func (e *Engine) process(event domain.Event) {
 		return
 	}
 	if !event.Kind.Valid() || event.Platform == "" {
-		e.logger.Warn("忽略字段不完整的事件", "platform", event.Platform, "kind", event.Kind)
+		e.logger.Warn("event ignored: incomplete", "platform", event.Platform, "kind", event.Kind)
 		return
 	}
 	mapping, _ := e.resolveMapping(event)

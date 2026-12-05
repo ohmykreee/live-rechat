@@ -36,7 +36,7 @@ type openStartResponse struct {
 
 func (s *Source) runOfficial(ctx context.Context, rt source.Runtime) error {
 	if strings.TrimSpace(s.cfg.IdentityCode) == "" {
-		return errors.New("请先填写 B 站主播身份码")
+		return errors.New("enter the bilibili identity code first")
 	}
 	client := &http.Client{Timeout: 20 * time.Second}
 	info, err := s.fetchOfficialStart(ctx, client)
@@ -51,7 +51,7 @@ func (s *Source) runOfficial(ctx context.Context, rt source.Runtime) error {
 	cancelCatalog()
 
 	if info.Data.WebsocketInfo.AuthBody == "" || len(info.Data.WebsocketInfo.WSSLink) == 0 {
-		return errors.New("B站没有返回可用的官方直播间连接，请确认主播身份码有效并已开播")
+		return errors.New("bilibili did not return a usable official room connection, check that the identity code is valid and the stream is live")
 	}
 	serverHost := ""
 	for _, link := range info.Data.WebsocketInfo.WSSLink {
@@ -62,12 +62,12 @@ func (s *Source) runOfficial(ctx context.Context, rt source.Runtime) error {
 		}
 	}
 	if serverHost == "" {
-		return errors.New("B站返回的官方直播间地址无法识别，请稍后重试")
+		return errors.New("bilibili returned an unrecognized official room address, try again later")
 	}
 	dialer := &net.Dialer{Timeout: 15 * time.Second, KeepAlive: 20 * time.Second}
 	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(serverHost, "2243"))
 	if err != nil {
-		return errors.New("无法连接B站官方弹幕服务，请检查网络后重试")
+		return errors.New("cannot reach the bilibili official danmaku server, check the network and try again")
 	}
 	defer conn.Close()
 	var writeMu sync.Mutex
@@ -80,11 +80,11 @@ func (s *Source) runOfficial(ctx context.Context, rt source.Runtime) error {
 	}
 	authBody := []byte(info.Data.WebsocketInfo.AuthBody)
 	if err := write(3, opAuth, authBody); err != nil {
-		return errors.New("无法向B站官方弹幕服务完成认证，请稍后重试")
+		return errors.New("cannot authenticate with the bilibili official danmaku server, try again later")
 	}
-	rt.Connected(fmt.Sprintf("已连接 B 站官方直播间 %d（身份码）", info.Data.AnchorInfo.RoomID))
-	rt.Warn("官方身份码通道不提供在线人数。")
-	s.logger.Info("B站官方身份码弹幕已连接", "room", info.Data.AnchorInfo.RoomID, "game_id", info.Data.GameInfo.GameID)
+	rt.Connected(fmt.Sprintf("connected to Bilibili official room %d (identity code)", info.Data.AnchorInfo.RoomID))
+	rt.Warn("the official identity-code channel does not provide viewer counts")
+	s.logger.Info("bilibili official connected", "room", info.Data.AnchorInfo.RoomID, "game_id", info.Data.GameInfo.GameID)
 
 	done := make(chan struct{})
 	defer close(done)
@@ -124,8 +124,8 @@ func (s *Source) runOfficial(ctx context.Context, rt source.Runtime) error {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			s.logger.Warn("B站官方弹幕读取失败", "error", err)
-			return errors.New("B站官方弹幕连接中断，正在自动重连")
+			s.logger.Warn("bilibili official read failed", "error", err)
+			return errors.New("bilibili official danmaku connection lost, reconnecting")
 		}
 		packets := decodeLoose(frame)
 		for _, pkt := range packets {
@@ -134,13 +134,13 @@ func (s *Source) runOfficial(ctx context.Context, rt source.Runtime) error {
 			}
 			switch openCommand(pkt.body) {
 			case "LIVE_OPEN_PLATFORM_LIVE_END":
-				s.logger.Info("B站直播已结束", "room", info.Data.AnchorInfo.RoomID)
-				return errors.New("B站直播已结束，等待主播重新开播")
+				s.logger.Info("bilibili live ended", "room", info.Data.AnchorInfo.RoomID)
+				return errors.New("bilibili stream has ended, waiting for the streamer to go live again")
 			case "LIVE_OPEN_PLATFORM_INTERACTION_END":
-				s.logger.Info("B站官方消息推送已结束", "room", info.Data.AnchorInfo.RoomID)
-				return errors.New("B站官方消息推送已结束，正在重新连接")
+				s.logger.Info("bilibili official push ended", "room", info.Data.AnchorInfo.RoomID)
+				return errors.New("bilibili official message push ended, reconnecting")
 			}
-			s.logger.Debug("B站官方弹幕原文", "payload", truncate(string(pkt.body), 800))
+			s.logger.Debug("bilibili official payload", "payload", truncate(string(pkt.body), 800))
 			for _, event := range decoder.parseRaw(pkt.body) {
 				rt.Emit(event)
 			}
@@ -173,7 +173,7 @@ func (s *Source) fetchOfficialStart(ctx context.Context, client *http.Client) (o
 	raw, _ := json.Marshal(payload)
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://live-open.biliapi.com/v2/app/start", bytes.NewReader(raw))
 	if err != nil {
-		return out, errors.New("无法准备B站官方直播间请求")
+		return out, errors.New("cannot prepare the bilibili official room request")
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json")
@@ -184,22 +184,22 @@ func (s *Source) fetchOfficialStart(ctx context.Context, client *http.Client) (o
 	}
 	response, err := client.Do(request)
 	if err != nil {
-		return out, errors.New("连接B站官方直播间失败，请检查网络后重试")
+		return out, errors.New("cannot connect to the bilibili official room, check the network and try again")
 	}
 	defer response.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(response.Body, 2<<20))
 	if response.StatusCode != http.StatusOK {
-		return out, fmt.Errorf("B站官方直播间返回异常状态（%d），请检查身份码后重试", response.StatusCode)
+		return out, fmt.Errorf("bilibili official room returned status %d, check the identity code and try again", response.StatusCode)
 	}
 	if err := json.Unmarshal(body, &out); err != nil {
-		return out, errors.New("B站官方直播间返回了无法识别的数据，请稍后重试")
+		return out, errors.New("bilibili official room returned unreadable data, try again later")
 	}
 	if out.Code != 0 {
 		message := strings.TrimSpace(out.Message)
 		if message == "" {
-			message = fmt.Sprintf("错误码 %d", out.Code)
+			message = fmt.Sprintf("error code %d", out.Code)
 		}
-		return out, fmt.Errorf("B站没有启动官方直播间（%s），请确认身份码有效且直播已开始", message)
+		return out, fmt.Errorf("bilibili did not start the official room (%s), check that the identity code is valid and the stream has started", message)
 	}
 	return out, nil
 }
@@ -207,27 +207,27 @@ func (s *Source) fetchOfficialStart(ctx context.Context, client *http.Client) (o
 func (s *Source) sign(ctx context.Context, client *http.Client, payload map[string]any) (http.Header, error) {
 	signURL := strings.TrimSpace(s.cfg.SignURL)
 	if signURL == "" {
-		return nil, errors.New("签名服务地址为空，请在设置页填写")
+		return nil, errors.New("signature service URL is empty, set it in settings")
 	}
 	raw, _ := json.Marshal(payload)
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, signURL, bytes.NewReader(raw))
 	if err != nil {
-		return nil, errors.New("签名服务地址格式不正确，请检查后重试")
+		return nil, errors.New("signature service URL is invalid, check it and try again")
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json")
 	response, err := client.Do(request)
 	if err != nil {
-		return nil, errors.New("身份码签名服务暂时不可用，请稍后重试或更换签名服务地址")
+		return nil, errors.New("identity code signature service is unavailable, try again later or use another signature service URL")
 	}
 	defer response.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(response.Body, 1<<20))
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return nil, fmt.Errorf("身份码签名服务返回异常状态（%d），请稍后重试", response.StatusCode)
+		return nil, fmt.Errorf("identity code signature service returned status %d, try again later", response.StatusCode)
 	}
 	var fields map[string]any
 	if err := json.Unmarshal(body, &fields); err != nil {
-		return nil, errors.New("身份码签名服务返回了无法识别的数据，请稍后重试")
+		return nil, errors.New("identity code signature service returned unreadable data, try again later")
 	}
 	headers := http.Header{}
 	allowed := 0
@@ -240,7 +240,7 @@ func (s *Source) sign(ctx context.Context, client *http.Client, payload map[stri
 		allowed++
 	}
 	if allowed == 0 {
-		return nil, errors.New("身份码签名服务没有返回签名信息，请检查身份码和服务地址")
+		return nil, errors.New("identity code signature service returned no signature headers, check the identity code and the service URL")
 	}
 	return headers, nil
 }
@@ -261,7 +261,7 @@ func (s *Source) officialPlatformHeartbeat(ctx context.Context, client *http.Cli
 			headers, err := s.sign(ctx, client, payload)
 			if err != nil {
 				if !failed {
-					rt.Warn("官方直播间心跳未能续期，如果消息中断请重新连接。")
+					rt.Warn("the official room heartbeat could not be renewed; reconnect if messages stop")
 					failed = true
 				}
 				continue
@@ -281,7 +281,7 @@ func (s *Source) officialPlatformHeartbeat(ctx context.Context, client *http.Cli
 			response, err := client.Do(request)
 			if err != nil {
 				if !failed {
-					rt.Warn("官方直播间心跳未能续期，如果消息中断请重新连接。")
+					rt.Warn("the official room heartbeat could not be renewed; reconnect if messages stop")
 					failed = true
 				}
 				continue

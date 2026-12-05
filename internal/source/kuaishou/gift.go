@@ -78,19 +78,19 @@ func (s *Source) loadGiftCatalog(ctx context.Context, client *http.Client, rt so
 	catalog.loading = false
 	catalog.mu.Unlock()
 	if err != nil {
-		s.logger.Warn("快手礼物列表加载失败，未知礼物将使用临时名称", "error", err)
+		s.logger.Warn("kuaishou gift catalog load failed", "error", err)
 		return
 	}
 	if len(items) == 0 {
-		s.logger.Warn("快手礼物列表为空，未知礼物将使用临时名称")
+		s.logger.Warn("kuaishou gift catalog empty")
 		return
 	}
 	converted := catalogItems(items)
 	catalog.set(converted)
 	if err := rt.SaveGiftCatalog(domain.PlatformKuaishou, converted); err != nil {
-		s.logger.Warn("快手礼物列表保存失败", "error", err)
+		s.logger.Warn("kuaishou gift catalog save failed", "error", err)
 	}
-	s.logger.Info("快手礼物列表已更新", "count", len(items))
+	s.logger.Info("kuaishou gift catalog updated", "count", len(items))
 }
 
 func catalogItems(items map[uint64]giftInfo) []domain.GiftItem {

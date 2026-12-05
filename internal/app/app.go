@@ -58,7 +58,7 @@ func New(cfg config.Config, rt config.Runtime, logger *slog.Logger) (*App, error
 		return nil, err
 	}
 	if err := pipeline.SeedBuiltins(context.Background(), repo, logger); err != nil {
-		logger.Warn("内置映射初始化未完成", "error", err)
+		logger.Warn("builtin mappings incomplete", "error", err)
 	}
 	web := webconsumer.New(cfg.Consumers.Web, logger)
 	engine := pipeline.NewEngine(repo, cfg.Middleware.HistorySize, time.Duration(cfg.Middleware.ReorderWindowMS)*time.Millisecond, web.Presence(), logger)
@@ -93,7 +93,7 @@ func (a *App) Start(parent context.Context) {
 	a.engine.Start(a.ctx)
 	a.prepareGiftCatalogRefresh(cfg)
 	a.sources.Apply(a.sourceSpecs(cfg))
-	a.logger.Info("三层已启动", "web_consumer", cfg.Consumers.Web.Enabled, "osc_consumer", cfg.Consumers.OSC.Enabled, "webhook_consumer", cfg.Consumers.Webhook.Enabled)
+	a.logger.Info("layers started", "web_consumer", cfg.Consumers.Web.Enabled, "osc_consumer", cfg.Consumers.OSC.Enabled, "webhook_consumer", cfg.Consumers.Webhook.Enabled)
 }
 
 func (a *App) Stop() {
@@ -115,7 +115,7 @@ func (a *App) Stop() {
 	a.osc.Stop()
 	a.webhook.Stop()
 	if err := a.repo.Close(); err != nil {
-		a.logger.Warn("关闭数据库失败", "error", err)
+		a.logger.Warn("database close failed", "error", err)
 	}
 }
 
@@ -137,7 +137,7 @@ func (a *App) prepareGiftCatalogRefresh(cfg config.Config) {
 	for _, platform := range catalogPlatforms(cfg) {
 		needs, err := a.repo.GiftCatalogNeedsRefresh(a.ctx, platform, giftCatalogMaxAge)
 		if err != nil {
-			a.logger.Warn("无法检查礼物列表时间，将尝试获取", "platform", platform, "error", err)
+			a.logger.Warn("gift catalog age check failed, fetching", "platform", platform, "error", err)
 			needs = true
 		}
 		a.catalogMu.Lock()
@@ -159,7 +159,7 @@ func (a *App) cachedGiftCatalog(platform string) []domain.GiftItem {
 	defer cancel()
 	items, _, err := a.repo.GiftCatalog(ctx, platform)
 	if err != nil {
-		a.logger.Warn("无法读取礼物列表缓存", "platform", platform, "error", err)
+		a.logger.Warn("gift catalog cache read failed", "platform", platform, "error", err)
 		return nil
 	}
 	return items
@@ -204,7 +204,7 @@ func (a *App) RefreshGiftCatalog(ctx context.Context) ([]string, error) {
 		refreshed = append(refreshed, spec.ID)
 	}
 	if len(refreshed) == 0 {
-		return nil, errors.New("请先开启并保存一个支持礼物列表的直播平台")
+		return nil, errors.New("enable and save a platform that provides a gift catalog first")
 	}
 	a.sources.Apply(specs)
 	return refreshed, nil
@@ -238,7 +238,7 @@ func (a *App) UpdateConfig(next config.Config) ([]string, error) {
 	next.Storage.DataDir = a.runtime.DataDir
 	next.Storage.DatabasePath = a.runtime.DatabasePath
 	if err := config.Save(a.runtime.ConfigPath, next); err != nil {
-		return nil, fmt.Errorf("无法保存配置文件：%w", err)
+		return nil, fmt.Errorf("cannot save config file: %w", err)
 	}
 	restart := []string{}
 	if next.Server.Host != a.cfg.Server.Host {
@@ -261,13 +261,13 @@ func (a *App) UpdateConfig(next config.Config) ([]string, error) {
 	a.engine.SetConfig(time.Duration(next.Middleware.ReorderWindowMS)*time.Millisecond, next.Middleware.HistorySize)
 	a.web.Apply(next.Consumers.Web)
 	if err := a.osc.Apply(next.Consumers.OSC); err != nil {
-		a.logger.Warn("OSC 消费层应用配置失败", "error", err)
+		a.logger.Warn("osc config apply failed", "error", err)
 	}
 	if err := a.webhook.Apply(next.Consumers.Webhook); err != nil {
-		a.logger.Warn("Webhook 消费层应用配置失败", "error", err)
+		a.logger.Warn("webhook config apply failed", "error", err)
 	}
 	a.sources.Apply(a.sourceSpecs(next))
-	a.logger.Info("配置已保存并应用", "restart_required", restart)
+	a.logger.Info("config applied", "restart_required", restart)
 	return restart, nil
 }
 
@@ -354,12 +354,12 @@ func (a *App) SourceStatuses() []source.Status {
 	now := time.Now()
 	build := func(id, platform, method string, enabled bool) source.Status {
 		if !enabled {
-			return source.Status{ID: id, Platform: platform, Method: method, State: "disabled", Detail: "未开启", Since: now}
+			return source.Status{ID: id, Platform: platform, Method: method, State: "disabled", Detail: "disabled", Since: now}
 		}
 		if status, ok := byID[id]; ok {
 			return status
 		}
-		return source.Status{ID: id, Platform: platform, Method: method, State: "connecting", Detail: "正在启动", Since: now}
+		return source.Status{ID: id, Platform: platform, Method: method, State: "connecting", Detail: "starting", Since: now}
 	}
 	out := []source.Status{
 		build("bilibili", domain.PlatformBilibili, cfg.Sources.Bilibili.Method, cfg.Sources.Bilibili.Enabled),

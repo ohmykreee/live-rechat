@@ -22,7 +22,7 @@ const relaySource = "relay"
 func (s *Source) runRelay(ctx context.Context, rt source.Runtime) error {
 	target := strings.TrimSpace(s.cfg.RelayURL)
 	if target == "" {
-		return errors.New("请先填写快手转发服务地址")
+		return errors.New("enter the kuaishou relay URL first")
 	}
 	header := http.Header{}
 	header.Set("User-Agent", defaultUserAgent)
@@ -34,14 +34,14 @@ func (s *Source) runRelay(ctx context.Context, rt source.Runtime) error {
 	conn, response, err := dialer.DialContext(ctx, target, header)
 	if err != nil {
 		if response != nil {
-			return fmt.Errorf("快手转发服务拒绝连接（%d），请检查地址或访问令牌", response.StatusCode)
+			return fmt.Errorf("the kuaishou relay rejected the connection (%d), check the URL or access token", response.StatusCode)
 		}
-		return errors.New("无法连接快手转发服务，请检查地址和转发程序是否已启动")
+		return errors.New("cannot reach the kuaishou relay, check the URL and that the relay program is running")
 	}
 	defer conn.Close()
 	conn.SetReadLimit(8 << 20)
-	rt.Connected("已连接快手转发服务")
-	rt.Warn("转发内容取决于转发服务的输出，程序会自动识别常见格式。")
+	rt.Connected("connected to the Kuaishou relay")
+	rt.Warn("relayed content depends on the relay output; common formats are recognized automatically")
 
 	closeDone := make(chan struct{})
 	defer close(closeDone)
@@ -58,7 +58,7 @@ func (s *Source) runRelay(ctx context.Context, rt source.Runtime) error {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			return errors.New("快手转发服务连接中断，正在自动重连")
+			return errors.New("kuaishou relay connection lost, reconnecting")
 		}
 		if messageType != websocket.TextMessage && messageType != websocket.BinaryMessage {
 			continue
@@ -83,7 +83,7 @@ func (s *Source) handleRelayPayload(payload []byte, rt source.Runtime) {
 	}
 	var envelope map[string]any
 	if err := decodeJSON(trimmed, &envelope); err != nil {
-		s.logger.Debug("无法识别快手转发消息", "error", err)
+		s.logger.Debug("kuaishou relay message unrecognized", "error", err)
 		return
 	}
 	s.handleRelayEnvelope(envelope, rt)
@@ -179,7 +179,7 @@ func (s *Source) handleRelayEnvelope(envelope map[string]any, rt source.Runtime)
 			User: role, Count: 1, OccurredAt: now, Metadata: baseMetadata,
 		})
 	default:
-		s.logger.Debug("忽略未映射的快手转发消息", "type", typeNumber, "name", typeName)
+		s.logger.Debug("kuaishou relay type unmapped", "type", typeNumber, "name", typeName)
 	}
 }
 

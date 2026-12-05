@@ -52,7 +52,7 @@ func (a *App) CaptureLogin(ctx context.Context, platform string) error {
 		domains = []string{"kuaishou.com"}
 		required = []string{"passToken", "kuaishou.web.cp.api_st", "kuaishou.web.cp.api_ph"}
 	default:
-		return fmt.Errorf("不支持的登录平台")
+		return fmt.Errorf("unsupported login platform")
 	}
 	timeout := time.Duration(cfg.Browser.LoginTimeoutMS) * time.Millisecond
 	if timeout <= 0 {
@@ -61,7 +61,7 @@ func (a *App) CaptureLogin(ctx context.Context, platform string) error {
 	cleanupBrowserProfiles(rt.DataDir)
 	profile, err := os.MkdirTemp(rt.DataDir, "browser-profile-")
 	if err != nil {
-		return fmt.Errorf("无法创建浏览器资料目录：%w", err)
+		return fmt.Errorf("cannot create browser profile directory: %w", err)
 	}
 	controller := browser.New(a.logger)
 	cookie, err := controller.CaptureCookies(ctx, browser.Options{
@@ -76,7 +76,7 @@ func (a *App) CaptureLogin(ctx context.Context, platform string) error {
 		return err
 	}
 	if strings.TrimSpace(cookie) == "" {
-		return fmt.Errorf("登录完成但没有获取到有效凭证，请重试")
+		return fmt.Errorf("login finished without valid credentials, try again")
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -86,9 +86,9 @@ func (a *App) CaptureLogin(ctx context.Context, platform string) error {
 		a.cfg.Sources.Kuaishou.Cookie = cookie
 	}
 	if err := config.Save(a.runtime.ConfigPath, a.cfg); err != nil {
-		return fmt.Errorf("登录成功但无法保存配置：%w", err)
+		return fmt.Errorf("login succeeded but the config could not be saved: %w", err)
 	}
 	a.sources.Apply(a.sourceSpecs(a.cfg))
-	a.logger.Info("登录凭证已更新", "platform", platform)
+	a.logger.Info("login credentials updated", "platform", platform)
 	return nil
 }

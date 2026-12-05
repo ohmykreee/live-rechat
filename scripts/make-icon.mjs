@@ -51,4 +51,4 @@ await writeFile(
   path.join(root, 'assets', 'app.ico'),
   Buffer.concat([header, ...entries, ...sizes.map((size) => pngs.get(size))])
 );
-console.log(`已生成 assets/icon.png 与 assets/app.ico（${sizes.join(', ')} px）`);
+console.log(`Generated assets/icon.png and assets/app.ico (${sizes.join(', ')} px)`);

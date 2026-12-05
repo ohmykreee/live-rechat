@@ -296,7 +296,7 @@ func TestOpenRejectsUnexpectedSchema(t *testing.T) {
 	}
 
 	_, err = Open(path)
-	if err == nil || !strings.Contains(err.Error(), "结构与当前版本不一致") {
+	if err == nil || !strings.Contains(err.Error(), "does not match this build") {
 		t.Fatalf("expected the old layout to be refused, got %v", err)
 	}
 }
@@ -315,7 +315,7 @@ func TestOpenRejectsOtherSchemaVersion(t *testing.T) {
 	}
 
 	_, err = Open(path)
-	if err == nil || !strings.Contains(err.Error(), "结构版本为") {
+	if err == nil || !strings.Contains(err.Error(), "has schema version") {
 		t.Fatalf("expected a version mismatch to be refused, got %v", err)
 	}
 }

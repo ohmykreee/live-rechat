@@ -30,8 +30,8 @@ func (s *Source) Platform() string { return domain.PlatformDemo }
 func (s *Source) Method() string   { return "demo" }
 
 func (s *Source) Run(ctx context.Context, rt source.Runtime) error {
-	rt.Connected("演示数据每 " + s.interval.String() + " 生成一条")
-	rt.Warn("演示输入仅用于预览，不代表真实观众。")
+	rt.Connected("generating one demo event every " + s.interval.String())
+	rt.Warn("demo input is for preview only and does not represent real viewers")
 	ticker := time.NewTicker(s.interval)
 	defer ticker.Stop()
 	index := 0

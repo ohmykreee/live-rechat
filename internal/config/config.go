@@ -320,7 +320,7 @@ func Load(overrides Overrides) (Config, Runtime, error) {
 	var rt Runtime
 	exePath, err := os.Executable()
 	if err != nil {
-		return Config{}, rt, fmt.Errorf("无法确定程序位置：%w", err)
+		return Config{}, rt, fmt.Errorf("cannot determine executable location: %w", err)
 	}
 	if resolved, err := filepath.EvalSymlinks(exePath); err == nil {
 		exePath = resolved
@@ -338,20 +338,20 @@ func Load(overrides Overrides) (Config, Runtime, error) {
 	created := false
 	if _, statErr := os.Stat(configPath); statErr == nil {
 		if meta, err := toml.DecodeFile(configPath, &cfg); err != nil {
-			return Config{}, rt, fmt.Errorf("无法读取配置文件 %s：%w", configPath, err)
+			return Config{}, rt, fmt.Errorf("cannot read config file %s: %w", configPath, err)
 		} else if err := unknownKeysError(configPath, meta); err != nil {
 			return Config{}, rt, err
 		}
 	} else if errors.Is(statErr, os.ErrNotExist) {
 		created = true
 		if err := os.MkdirAll(rt.ConfigDir, 0o755); err != nil {
-			return Config{}, rt, fmt.Errorf("无法创建配置目录 %s：%w", rt.ConfigDir, err)
+			return Config{}, rt, fmt.Errorf("cannot create config directory %s: %w", rt.ConfigDir, err)
 		}
 		if err := Save(configPath, cfg); err != nil {
-			return Config{}, rt, fmt.Errorf("无法写入默认配置 %s：%w", configPath, err)
+			return Config{}, rt, fmt.Errorf("cannot write default config %s: %w", configPath, err)
 		}
 	} else {
-		return Config{}, rt, fmt.Errorf("无法访问配置文件 %s：%w", configPath, statErr)
+		return Config{}, rt, fmt.Errorf("cannot access config file %s: %w", configPath, statErr)
 	}
 	rt.CreatedConfig = created
 
@@ -365,18 +365,18 @@ func Load(overrides Overrides) (Config, Runtime, error) {
 	}
 	rt.DataDir = dataDir
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
-		return Config{}, rt, fmt.Errorf("无法创建数据目录 %s：%w", dataDir, err)
+		return Config{}, rt, fmt.Errorf("cannot create data directory %s: %w", dataDir, err)
 	}
 	cfg.Storage.DataDir = dataDir
 
 	dbPath := cfg.Storage.DatabasePath
 	if envDB := strings.TrimSpace(os.Getenv("LIVE_RECHAT_DB_PATH")); envDB != "" {
 		dbPath = envDB
-		rt.Overrides = append(rt.Overrides, "database_path（环境变量）")
+		rt.Overrides = append(rt.Overrides, "database_path (env)")
 	}
 	if overrides.DatabasePath != "" {
 		dbPath = overrides.DatabasePath
-		rt.Overrides = append(rt.Overrides, "database_path（命令行）")
+		rt.Overrides = append(rt.Overrides, "database_path (cli)")
 	}
 	if dbPath == "" {
 		dbPath = filepath.Join(dataDir, "live-rechat.db")
@@ -385,12 +385,12 @@ func Load(overrides Overrides) (Config, Runtime, error) {
 	}
 	dbPath, err = filepath.Abs(dbPath)
 	if err != nil {
-		return Config{}, rt, fmt.Errorf("数据库路径无效：%w", err)
+		return Config{}, rt, fmt.Errorf("invalid database path: %w", err)
 	}
 	rt.DatabasePath = dbPath
 	cfg.Storage.DatabasePath = dbPath
 	if err := os.MkdirAll(filepath.Dir(dbPath), 0o755); err != nil {
-		return Config{}, rt, fmt.Errorf("无法创建数据库目录 %s：%w", filepath.Dir(dbPath), err)
+		return Config{}, rt, fmt.Errorf("cannot create database directory %s: %w", filepath.Dir(dbPath), err)
 	}
 
 	if err := cfg.Validate(); err != nil {
@@ -411,18 +411,18 @@ func unknownKeysError(path string, meta toml.MetaData) error {
 		names = append(names, key.String())
 	}
 	sort.Strings(names)
-	return fmt.Errorf("配置文件 %s 包含无法识别的配置项：%s；请删除或改正后重启", path, strings.Join(names, "、"))
+	return fmt.Errorf("config file %s contains unknown keys: %s; remove or fix them and restart", path, strings.Join(names, ", "))
 }
 
 func resolveConfigPath(flagPath, envPath, exeDir, cwd string, overrides *[]string) string {
 	if flagPath != "" {
 		abs, _ := filepath.Abs(flagPath)
-		*overrides = append(*overrides, "config_path（命令行）")
+		*overrides = append(*overrides, "config_path (cli)")
 		return abs
 	}
 	if envPath != "" {
 		abs, _ := filepath.Abs(envPath)
-		*overrides = append(*overrides, "config_path（环境变量）")
+		*overrides = append(*overrides, "config_path (env)")
 		return abs
 	}
 	exeConfig := filepath.Join(exeDir, DefaultConfigName)
@@ -445,11 +445,11 @@ func resolveDataDir(configDataDir, flagDataDir, configDir string, overrides *[]s
 	}
 	if envDir := strings.TrimSpace(os.Getenv("LIVE_RECHAT_DATA_DIR")); envDir != "" {
 		dir = envDir
-		*overrides = append(*overrides, "data_dir（环境变量）")
+		*overrides = append(*overrides, "data_dir (env)")
 	}
 	if flagDataDir != "" {
 		dir = flagDataDir
-		*overrides = append(*overrides, "data_dir（命令行）")
+		*overrides = append(*overrides, "data_dir (cli)")
 	}
 	if !filepath.IsAbs(dir) {
 		dir = filepath.Join(configDir, dir)
@@ -460,66 +460,66 @@ func resolveDataDir(configDataDir, flagDataDir, configDir string, overrides *[]s
 func applyEnvironment(cfg *Config, rt *Runtime) {
 	if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_HOST")); v != "" {
 		cfg.Server.Host = v
-		rt.Overrides = append(rt.Overrides, "server.host（环境变量）")
+		rt.Overrides = append(rt.Overrides, "server.host (env)")
 	}
 	if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_PORT")); v != "" {
 		if p, err := strconv.Atoi(v); err == nil {
 			cfg.Server.Port = p
-			rt.Overrides = append(rt.Overrides, "server.port（环境变量）")
+			rt.Overrides = append(rt.Overrides, "server.port (env)")
 		}
 	}
 	if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_LOGLEVEL")); v != "" {
 		cfg.App.LogLevel = v
-		rt.Overrides = append(rt.Overrides, "app.loglevel（环境变量）")
+		rt.Overrides = append(rt.Overrides, "app.loglevel (env)")
 	} else if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_DEBUG")); v != "" {
 		if b, err := strconv.ParseBool(v); err == nil && b {
 			cfg.App.LogLevel = "debug"
-			rt.Overrides = append(rt.Overrides, "app.loglevel（环境变量）")
+			rt.Overrides = append(rt.Overrides, "app.loglevel (env)")
 		}
 	}
 	if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_LOG")); v != "" {
 		applyLogTarget(cfg, v)
-		rt.Overrides = append(rt.Overrides, "app.log_output（环境变量）")
+		rt.Overrides = append(rt.Overrides, "app.log_output (env)")
 	}
 	if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_LOG_MAX_MB")); v != "" {
 		if n, err := strconv.Atoi(v); err == nil {
 			cfg.App.LogMaxMB = n
-			rt.Overrides = append(rt.Overrides, "app.log_max_mb（环境变量）")
+			rt.Overrides = append(rt.Overrides, "app.log_max_mb (env)")
 		}
 	}
 	if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_BROWSER")); v != "" {
 		cfg.Browser.Executable = v
-		rt.Overrides = append(rt.Overrides, "browser.executable（环境变量）")
+		rt.Overrides = append(rt.Overrides, "browser.executable (env)")
 	}
 }
 
 func applyOverrides(cfg *Config, overrides Overrides, rt *Runtime) {
 	if overrides.Host != "" {
 		cfg.Server.Host = overrides.Host
-		rt.Overrides = append(rt.Overrides, "server.host（命令行）")
+		rt.Overrides = append(rt.Overrides, "server.host (cli)")
 	}
 	if overrides.PortSet {
 		cfg.Server.Port = overrides.Port
-		rt.Overrides = append(rt.Overrides, "server.port（命令行）")
+		rt.Overrides = append(rt.Overrides, "server.port (cli)")
 	}
 	if overrides.LogLevel != "" {
 		cfg.App.LogLevel = overrides.LogLevel
-		rt.Overrides = append(rt.Overrides, "app.loglevel（命令行）")
+		rt.Overrides = append(rt.Overrides, "app.loglevel (cli)")
 	} else if overrides.Debug != nil && *overrides.Debug {
 		cfg.App.LogLevel = "debug"
-		rt.Overrides = append(rt.Overrides, "app.loglevel（命令行）")
+		rt.Overrides = append(rt.Overrides, "app.loglevel (cli)")
 	}
 	if overrides.Log != "" {
 		applyLogTarget(cfg, overrides.Log)
-		rt.Overrides = append(rt.Overrides, "app.log_output（命令行）")
+		rt.Overrides = append(rt.Overrides, "app.log_output (cli)")
 	}
 	if overrides.LogMaxMBSet {
 		cfg.App.LogMaxMB = overrides.LogMaxMB
-		rt.Overrides = append(rt.Overrides, "app.log_max_mb（命令行）")
+		rt.Overrides = append(rt.Overrides, "app.log_max_mb (cli)")
 	}
 	if overrides.Browser != "" {
 		cfg.Browser.Executable = overrides.Browser
-		rt.Overrides = append(rt.Overrides, "browser.executable（命令行）")
+		rt.Overrides = append(rt.Overrides, "browser.executable (cli)")
 	}
 }
 
@@ -732,14 +732,14 @@ var paramPattern = regexp.MustCompile(`^[A-Za-z0-9_.]+$`)
 func validateWebhookURL(raw string) error {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return errors.New("缺少推送地址")
+		return errors.New("is missing a push URL")
 	}
 	parsed, err := url.Parse(raw)
 	if err != nil {
-		return errors.New("的推送地址无效，请检查后重新填写")
+		return errors.New("has an invalid push URL, check it and try again")
 	}
 	if (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-		return errors.New("的推送地址需以 http:// 或 https:// 开头")
+		return errors.New("must have a push URL starting with http:// or https://")
 	}
 	return nil
 }
@@ -764,97 +764,97 @@ func validRuleValue(valueType, raw string) bool {
 func (c Config) Validate() error {
 	var problems []string
 	if c.Server.Port < 1 || c.Server.Port > 65535 {
-		problems = append(problems, "网页端口需在 1–65535 之间")
+		problems = append(problems, "server port must be between 1 and 65535")
 	}
 	if strings.TrimSpace(c.Server.Host) == "" {
-		problems = append(problems, "网页监听地址不能为空")
+		problems = append(problems, "server listen address must not be empty")
 	}
 	if c.App.LogOutput != "file" && c.App.LogOutput != "stdout" {
-		problems = append(problems, "日志输出方式需为控制台或文件")
+		problems = append(problems, "log output must be stdout or file")
 	}
 	switch c.App.LogLevel {
 	case "debug", "info", "warn", "error":
 	default:
-		problems = append(problems, "日志级别需为调试、信息、警告或错误")
+		problems = append(problems, "log level must be debug, info, warn or error")
 	}
 	if c.App.LogMaxMB < 1 || c.App.LogMaxMB > 1024 {
-		problems = append(problems, "日志大小上限需在 1–1024 MB 之间")
+		problems = append(problems, "log size limit must be between 1 and 1024 MB")
 	}
 	if c.App.Theme != "auto" && c.App.Theme != "light" && c.App.Theme != "dark" {
-		problems = append(problems, "应用主题需为自动、亮色或暗色")
+		problems = append(problems, "app theme must be auto, light or dark")
 	}
 	if c.Consumers.Web.Theme != "auto" && c.Consumers.Web.Theme != "light" && c.Consumers.Web.Theme != "dark" {
-		problems = append(problems, "弹幕层主题需为自动、亮色或暗色")
+		problems = append(problems, "overlay theme must be auto, light or dark")
 	}
 	if css := c.Consumers.Web.CSSOverride; strings.TrimSpace(css) != "" {
 		if len(css) > CSSOverrideMaxBytes {
-			problems = append(problems, "CSS 覆写内容超过 64 KB，请精简后重试")
+			problems = append(problems, "CSS override exceeds 64 KB, shorten it and try again")
 		} else if SanitizeCSSOverride(css) != normalizeCSSNewlines(css) {
-			problems = append(problems, "CSS 覆写内容包含不支持的写法（如 style/script 标签、@import、javascript:），请删除后重新保存")
+			problems = append(problems, "CSS override contains unsupported syntax (style/script tags, @import, javascript:), remove it and save again")
 		}
 	}
 	if net.ParseIP(c.Server.Host) == nil && strings.TrimSpace(c.Server.Host) != "localhost" {
 		if strings.ContainsAny(c.Server.Host, " /:") {
-			problems = append(problems, "网页监听地址格式不正确，请填写 127.0.0.1 或 0.0.0.0")
+			problems = append(problems, "listen address format is invalid, use 127.0.0.1 or 0.0.0.0")
 		}
 	}
 	if _, err := ParseIPRanges(c.Server.TrustedProxies); err != nil {
-		problems = append(problems, "可信反向代理地址无效："+err.Error())
+		problems = append(problems, "invalid trusted reverse proxy address: "+err.Error())
 	}
 	certSet := strings.TrimSpace(c.Server.TLSCertPEM) != ""
 	keySet := strings.TrimSpace(c.Server.TLSKeyPEM) != ""
 	if c.Server.HTTPS && (!certSet || !keySet) {
-		problems = append(problems, "启用 HTTPS 前请导入证书和私钥")
+		problems = append(problems, "import a certificate and private key before enabling HTTPS")
 	} else if certSet != keySet {
-		problems = append(problems, "证书和私钥需要同时导入")
+		problems = append(problems, "import the certificate and private key together")
 	} else if certSet {
 		if _, err := tls.X509KeyPair([]byte(c.Server.TLSCertPEM), []byte(c.Server.TLSKeyPEM)); err != nil {
-			problems = append(problems, "证书和私钥无法配对，请重新导入 PEM 格式、未加密的证书和私钥")
+			problems = append(problems, "certificate and private key do not match, import an unencrypted PEM certificate and key again")
 		}
 	}
 	bili := c.Sources.Bilibili
 	if bili.Enabled {
 		if bili.Method != "web" && bili.Method != "official" {
-			problems = append(problems, "B 站采集方式需为网页或官方身份码")
+			problems = append(problems, "set the Bilibili method to web or official")
 		}
 		if bili.Method == "web" && strings.TrimSpace(bili.RoomID) == "" {
-			problems = append(problems, "开启 B 站网页采集前请填写直播间号")
+			problems = append(problems, "enter a room id before enabling Bilibili web mode")
 		}
 		if bili.Method == "official" && strings.TrimSpace(bili.IdentityCode) == "" {
-			problems = append(problems, "开启 B 站官方采集前请填写主播身份码")
+			problems = append(problems, "enter the streamer identity code before enabling Bilibili official mode")
 		}
 		if bili.Method == "official" {
 			if _, err := url.ParseRequestURI(bili.SignURL); err != nil {
-				problems = append(problems, "B 站身份码签名服务地址无效")
+				problems = append(problems, "the Bilibili identity code signing service URL is invalid")
 			}
 		}
 	}
 	kuaishou := c.Sources.Kuaishou
 	if kuaishou.Enabled {
 		if kuaishou.Method != "web" && kuaishou.Method != "companion" && kuaishou.Method != "relay" {
-			problems = append(problems, "快手采集方式需为直连、直播伴侣或转发服务")
+			problems = append(problems, "set the Kuaishou method to web, companion or relay")
 		}
 		if kuaishou.Method == "web" && strings.TrimSpace(kuaishou.Room) == "" {
-			problems = append(problems, "开启快手直连前请填写直播间地址或快手号")
+			problems = append(problems, "enter a room URL or Kuaishou ID before enabling Kuaishou web mode")
 		}
 		if kuaishou.Method == "relay" {
 			u, err := url.Parse(kuaishou.RelayURL)
 			if err != nil || (u.Scheme != "ws" && u.Scheme != "wss") || u.Host == "" {
-				problems = append(problems, "快手转发地址需以 ws:// 或 wss:// 开头")
+				problems = append(problems, "the Kuaishou relay URL must start with ws:// or wss://")
 			}
 		}
 	}
 	highlight := c.Consumers.Web.Highlight
 	if highlight.History < 1 || highlight.History > webHighlightHistoryMax {
-		problems = append(problems, fmt.Sprintf("醒目消息保留条数需在 1–%d 之间", webHighlightHistoryMax))
+		problems = append(problems, fmt.Sprintf("highlight history must be between 1 and %d", webHighlightHistoryMax))
 	}
 	for i, rule := range highlight.Rules {
 		label := strings.TrimSpace(rule.Name)
 		if label == "" {
-			label = fmt.Sprintf("第 %d 条", i+1)
+			label = fmt.Sprintf("rule %d", i+1)
 		}
 		if len(rule.Platforms) == 0 {
-			problems = append(problems, fmt.Sprintf("醒目消息“%s”至少选择一个平台", label))
+			problems = append(problems, fmt.Sprintf("highlight \"%s\" must select at least one platform", label))
 		}
 		for _, platform := range rule.Platforms {
 			valid := false
@@ -865,68 +865,68 @@ func (c Config) Validate() error {
 				}
 			}
 			if !valid {
-				problems = append(problems, fmt.Sprintf("醒目消息“%s”的平台无效", label))
+				problems = append(problems, fmt.Sprintf("highlight \"%s\" has an invalid platform", label))
 				break
 			}
 		}
 		if !domain.Kind(rule.Kind).Valid() {
-			problems = append(problems, fmt.Sprintf("醒目消息“%s”的消息类型无效", label))
+			problems = append(problems, fmt.Sprintf("highlight \"%s\" has an invalid message kind", label))
 		}
 		if rule.MinAmount < 0 || rule.MaxAmount < 0 {
-			problems = append(problems, fmt.Sprintf("醒目消息“%s”的金额不能为负数", label))
+			problems = append(problems, fmt.Sprintf("highlight \"%s\" amount must not be negative", label))
 		}
 		if rule.MaxAmount > 0 && rule.MinAmount > rule.MaxAmount {
-			problems = append(problems, fmt.Sprintf("醒目消息“%s”的最低金额不能大于最高金额", label))
+			problems = append(problems, fmt.Sprintf("highlight \"%s\" minimum amount must not exceed maximum amount", label))
 		}
 		if pattern := strings.TrimSpace(rule.ContentRegex); pattern != "" {
 			if _, err := regexp.Compile(pattern); err != nil {
-				problems = append(problems, fmt.Sprintf("醒目消息“%s”的正则表达式无效", label))
+				problems = append(problems, fmt.Sprintf("highlight \"%s\" has an invalid regular expression", label))
 			}
 		} else if rule.Kind == string(domain.KindMessage) {
-			problems = append(problems, fmt.Sprintf("醒目消息“%s”的普通弹幕需要填写正则表达式", label))
+			problems = append(problems, fmt.Sprintf("highlight \"%s\" chat messages require a regular expression", label))
 		}
 	}
 	osc := c.Consumers.OSC
 	if osc.Enabled {
 		if osc.Port < 1 || osc.Port > 65535 {
-			problems = append(problems, "OSC 端口需在 1–65535 之间")
+			problems = append(problems, "OSC port must be between 1 and 65535")
 		}
 		if !strings.HasPrefix(osc.AddressPrefix, "/") {
-			problems = append(problems, "OSC 地址前缀需以 / 开头")
+			problems = append(problems, "OSC address prefix must start with /")
 		}
 		if strings.IndexFunc(osc.AddressPrefix, unicode.IsSpace) >= 0 {
-			problems = append(problems, "OSC 地址前缀不能包含空格")
+			problems = append(problems, "OSC address prefix must not contain spaces")
 		}
 	}
 	for i, rule := range osc.Rules {
 		label := strings.TrimSpace(rule.Name)
 		if label == "" {
-			label = fmt.Sprintf("第 %d 条", i+1)
+			label = fmt.Sprintf("rule %d", i+1)
 		}
 		param := strings.TrimSpace(rule.Param)
 		if param == "" {
-			problems = append(problems, fmt.Sprintf("OSC 规则“%s”缺少参数名", label))
+			problems = append(problems, fmt.Sprintf("OSC rule \"%s\" is missing a parameter name", label))
 		} else if !paramPattern.MatchString(param) || len(param) > 64 {
-			problems = append(problems, fmt.Sprintf("OSC 规则“%s”的参数名只能包含字母、数字和下划线", label))
+			problems = append(problems, fmt.Sprintf("OSC rule \"%s\" parameter name may only contain letters, digits and underscores", label))
 		}
 		if rule.ValueType != "bool" && rule.ValueType != "int" && rule.ValueType != "float" {
-			problems = append(problems, fmt.Sprintf("OSC 规则“%s”的值类型无效", label))
+			problems = append(problems, fmt.Sprintf("OSC rule \"%s\" has an invalid value type", label))
 		} else {
 			if !validRuleValue(rule.ValueType, rule.Value) {
-				problems = append(problems, fmt.Sprintf("OSC 规则“%s”的触发值与类型不匹配", label))
+				problems = append(problems, fmt.Sprintf("OSC rule \"%s\" trigger value does not match the value type", label))
 			}
 			if strings.TrimSpace(rule.ResetValue) != "" && !validRuleValue(rule.ValueType, rule.ResetValue) {
-				problems = append(problems, fmt.Sprintf("OSC 规则“%s”的恢复值与类型不匹配", label))
+				problems = append(problems, fmt.Sprintf("OSC rule \"%s\" reset value does not match the value type", label))
 			}
 		}
 		if rule.MinAmount < 0 || rule.MaxAmount < 0 {
-			problems = append(problems, fmt.Sprintf("OSC 规则“%s”的金额不能为负数", label))
+			problems = append(problems, fmt.Sprintf("OSC rule \"%s\" amount must not be negative", label))
 		}
 		if rule.MaxAmount > 0 && rule.MinAmount > rule.MaxAmount {
-			problems = append(problems, fmt.Sprintf("OSC 规则“%s”的最低金额不能大于最高金额", label))
+			problems = append(problems, fmt.Sprintf("OSC rule \"%s\" minimum amount must not exceed maximum amount", label))
 		}
 		if rule.ResetAfterMS < 0 {
-			problems = append(problems, fmt.Sprintf("OSC 规则“%s”的恢复时间不能为负数", label))
+			problems = append(problems, fmt.Sprintf("OSC rule \"%s\" reset timeout must not be negative", label))
 		}
 		for _, platform := range rule.Platforms {
 			valid := false
@@ -937,38 +937,38 @@ func (c Config) Validate() error {
 				}
 			}
 			if !valid {
-				problems = append(problems, fmt.Sprintf("OSC 规则“%s”的平台无效", label))
+				problems = append(problems, fmt.Sprintf("OSC rule \"%s\" has an invalid platform", label))
 				break
 			}
 		}
 		if rule.Kind != "" && !domain.Kind(rule.Kind).Valid() {
-			problems = append(problems, fmt.Sprintf("OSC 规则“%s”的消息类型无效", label))
+			problems = append(problems, fmt.Sprintf("OSC rule \"%s\" has an invalid message kind", label))
 		}
 		if strings.TrimSpace(rule.ContentRegex) != "" {
 			if _, err := regexp.Compile(rule.ContentRegex); err != nil {
-				problems = append(problems, fmt.Sprintf("OSC 规则“%s”的正则表达式无效", label))
+				problems = append(problems, fmt.Sprintf("OSC rule \"%s\" has an invalid regular expression", label))
 			}
 		} else if rule.Kind == string(domain.KindMessage) {
-			problems = append(problems, fmt.Sprintf("OSC 规则“%s”的普通弹幕需要填写正则表达式", label))
+			problems = append(problems, fmt.Sprintf("OSC rule \"%s\" chat messages require a regular expression", label))
 		}
 	}
 	webhook := c.Consumers.Webhook
 	if webhook.TimeoutMS < webhookTimeoutMin || webhook.TimeoutMS > webhookTimeoutMax {
-		problems = append(problems, fmt.Sprintf("Webhook 超时时间需在 %d–%d 毫秒之间", webhookTimeoutMin, webhookTimeoutMax))
+		problems = append(problems, fmt.Sprintf("webhook timeout must be between %d and %d ms", webhookTimeoutMin, webhookTimeoutMax))
 	}
 	for i, rule := range webhook.Rules {
 		label := strings.TrimSpace(rule.Name)
 		if label == "" {
-			label = fmt.Sprintf("第 %d 条", i+1)
+			label = fmt.Sprintf("rule %d", i+1)
 		}
 		if err := validateWebhookURL(rule.URL); err != nil {
-			problems = append(problems, fmt.Sprintf("Webhook 规则“%s”%s", label, err.Error()))
+			problems = append(problems, fmt.Sprintf("webhook rule \"%s\" %s", label, err.Error()))
 		}
 		if rule.MinAmount < 0 || rule.MaxAmount < 0 {
-			problems = append(problems, fmt.Sprintf("Webhook 规则“%s”的金额不能为负数", label))
+			problems = append(problems, fmt.Sprintf("webhook rule \"%s\" amount must not be negative", label))
 		}
 		if rule.MaxAmount > 0 && rule.MinAmount > rule.MaxAmount {
-			problems = append(problems, fmt.Sprintf("Webhook 规则“%s”的最低金额不能大于最高金额", label))
+			problems = append(problems, fmt.Sprintf("webhook rule \"%s\" minimum amount must not exceed maximum amount", label))
 		}
 		for _, platform := range rule.Platforms {
 			valid := false
@@ -979,24 +979,24 @@ func (c Config) Validate() error {
 				}
 			}
 			if !valid {
-				problems = append(problems, fmt.Sprintf("Webhook 规则“%s”的平台无效", label))
+				problems = append(problems, fmt.Sprintf("webhook rule \"%s\" has an invalid platform", label))
 				break
 			}
 		}
 		if rule.Kind != "" && !domain.Kind(rule.Kind).Valid() {
-			problems = append(problems, fmt.Sprintf("Webhook 规则“%s”的消息类型无效", label))
+			problems = append(problems, fmt.Sprintf("webhook rule \"%s\" has an invalid message kind", label))
 		}
 		if strings.TrimSpace(rule.ContentRegex) != "" {
 			if _, err := regexp.Compile(rule.ContentRegex); err != nil {
-				problems = append(problems, fmt.Sprintf("Webhook 规则“%s”的正则表达式无效", label))
+				problems = append(problems, fmt.Sprintf("webhook rule \"%s\" has an invalid regular expression", label))
 			}
 		} else if rule.Kind == string(domain.KindMessage) {
-			problems = append(problems, fmt.Sprintf("Webhook 规则“%s”的普通弹幕需要填写正则表达式", label))
+			problems = append(problems, fmt.Sprintf("webhook rule \"%s\" chat messages require a regular expression", label))
 		}
 	}
 	if len(problems) > 0 {
 		sort.Strings(problems)
-		return errors.New(strings.Join(problems, "；"))
+		return errors.New(strings.Join(problems, "; "))
 	}
 	return nil
 }
@@ -1038,28 +1038,28 @@ func (c Config) FiltersFor(platform string, kind domain.Kind) bool {
 func (c Config) Redacted() Config {
 	copy := c
 	if copy.Sources.Bilibili.Cookie != "" {
-		copy.Sources.Bilibili.Cookie = "已配置"
+		copy.Sources.Bilibili.Cookie = "configured"
 	}
 	if copy.Sources.Bilibili.IdentityCode != "" {
-		copy.Sources.Bilibili.IdentityCode = "已配置"
+		copy.Sources.Bilibili.IdentityCode = "configured"
 	}
 	if copy.Sources.Kuaishou.Cookie != "" {
-		copy.Sources.Kuaishou.Cookie = "已配置"
+		copy.Sources.Kuaishou.Cookie = "configured"
 	}
 	if copy.Sources.Kuaishou.RelayToken != "" {
-		copy.Sources.Kuaishou.RelayToken = "已配置"
+		copy.Sources.Kuaishou.RelayToken = "configured"
 	}
 	if copy.Server.TLSCertPEM != "" {
-		copy.Server.TLSCertPEM = "已配置"
+		copy.Server.TLSCertPEM = "configured"
 	}
 	if copy.Server.TLSKeyPEM != "" {
-		copy.Server.TLSKeyPEM = "已配置"
+		copy.Server.TLSKeyPEM = "configured"
 	}
 	if len(copy.Consumers.Webhook.Rules) > 0 {
 		rules := append([]WebhookRule(nil), copy.Consumers.Webhook.Rules...)
 		for i := range rules {
 			if rules[i].URL != "" {
-				rules[i].URL = "已配置"
+				rules[i].URL = "configured"
 			}
 		}
 		copy.Consumers.Webhook.Rules = rules

@@ -109,12 +109,12 @@ func (s *Source) runWeb(ctx context.Context, rt source.Runtime) error {
 
 	info, err := fetchDanmuInfo(ctx, client, roomID, headers)
 	if err != nil {
-		s.logger.Warn("B站网页弹幕服务器信息获取失败", "error", err)
+		s.logger.Warn("bilibili danmu info failed", "error", err)
 		return err
 	}
 	host := pickDanmuHost(info.Data.HostList)
 	if host.Host == "" {
-		return errors.New("B站没有返回可用的弹幕服务器，请稍后重试")
+		return errors.New("bilibili did not return a usable danmaku server, try again later")
 	}
 	port := host.WssPort
 	if port == 0 {
@@ -135,10 +135,10 @@ func (s *Source) runWeb(ctx context.Context, rt source.Runtime) error {
 	conn, response, err := dialer.DialContext(ctx, wsURL, header)
 	if err != nil {
 		if response != nil {
-			s.logger.Warn("B站网页弹幕连接被拒绝", "status", response.Status)
-			return fmt.Errorf("B站弹幕连接被拒绝（%d），请检查登录凭证或稍后重试", response.StatusCode)
+			s.logger.Warn("bilibili websocket rejected", "status", response.Status)
+			return fmt.Errorf("bilibili rejected the danmaku connection (%d), check the login credentials or try again later", response.StatusCode)
 		}
-		return errors.New("无法连接B站弹幕服务，请检查网络后重试")
+		return errors.New("cannot reach the bilibili danmaku server, check the network and try again")
 	}
 	defer conn.Close()
 	join := authPayload(s.cfg.Cookie, roomID, info.Data.Token, buvid3)
@@ -150,10 +150,10 @@ func (s *Source) runWeb(ctx context.Context, rt source.Runtime) error {
 		return conn.WriteMessage(websocket.BinaryMessage, encodePacket(version, op, body))
 	}
 	if err := write(1, opAuth, join); err != nil {
-		return errors.New("无法完成B站弹幕认证，请稍后重试")
+		return errors.New("cannot authenticate with the bilibili danmaku server, try again later")
 	}
-	rt.Connected(fmt.Sprintf("已连接 B 站直播间 %d（直连直播间）", roomID))
-	s.logger.Info("B站网页弹幕已连接", "room", roomID, "host", host.Host)
+	rt.Connected(fmt.Sprintf("connected to Bilibili room %d (web)", roomID))
+	s.logger.Info("bilibili connected", "room", roomID, "host", host.Host)
 
 	closeDone := make(chan struct{})
 	go func() {
@@ -193,8 +193,8 @@ func (s *Source) runWeb(ctx context.Context, rt source.Runtime) error {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			s.logger.Warn("B站网页弹幕连接中断", "error", err)
-			return errors.New("B站弹幕连接中断，正在自动重连")
+			s.logger.Warn("bilibili websocket lost", "error", err)
+			return errors.New("bilibili danmaku connection lost, reconnecting")
 		}
 		if messageType != websocket.BinaryMessage && messageType != websocket.TextMessage {
 			continue
@@ -202,7 +202,7 @@ func (s *Source) runWeb(ctx context.Context, rt source.Runtime) error {
 		_ = conn.SetReadDeadline(time.Now().Add(90 * time.Second))
 		packets, err := decodeFrame(payload)
 		if err != nil {
-			s.logger.Warn("B站弹幕数据解析失败", "error", err)
+			s.logger.Warn("bilibili frame decode failed", "error", err)
 			continue
 		}
 		for _, pkt := range packets {
@@ -210,7 +210,7 @@ func (s *Source) runWeb(ctx context.Context, rt source.Runtime) error {
 				continue
 			}
 			if s.logger.Enabled(ctx, slog.LevelDebug) {
-				s.logger.Debug("B站弹幕原文", "payload", truncate(string(pkt.body), 800))
+				s.logger.Debug("bilibili frame", "payload", truncate(string(pkt.body), 800))
 			}
 			for _, event := range decoder.parseRaw(pkt.body) {
 				rt.Emit(event)
@@ -222,15 +222,15 @@ func (s *Source) runWeb(ctx context.Context, rt source.Runtime) error {
 func (s *Source) resolveRoom(ctx context.Context, client *http.Client, headers http.Header) (int64, error) {
 	raw := strings.TrimSpace(s.cfg.RoomID)
 	if raw == "" {
-		return 0, errors.New("请先填写 B 站直播间号")
+		return 0, errors.New("enter a bilibili room ID first")
 	}
 	digits := strings.TrimSpace(extractDigits(raw))
 	if digits == "" {
-		return 0, errors.New("直播间号格式不正确，请填写数字直播间号或直播间地址")
+		return 0, errors.New("invalid room ID, enter a numeric room ID or room URL")
 	}
 	id, err := strconv.ParseInt(digits, 10, 64)
 	if err != nil || id <= 0 {
-		return 0, errors.New("直播间号格式不正确，请检查后重试")
+		return 0, errors.New("invalid room ID, check it and try again")
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.live.bilibili.com/room/v1/Room/room_init?id="+strconv.FormatInt(id, 10), nil)
 	if err != nil {
@@ -267,7 +267,7 @@ func fetchDanmuInfo(ctx context.Context, client *http.Client, roomID int64, head
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return info, errors.New("无法准备B站弹幕连接信息请求")
+		return info, errors.New("cannot prepare the bilibili danmaku info request")
 	}
 	for key, values := range headers {
 		for _, value := range values {
@@ -276,28 +276,28 @@ func fetchDanmuInfo(ctx context.Context, client *http.Client, roomID int64, head
 	}
 	response, err := client.Do(request)
 	if err != nil {
-		return info, errors.New("无法连接B站弹幕服务，请检查网络后重试")
+		return info, errors.New("cannot reach the bilibili danmaku server, check the network and try again")
 	}
 	defer response.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(response.Body, 2<<20))
 	if err != nil {
-		return info, errors.New("无法读取B站弹幕连接信息，请稍后重试")
+		return info, errors.New("cannot read the bilibili danmaku info response, try again later")
 	}
 	if response.StatusCode != http.StatusOK {
-		return info, fmt.Errorf("B站返回了异常状态（%d），请稍后重试", response.StatusCode)
+		return info, fmt.Errorf("bilibili danmaku info returned status %d, try again later", response.StatusCode)
 	}
 	if err := json.Unmarshal(raw, &info); err != nil {
-		return info, errors.New("B站返回了无法识别的弹幕连接信息，请稍后重试")
+		return info, errors.New("bilibili returned unreadable danmaku info, try again later")
 	}
 	if info.Code != 0 {
 		message := strings.TrimSpace(info.Message)
 		if message == "" {
-			message = fmt.Sprintf("错误码 %d", info.Code)
+			message = fmt.Sprintf("error code %d", info.Code)
 		}
-		return info, fmt.Errorf("B站未允许获取弹幕连接（%s），请检查直播间号，并在登录设置中更新凭证", message)
+		return info, fmt.Errorf("bilibili denied the danmaku connection (%s), check the room ID and update the credentials in login settings", message)
 	}
 	if info.Data.Token == "" {
-		return info, errors.New("B站没有返回弹幕连接凭证，请稍后重试")
+		return info, errors.New("bilibili did not return a danmaku token, try again later")
 	}
 	return info, nil
 }

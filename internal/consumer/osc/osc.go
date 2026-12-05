@@ -78,7 +78,7 @@ func (c *Consumer) Apply(cfg config.OSCConfig) error {
 			c.cfg = cfg
 			c.rules = rules
 			c.enabled = false
-			return errors.New("无法连接 OSC 目标，请检查地址和端口")
+			return errors.New("cannot connect to the osc target, check the address and port")
 		}
 		c.conn = conn
 	}
@@ -147,7 +147,7 @@ func (c *Consumer) Test(ruleID string) error {
 	}
 	c.mu.RUnlock()
 	if selected == nil {
-		return errors.New("OSC 规则不存在")
+		return errors.New("osc rule not found")
 	}
 	return c.trigger(*selected)
 }
@@ -164,7 +164,7 @@ func (c *Consumer) trigger(rule compiledRule) error {
 	return nil
 }
 
-var errNotRunning = errors.New("VRChat 互动未开启")
+var errNotRunning = errors.New("vrchat interaction is not enabled, enable and save it first")
 
 // sendValue writes one value for the rule and updates the send status.
 func (c *Consumer) sendValue(rule compiledRule, value any) error {
@@ -178,7 +178,7 @@ func (c *Consumer) sendValue(rule compiledRule, value any) error {
 		return errNotRunning
 	}
 	if _, err := c.conn.Write(packet); err != nil {
-		return fmt.Errorf("OSC 发送失败：%w", err)
+		return fmt.Errorf("osc send failed: %w", err)
 	}
 	c.status.Sent++
 	c.status.LastSentAt = time.Now()
@@ -216,7 +216,7 @@ func (c *Consumer) recordError(err error) {
 	c.mu.Lock()
 	c.status.LastError = err.Error()
 	c.mu.Unlock()
-	c.logger.Warn("OSC 发送失败", "error", err)
+	c.logger.Warn("osc send failed", "error", err)
 }
 
 func compileRules(cfg config.OSCConfig) ([]compiledRule, error) {
@@ -233,18 +233,18 @@ func compileRules(cfg config.OSCConfig) ([]compiledRule, error) {
 	}
 	for _, rule := range cfg.Rules {
 		if strings.TrimSpace(rule.Param) == "" {
-			return nil, fmt.Errorf("OSC 规则“%s”缺少参数名", rule.Name)
+			return nil, fmt.Errorf("osc rule \"%s\" is missing a parameter name", rule.Name)
 		}
 		address := prefix + strings.Trim(strings.TrimSpace(rule.Param), "/")
 		value, err := parseValue(rule.ValueType, rule.Value)
 		if err != nil {
-			return nil, fmt.Errorf("OSC 规则“%s”：%w", rule.Name, err)
+			return nil, fmt.Errorf("osc rule \"%s\": %w", rule.Name, err)
 		}
 		reset := zeroValue(rule.ValueType)
 		if strings.TrimSpace(rule.ResetValue) != "" {
 			reset, err = parseValue(rule.ValueType, rule.ResetValue)
 			if err != nil {
-				return nil, fmt.Errorf("OSC 规则“%s”的恢复值：%w", rule.Name, err)
+				return nil, fmt.Errorf("osc rule \"%s\" reset value: %w", rule.Name, err)
 			}
 		}
 		pattern := strings.TrimSpace(rule.ContentRegex)
@@ -252,13 +252,13 @@ func compileRules(cfg config.OSCConfig) ([]compiledRule, error) {
 			pattern = ""
 		}
 		if pattern == "" && rule.Kind == string(domain.KindMessage) {
-			return nil, fmt.Errorf("OSC 规则“%s”的普通弹幕需要填写正则表达式", rule.Name)
+			return nil, fmt.Errorf("osc rule \"%s\" chat messages require a regular expression", rule.Name)
 		}
 		var contentRegex *regexp.Regexp
 		if pattern != "" {
 			contentRegex, err = regexp.Compile(pattern)
 			if err != nil {
-				return nil, fmt.Errorf("OSC 规则“%s”的正则表达式无效：%w", rule.Name, err)
+				return nil, fmt.Errorf("osc rule \"%s\" has an invalid regular expression: %w", rule.Name, err)
 			}
 		}
 		out = append(out, compiledRule{
@@ -285,22 +285,22 @@ func parseValue(valueType, raw string) (any, error) {
 		case "0", "false", "no", "off":
 			return false, nil
 		default:
-			return nil, errors.New("布尔值需为 true 或 false")
+			return nil, errors.New("bool value must be true or false")
 		}
 	case "int":
 		n, err := strconv.ParseInt(raw, 10, 32)
 		if err != nil {
-			return nil, errors.New("整数值需在 32 位整数范围内")
+			return nil, errors.New("int value must fit in a 32-bit integer")
 		}
 		return int32(n), nil
 	case "float":
 		f, err := strconv.ParseFloat(raw, 32)
 		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
-			return nil, errors.New("浮点值无效")
+			return nil, errors.New("invalid float value")
 		}
 		return float32(f), nil
 	default:
-		return nil, errors.New("值类型需为布尔、整数或浮点")
+		return nil, errors.New("value type must be bool, int or float")
 	}
 }
 
@@ -339,7 +339,7 @@ func packMessage(address string, value any) ([]byte, error) {
 		typeTag = 'f'
 		binary.BigEndian.PutUint32(payload[:], math.Float32bits(v))
 	default:
-		return nil, errors.New("不支持的 OSC 参数类型")
+		return nil, errors.New("unsupported osc argument type")
 	}
 	out := appendOSCString(nil, address)
 	out = appendOSCString(out, ","+string(typeTag))

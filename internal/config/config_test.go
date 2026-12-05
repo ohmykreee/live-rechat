@@ -50,71 +50,71 @@ func TestValidation(t *testing.T) {
 		mutate func(*Config)
 		want   string
 	}{
-		{"port", func(c *Config) { c.Server.Port = 0 }, "网页端口"},
-		{"app theme", func(c *Config) { c.App.Theme = "sepia" }, "应用主题"},
-		{"web theme", func(c *Config) { c.Consumers.Web.Theme = "sepia" }, "弹幕层主题"},
-		{"bilibili room", func(c *Config) { c.Sources.Bilibili.Enabled = true; c.Sources.Bilibili.Method = "web" }, "直播间号"},
-		{"bilibili method", func(c *Config) { c.Sources.Bilibili.Enabled = true; c.Sources.Bilibili.Method = "invalid" }, "B 站采集方式"},
+		{"port", func(c *Config) { c.Server.Port = 0 }, "server port"},
+		{"app theme", func(c *Config) { c.App.Theme = "sepia" }, "app theme"},
+		{"web theme", func(c *Config) { c.Consumers.Web.Theme = "sepia" }, "overlay theme"},
+		{"bilibili room", func(c *Config) { c.Sources.Bilibili.Enabled = true; c.Sources.Bilibili.Method = "web" }, "room id"},
+		{"bilibili method", func(c *Config) { c.Sources.Bilibili.Enabled = true; c.Sources.Bilibili.Method = "invalid" }, "Bilibili method"},
 		{"kuaishou relay", func(c *Config) {
 			c.Sources.Kuaishou.Enabled = true
 			c.Sources.Kuaishou.Method = "relay"
 			c.Sources.Kuaishou.RelayURL = "http://example.com"
-		}, "快手转发地址"},
+		}, "Kuaishou relay URL"},
 		{"osc value", func(c *Config) {
 			c.Consumers.OSC.Enabled = true
 			c.Consumers.OSC.Rules = []OSCRule{{ID: "x", Name: "x", Param: "Gift", ValueType: "int", Value: "abc"}}
-		}, "触发值与类型不匹配"},
+		}, "trigger value does not match the value type"},
 		{"osc param", func(c *Config) {
 			c.Consumers.OSC.Enabled = true
 			c.Consumers.OSC.Rules = []OSCRule{{ID: "x", Name: "x", Param: "Gift Trigger", ValueType: "bool", Value: "true"}}
-		}, "参数名"},
+		}, "parameter name"},
 		{"osc amount", func(c *Config) {
 			c.Consumers.OSC.Enabled = true
 			c.Consumers.OSC.Rules = []OSCRule{{ID: "x", Name: "x", Param: "Gift", ValueType: "bool", Value: "true", MinAmount: 9, MaxAmount: 2}}
-		}, "最低金额"},
+		}, "minimum amount"},
 		{"osc message regex required", func(c *Config) {
 			c.Consumers.OSC.Enabled = true
 			c.Consumers.OSC.Rules = []OSCRule{{ID: "x", Name: "x", Kind: "message", Param: "Chat", ValueType: "bool", Value: "true"}}
-		}, "普通弹幕需要填写正则"},
+		}, "chat messages require a regular expression"},
 		{"osc invalid regex", func(c *Config) {
 			c.Consumers.OSC.Enabled = true
 			c.Consumers.OSC.Rules = []OSCRule{{ID: "x", Name: "x", Kind: "paid_top", ContentRegex: "(", Param: "SC", ValueType: "bool", Value: "true"}}
-		}, "正则表达式无效"},
-		{"highlight history", func(c *Config) { c.Consumers.Web.Highlight.History = 0 }, "醒目消息保留条数"},
+		}, "invalid regular expression"},
+		{"highlight history", func(c *Config) { c.Consumers.Web.Highlight.History = 0 }, "highlight history"},
 		{"highlight platform", func(c *Config) {
 			c.Consumers.Web.Highlight.Rules = []WebHighlightRule{{ID: "x", Name: "x", Kind: "gift"}}
-		}, "至少选择一个平台"},
+		}, "must select at least one platform"},
 		{"highlight kind", func(c *Config) {
 			c.Consumers.Web.Highlight.Rules = []WebHighlightRule{{ID: "x", Name: "x", Platforms: []string{"bilibili"}}}
-		}, "消息类型无效"},
+		}, "invalid message kind"},
 		{"highlight message regex", func(c *Config) {
 			c.Consumers.Web.Highlight.Rules = []WebHighlightRule{{ID: "x", Name: "x", Platforms: []string{"bilibili"}, Kind: "message"}}
-		}, "普通弹幕需要填写正则"},
+		}, "chat messages require a regular expression"},
 		{"highlight invalid regex", func(c *Config) {
 			c.Consumers.Web.Highlight.Rules = []WebHighlightRule{{ID: "x", Name: "x", Platforms: []string{"bilibili"}, Kind: "paid_top", ContentRegex: "("}}
-		}, "醒目消息“x”的正则表达式无效"},
+		}, `highlight "x" has an invalid regular expression`},
 		{"highlight amount", func(c *Config) {
 			c.Consumers.Web.Highlight.Rules = []WebHighlightRule{{ID: "x", Name: "x", Platforms: []string{"bilibili"}, Kind: "gift", MinAmount: 9, MaxAmount: 2}}
-		}, "最低金额不能大于最高金额"},
-		{"webhook timeout", func(c *Config) { c.Consumers.Webhook.TimeoutMS = 10 }, "Webhook 超时时间"},
+		}, "minimum amount must not exceed maximum amount"},
+		{"webhook timeout", func(c *Config) { c.Consumers.Webhook.TimeoutMS = 10 }, "webhook timeout"},
 		{"webhook url missing", func(c *Config) {
 			c.Consumers.Webhook.Rules = []WebhookRule{{ID: "x", Name: "x", Kind: "gift"}}
-		}, "缺少推送地址"},
+		}, "missing a push URL"},
 		{"webhook url scheme", func(c *Config) {
 			c.Consumers.Webhook.Rules = []WebhookRule{{ID: "x", Name: "x", Kind: "gift", URL: "ftp://example.com/hook"}}
-		}, "http:// 或 https://"},
+		}, "must have a push URL starting with http:// or https://"},
 		{"webhook message regex", func(c *Config) {
 			c.Consumers.Webhook.Rules = []WebhookRule{{ID: "x", Name: "x", Kind: "message", URL: "https://example.com/hook"}}
-		}, "普通弹幕需要填写正则表达式"},
+		}, "chat messages require a regular expression"},
 		{"webhook invalid regex", func(c *Config) {
 			c.Consumers.Webhook.Rules = []WebhookRule{{ID: "x", Name: "x", Kind: "paid_top", ContentRegex: "(", URL: "https://example.com/hook"}}
-		}, "正则表达式无效"},
+		}, "invalid regular expression"},
 		{"webhook platform", func(c *Config) {
 			c.Consumers.Webhook.Rules = []WebhookRule{{ID: "x", Name: "x", Kind: "gift", Platforms: []string{"douyu"}, URL: "https://example.com/hook"}}
-		}, "平台无效"},
+		}, "invalid platform"},
 		{"webhook amount", func(c *Config) {
 			c.Consumers.Webhook.Rules = []WebhookRule{{ID: "x", Name: "x", Kind: "gift", MinAmount: 9, MaxAmount: 2, URL: "https://example.com/hook"}}
-		}, "最低金额不能大于最高金额"},
+		}, "minimum amount must not exceed maximum amount"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -253,7 +253,7 @@ func TestUnknownConfigKeyStopsLoad(t *testing.T) {
 	if err == nil {
 		t.Fatal("unknown keys should stop the load")
 	}
-	for _, want := range []string{"无法识别的配置项", "app.keep_history", "consumers.osc.rules.nonsense"} {
+	for _, want := range []string{"unknown keys", "app.keep_history", "consumers.osc.rules.nonsense"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("error should mention %q, got %v", want, err)
 		}
@@ -265,7 +265,7 @@ func TestHighlightRoundTrip(t *testing.T) {
 	cfg.Consumers.Web.Highlight = WebHighlightConfig{
 		Enabled: true, History: 3,
 		Rules: []WebHighlightRule{{
-			ID: "gift", Name: "高额礼物", Enabled: true,
+			ID: "gift", Name: "high value gift", Enabled: true,
 			Platforms: []string{"bilibili"}, Kind: "gift", MappingID: "mapping-gift",
 			MinAmount: 10, MaxAmount: 100,
 		}},
@@ -318,7 +318,7 @@ func TestWebhookRoundTrip(t *testing.T) {
 	cfg.Consumers.Webhook = WebhookConfig{
 		Enabled: true, TimeoutMS: 3000,
 		Rules: []WebhookRule{{
-			ID: "hook", Name: "礼物推送", Enabled: true,
+			ID: "hook", Name: "gift push", Enabled: true,
 			Platforms: []string{"bilibili", "kuaishou"}, Kind: "gift",
 			MappingID: "mapping-gift", MinAmount: 10, MaxAmount: 100,
 			URL: "https://example.com/hook?token=secret",
@@ -343,7 +343,7 @@ func TestWebhookRoundTrip(t *testing.T) {
 	}
 
 	redacted := cfg.Redacted()
-	if redacted.Consumers.Webhook.Rules[0].URL != "已配置" {
+	if redacted.Consumers.Webhook.Rules[0].URL != "configured" {
 		t.Fatalf("webhook url was not redacted: %+v", redacted.Consumers.Webhook.Rules[0])
 	}
 	if cfg.Consumers.Webhook.Rules[0].URL != "https://example.com/hook?token=secret" {
@@ -357,10 +357,10 @@ func TestServerValidation(t *testing.T) {
 		mutate func(*Config)
 		want   string
 	}{
-		{"log level", func(c *Config) { c.App.LogLevel = "verbose" }, "日志级别"},
-		{"trusted proxy", func(c *Config) { c.Server.TrustedProxies = "127.0.0.1, nope" }, "可信反向代理"},
-		{"https without certificate", func(c *Config) { c.Server.HTTPS = true }, "启用 HTTPS 前"},
-		{"certificate without key", func(c *Config) { c.Server.TLSCertPEM = "cert" }, "同时导入"},
+		{"log level", func(c *Config) { c.App.LogLevel = "verbose" }, "log level"},
+		{"trusted proxy", func(c *Config) { c.Server.TrustedProxies = "127.0.0.1, nope" }, "trusted reverse proxy"},
+		{"https without certificate", func(c *Config) { c.Server.HTTPS = true }, "before enabling HTTPS"},
+		{"certificate without key", func(c *Config) { c.Server.TLSCertPEM = "cert" }, "import the certificate and private key together"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -391,7 +391,7 @@ func TestHTTPSConfig(t *testing.T) {
 		t.Fatalf("unexpected certificate domains: %#v", domains)
 	}
 	redacted := cfg.Redacted()
-	if redacted.Server.TLSCertPEM != "已配置" || redacted.Server.TLSKeyPEM != "已配置" {
+	if redacted.Server.TLSCertPEM != "configured" || redacted.Server.TLSKeyPEM != "configured" {
 		t.Fatalf("certificate material was not redacted: %+v", redacted.Server)
 	}
 }
@@ -404,7 +404,7 @@ func TestMismatchedKeyIsRejected(t *testing.T) {
 	cfg.Server.TLSCertPEM = certPEM
 	cfg.Server.TLSKeyPEM = otherKey
 	err := cfg.Validate()
-	if err == nil || !strings.Contains(err.Error(), "无法配对") {
+	if err == nil || !strings.Contains(err.Error(), "do not match") {
 		t.Fatalf("expected mismatched key error, got %v", err)
 	}
 }

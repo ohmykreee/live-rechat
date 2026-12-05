@@ -68,18 +68,18 @@ func New(opts Options) (*slog.Logger, io.Closer, string, error) {
 		dir = filepath.Join(opts.ExeDir, dir)
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return stdoutLogger(), nopCloser{}, "", fmt.Errorf("无法创建日志目录：%w", err)
+		return stdoutLogger(), nopCloser{}, "", fmt.Errorf("create log directory: %w", err)
 	}
 	if opts.MaxBytes > 0 {
 		pruneLogs(dir, opts.MaxBytes, "")
 	}
 	path, err := nextLogPath(dir, time.Now())
 	if err != nil {
-		return stdoutLogger(), nopCloser{}, "", fmt.Errorf("无法创建日志文件：%w", err)
+		return stdoutLogger(), nopCloser{}, "", fmt.Errorf("create log file: %w", err)
 	}
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
-		return stdoutLogger(), nopCloser{}, "", fmt.Errorf("无法打开日志文件：%w", err)
+		return stdoutLogger(), nopCloser{}, "", fmt.Errorf("open log file: %w", err)
 	}
 	writer := &limitedWriter{file: file, dir: dir, maxBytes: opts.MaxBytes, current: path}
 	logger := slog.New(slog.NewTextHandler(io.MultiWriter(os.Stdout, writer), textHandlerOptions()))
@@ -150,7 +150,7 @@ func nextLogPath(dir string, now time.Time) (string, error) {
 			return "", err
 		}
 	}
-	return "", errors.New("无法生成唯一日志文件名")
+	return "", errors.New("generate unique log file name")
 }
 
 type logFile struct {
