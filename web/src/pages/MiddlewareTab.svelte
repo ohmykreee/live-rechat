@@ -32,7 +32,7 @@
   let platform = $state('all');
   let kind = $state('all');
   let offset = $state(0);
-  const limit = 50;
+  const limit = 20;
 
   let editOpen = $state(false);
   let editing = $state<Mapping | null>(null);
@@ -140,35 +140,6 @@
 </script>
 
 <div class="space-y-5">
-  <Card>
-    <CardHeader>
-      <CardTitle>{t('middleware.settingsTitle')}</CardTitle>
-      <CardDescription>{t('middleware.settingsDescription')}</CardDescription>
-    </CardHeader>
-    <CardContent class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <div class="space-y-2">
-        <Label for="reorder-window">{t('middleware.reorderWindow')}</Label>
-        <Input id="reorder-window" type="number" min="0" max="2000" bind:value={config.middleware.reorder_window_ms} />
-        <p class="text-xs text-muted-foreground">{t('middleware.reorderWindowHint')}</p>
-      </div>
-      <div class="space-y-2">
-        <Label for="history-size">{t('middleware.history')}</Label>
-        <Input id="history-size" type="number" min="10" max="5000" bind:value={config.middleware.history_size} />
-        <p class="text-xs text-muted-foreground">{t('middleware.historyHint')}</p>
-      </div>
-      <div class="space-y-2">
-        <Label for="present-ttl">{t('middleware.presentTtl')}</Label>
-        <Input id="present-ttl" type="number" min="30" max="86400" bind:value={config.middleware.present_ttl_seconds} />
-        <p class="text-xs text-muted-foreground">{t('middleware.presentTtlHint')}</p>
-      </div>
-      <div class="space-y-2">
-        <Label for="present-limit">{t('middleware.presentLimit')}</Label>
-        <Input id="present-limit" type="number" min="1" max="500" bind:value={config.middleware.present_limit} />
-        <p class="text-xs text-muted-foreground">{t('middleware.presentLimitHint')}</p>
-      </div>
-    </CardContent>
-  </Card>
-
   <Card>
     <CardHeader class="gap-3">
       <div class="flex flex-wrap items-start justify-between gap-3">
@@ -281,6 +252,25 @@
         </div>
       {/if}
       <p class="pt-1 text-xs text-muted-foreground">{t('middleware.emptyHistoryNote')} {t('middleware.mappingNote')}</p>
+    </CardContent>
+  </Card>
+
+  <Card>
+    <CardHeader>
+      <CardTitle>{t('middleware.settingsTitle')}</CardTitle>
+      <CardDescription>{t('middleware.settingsDescription')}</CardDescription>
+    </CardHeader>
+    <CardContent class="grid gap-4 sm:grid-cols-2">
+      <div class="space-y-2">
+        <Label for="reorder-window">{t('middleware.reorderWindow')}</Label>
+        <Input id="reorder-window" type="number" min="0" max="2000" bind:value={config.middleware.reorder_window_ms} />
+        <p class="text-xs text-muted-foreground">{t('middleware.reorderWindowHint')}</p>
+      </div>
+      <div class="space-y-2">
+        <Label for="history-size">{t('middleware.history')}</Label>
+        <Input id="history-size" type="number" min="10" max="5000" bind:value={config.middleware.history_size} />
+        <p class="text-xs text-muted-foreground">{t('middleware.historyHint')}</p>
+      </div>
     </CardContent>
   </Card>
 </div>

@@ -1,6 +1,14 @@
 package browser
 
-import "testing"
+import (
+	"context"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
 
 func TestFilterCookieString(t *testing.T) {
 	cookies := []cdpCookie{
@@ -47,5 +55,47 @@ func TestRequiredCookies(t *testing.T) {
 	}
 	if !hasRequiredCookie(cookies, nil) {
 		t.Fatal("empty requirements should pass")
+	}
+}
+
+func TestCommandExecutable(t *testing.T) {
+	cases := []struct {
+		command string
+		want    string
+	}{
+		{`"C:\Program Files\Google\Chrome\Application\chrome.exe" --single-argument %1`, `C:\Program Files\Google\Chrome\Application\chrome.exe`},
+		{`msedge.exe --single-argument %1`, "msedge.exe"},
+		{"", ""},
+	}
+	for _, test := range cases {
+		if got := commandExecutable(test.command); got != test.want {
+			t.Fatalf("commandExecutable(%q) = %q, want %q", test.command, got, test.want)
+		}
+	}
+}
+
+func TestCDPAvailable(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"webSocketDebuggerUrl":"ws://127.0.0.1:1/devtools/browser/test"}`))
+	}))
+	defer server.Close()
+	port := server.Listener.Addr().(*net.TCPAddr).Port
+	if !cdpAvailable(port) {
+		t.Fatal("expected CDP endpoint to be available")
+	}
+	if err := waitForCDP(context.Background(), port, time.Second); err != nil {
+		t.Fatalf("waitForCDP returned %v", err)
+	}
+}
+
+func TestWaitForCDPMissingEndpoint(t *testing.T) {
+	port, err := freePort(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = waitForCDP(context.Background(), port, 400*time.Millisecond)
+	if err == nil || !strings.Contains(err.Error(), "调试接口") {
+		t.Fatalf("expected unsupported browser error, got %v", err)
 	}
 }

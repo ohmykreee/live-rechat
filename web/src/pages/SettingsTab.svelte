@@ -156,6 +156,10 @@
   });
 </script>
 
+{#snippet restartBadge()}
+  <Badge variant="outline" class="shrink-0">{t('settings.restartBadge')}</Badge>
+{/snippet}
+
 <Tabs bind:value={sectionTab} class="gap-4">
   <TabsList variant="line" class="w-full justify-start overflow-x-auto overflow-y-hidden border-b pb-[5px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
     <TabsTrigger value="general" class="flex-none gap-2 px-3">
@@ -195,59 +199,6 @@
 
         <Separator />
 
-        <div class="space-y-3">
-          <p class="text-sm font-medium">{t('settings.logTitle')}</p>
-          <div class="space-y-2">
-            <Label for="log-level">{t('settings.logLevel')}</Label>
-            <Select type="single" bind:value={config.app.loglevel}>
-              <SelectTrigger id="log-level" class="w-full sm:w-56">
-                <SelectValue>{logLevelLabel(config.app.loglevel)}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="debug" label={t('settings.logLevelDebug')}>{t('settings.logLevelDebug')}</SelectItem>
-                <SelectItem value="info" label={t('settings.logLevelInfo')}>{t('settings.logLevelInfo')}</SelectItem>
-                <SelectItem value="warn" label={t('settings.logLevelWarn')}>{t('settings.logLevelWarn')}</SelectItem>
-                <SelectItem value="error" label={t('settings.logLevelError')}>{t('settings.logLevelError')}</SelectItem>
-              </SelectContent>
-            </Select>
-            <p class="text-xs text-muted-foreground">{t('settings.logLevelHint')}</p>
-          </div>
-        </div>
-
-        <Separator />
-
-        <div class="space-y-3">
-          <Badge variant="outline" class="w-fit">{t('settings.restartBadge')}</Badge>
-          <div class="space-y-2">
-            <Label for="log-output">{t('settings.logOutput')}</Label>
-            <Select type="single" bind:value={config.app.log_output}>
-              <SelectTrigger id="log-output" class="w-full">
-                <SelectValue>
-                  {config.app.log_output === 'stdout' ? t('settings.logOutputStdout') : t('settings.logOutputFile')}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="file" label={t('settings.logOutputFile')}>{t('settings.logOutputFile')}</SelectItem>
-                <SelectItem value="stdout" label={t('settings.logOutputStdout')}>{t('settings.logOutputStdout')}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          {#if config.app.log_output === 'file'}
-            <div class="space-y-2">
-              <Label for="log-dir">{t('settings.logDir')}</Label>
-              <Input id="log-dir" bind:value={config.app.log_dir} placeholder={t('settings.logDirPlaceholder')} class="font-mono text-xs" />
-              <p class="text-xs text-muted-foreground">{t('settings.logDirHint')}</p>
-            </div>
-            <div class="space-y-2">
-              <Label for="log-max">{t('settings.logMax')}</Label>
-              <Input id="log-max" type="number" min="1" max="1024" bind:value={config.app.log_max_mb} />
-              <p class="text-xs text-muted-foreground">{t('settings.logMaxHint')}</p>
-            </div>
-          {/if}
-        </div>
-
-        <Separator />
-
         <div class="flex items-start justify-between gap-4">
           <div>
             <p class="text-sm font-medium">{t('settings.gifts')}</p>
@@ -262,6 +213,63 @@
             {refreshingGifts ? t('settings.giftsRefreshing') : t('settings.refreshGifts')}
           </Button>
         </div>
+
+        <Separator />
+
+        <div class="space-y-3">
+          <p class="text-sm font-medium">{t('settings.logTitle')}</p>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div class="space-y-2">
+              <div class="flex h-5 items-center">
+                <Label for="log-level">{t('settings.logLevel')}</Label>
+              </div>
+              <Select type="single" bind:value={config.app.loglevel}>
+                <SelectTrigger id="log-level" class="w-full">
+                  <SelectValue>{logLevelLabel(config.app.loglevel)}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="debug" label={t('settings.logLevelDebug')}>{t('settings.logLevelDebug')}</SelectItem>
+                  <SelectItem value="info" label={t('settings.logLevelInfo')}>{t('settings.logLevelInfo')}</SelectItem>
+                  <SelectItem value="warn" label={t('settings.logLevelWarn')}>{t('settings.logLevelWarn')}</SelectItem>
+                  <SelectItem value="error" label={t('settings.logLevelError')}>{t('settings.logLevelError')}</SelectItem>
+                </SelectContent>
+              </Select>
+              <p class="text-xs text-muted-foreground">{t('settings.logLevelHint')}</p>
+            </div>
+            <div class="space-y-2">
+              <div class="flex h-5 items-center gap-2">
+                <Label for="log-output">{t('settings.logOutput')}</Label>
+                {@render restartBadge()}
+              </div>
+              <Select type="single" bind:value={config.app.log_output}>
+                <SelectTrigger id="log-output" class="w-full">
+                  <SelectValue>
+                    {config.app.log_output === 'stdout' ? t('settings.logOutputStdout') : t('settings.logOutputFile')}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="file" label={t('settings.logOutputFile')}>{t('settings.logOutputFile')}</SelectItem>
+                  <SelectItem value="stdout" label={t('settings.logOutputStdout')}>{t('settings.logOutputStdout')}</SelectItem>
+                </SelectContent>
+              </Select>
+              <p class="text-xs text-muted-foreground">{t('settings.logOutputHint')}</p>
+            </div>
+          </div>
+          {#if config.app.log_output === 'file'}
+            <div class="grid gap-4 sm:grid-cols-2">
+              <div class="space-y-2">
+                <Label for="log-dir">{t('settings.logDir')}</Label>
+                <Input id="log-dir" bind:value={config.app.log_dir} placeholder={t('settings.logDirPlaceholder')} class="font-mono text-xs" />
+                <p class="text-xs text-muted-foreground">{t('settings.logDirHint')}</p>
+              </div>
+              <div class="space-y-2">
+                <Label for="log-max">{t('settings.logMax')}</Label>
+                <Input id="log-max" type="number" min="1" max="1024" bind:value={config.app.log_max_mb} />
+                <p class="text-xs text-muted-foreground">{t('settings.logMaxHint')}</p>
+              </div>
+            </div>
+          {/if}
+        </div>
       </CardContent>
     </Card>
   </TabsContent>
@@ -273,26 +281,32 @@
         <CardDescription>{t('settings.connectionHint')}</CardDescription>
       </CardHeader>
       <CardContent class="space-y-4">
-        <Badge variant="outline" class="w-fit">{t('settings.restartBadge')}</Badge>
-
         <div class="grid gap-3 sm:grid-cols-[1fr_170px]">
           <div class="space-y-2">
-            <Label for="server-host">{t('settings.host')}</Label>
+            <div class="flex h-5 items-center gap-2">
+              <Label for="server-host">{t('settings.host')}</Label>
+              {@render restartBadge()}
+            </div>
             <Input id="server-host" bind:value={config.server.host} class="font-mono" />
           </div>
           <div class="space-y-2">
-            <Label for="server-port">{t('settings.port')}</Label>
+            <div class="flex h-5 items-center">
+              <Label for="server-port">{t('settings.port')}</Label>
+            </div>
             <Input id="server-port" type="number" min="1" max="65535" bind:value={config.server.port} />
           </div>
         </div>
-        <p class="text-xs text-muted-foreground">{t('settings.hostHint')} {t('settings.portHint')}</p>
+        <p class="text-xs text-muted-foreground">{t('settings.hostHint')}</p>
 
         <Separator />
 
         <div class="space-y-3">
           <div class="space-y-1">
             <div class="flex items-center gap-4">
-              <p class="text-sm font-medium">{t('settings.httpsTitle')}</p>
+              <div class="flex h-5 items-center gap-2">
+                <p class="text-sm font-medium">{t('settings.httpsTitle')}</p>
+                {@render restartBadge()}
+              </div>
               <Switch bind:checked={config.server.https} aria-label={t('settings.httpsEnabled')} />
             </div>
             <p class="text-xs text-muted-foreground">{t('settings.httpsHint')}</p>
@@ -359,7 +373,10 @@
         <Separator />
 
         <div class="space-y-2">
-          <p class="text-sm font-medium">{t('settings.proxyTitle')}</p>
+          <div class="flex h-5 items-center gap-2">
+            <p class="text-sm font-medium">{t('settings.proxyTitle')}</p>
+            {@render restartBadge()}
+          </div>
           <Label for="trusted-proxies">{t('settings.trustedProxies')}</Label>
           <Input
             id="trusted-proxies"

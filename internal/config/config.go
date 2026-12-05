@@ -104,10 +104,8 @@ type DemoConfig struct {
 }
 
 type MiddlewareConfig struct {
-	ReorderWindowMS   int `toml:"reorder_window_ms" json:"reorder_window_ms"`
-	HistorySize       int `toml:"history_size" json:"history_size"`
-	PresentTTLSeconds int `toml:"present_ttl_seconds" json:"present_ttl_seconds"`
-	PresentLimit      int `toml:"present_limit" json:"present_limit"`
+	ReorderWindowMS int `toml:"reorder_window_ms" json:"reorder_window_ms"`
+	HistorySize     int `toml:"history_size" json:"history_size"`
 }
 
 type ConsumersConfig struct {
@@ -117,16 +115,18 @@ type ConsumersConfig struct {
 }
 
 type WebConfig struct {
-	Enabled     bool                       `toml:"enabled" json:"enabled"`
-	Theme       string                     `toml:"theme" json:"theme"` // auto | light | dark
-	MaxMessages int                        `toml:"max_messages" json:"max_messages"`
-	ShowPresent bool                       `toml:"show_present" json:"show_present"`
-	FontSize    int                        `toml:"font_size" json:"font_size"`
-	Animation   bool                       `toml:"animation" json:"animation"`
-	Compact     bool                       `toml:"compact" json:"compact"`
-	KeepHistory bool                       `toml:"keep_history" json:"keep_history"`
-	Filters     map[string]map[string]bool `toml:"filters" json:"filters"`
-	Highlight   WebHighlightConfig         `toml:"highlight" json:"highlight"`
+	Enabled           bool                       `toml:"enabled" json:"enabled"`
+	Theme             string                     `toml:"theme" json:"theme"` // auto | light | dark
+	MaxMessages       int                        `toml:"max_messages" json:"max_messages"`
+	ShowPresent       bool                       `toml:"show_present" json:"show_present"`
+	PresentTTLSeconds int                        `toml:"present_ttl_seconds" json:"present_ttl_seconds"`
+	PresentLimit      int                        `toml:"present_limit" json:"present_limit"`
+	FontSize          int                        `toml:"font_size" json:"font_size"`
+	Animation         bool                       `toml:"animation" json:"animation"`
+	Compact           bool                       `toml:"compact" json:"compact"`
+	KeepHistory       bool                       `toml:"keep_history" json:"keep_history"`
+	Filters           map[string]map[string]bool `toml:"filters" json:"filters"`
+	Highlight         WebHighlightConfig         `toml:"highlight" json:"highlight"`
 }
 
 // WebHighlightConfig controls the persistent right-hand highlight panel.
@@ -199,7 +199,6 @@ type WebhookRule struct {
 
 type BrowserConfig struct {
 	Executable     string `toml:"executable" json:"executable"`
-	UserDataDir    string `toml:"user_data_dir" json:"user_data_dir"`
 	LoginTimeoutMS int    `toml:"login_timeout_ms" json:"login_timeout_ms"`
 	DebugPort      int    `toml:"debug_port" json:"debug_port"`
 }
@@ -256,20 +255,20 @@ func Default() Config {
 			Demo: DemoConfig{IntervalSeconds: 5},
 		},
 		Middleware: MiddlewareConfig{
-			ReorderWindowMS:   30,
-			HistorySize:       200,
-			PresentTTLSeconds: 900,
-			PresentLimit:      50,
+			ReorderWindowMS: 30,
+			HistorySize:     200,
 		},
 		Consumers: ConsumersConfig{
 			Web: WebConfig{
-				Enabled:     true,
-				Theme:       "auto",
-				MaxMessages: 60,
-				ShowPresent: true,
-				FontSize:    18,
-				Animation:   true,
-				Filters:     defaultFilters(),
+				Enabled:           true,
+				Theme:             "auto",
+				MaxMessages:       60,
+				ShowPresent:       true,
+				PresentTTLSeconds: 900,
+				PresentLimit:      50,
+				FontSize:          18,
+				Animation:         true,
+				Filters:           defaultFilters(),
 				Highlight: WebHighlightConfig{
 					History: webHighlightHistoryDefault,
 					Rules:   []WebHighlightRule{},
@@ -583,11 +582,11 @@ func normalize(cfg *Config) {
 	if cfg.Middleware.HistorySize <= 0 {
 		cfg.Middleware.HistorySize = 200
 	}
-	if cfg.Middleware.PresentTTLSeconds <= 0 {
-		cfg.Middleware.PresentTTLSeconds = 900
+	if cfg.Consumers.Web.PresentTTLSeconds <= 0 {
+		cfg.Consumers.Web.PresentTTLSeconds = 900
 	}
-	if cfg.Middleware.PresentLimit <= 0 {
-		cfg.Middleware.PresentLimit = 50
+	if cfg.Consumers.Web.PresentLimit <= 0 {
+		cfg.Consumers.Web.PresentLimit = 50
 	}
 	if cfg.Consumers.Web.MaxMessages <= 0 {
 		cfg.Consumers.Web.MaxMessages = 60

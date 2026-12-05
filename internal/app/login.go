@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -10,6 +11,26 @@ import (
 	"ohmykreee/live-rechat/internal/browser"
 	"ohmykreee/live-rechat/internal/config"
 )
+
+// cleanupBrowserProfiles removes old per-login profiles. A fresh profile keeps
+// user extensions and previous sessions out of the login browser.
+func cleanupBrowserProfiles(dataDir string) {
+	entries, err := os.ReadDir(dataDir)
+	if err != nil {
+		return
+	}
+	cutoff := time.Now().Add(-7 * 24 * time.Hour)
+	for _, entry := range entries {
+		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), "browser-profile-") {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || info.ModTime().After(cutoff) {
+			continue
+		}
+		_ = os.RemoveAll(filepath.Join(dataDir, entry.Name()))
+	}
+}
 
 // CaptureLogin opens a dedicated browser profile, waits for the user to finish
 // logging in, then stores the resulting cookies in the TOML configuration.
@@ -37,9 +58,10 @@ func (a *App) CaptureLogin(ctx context.Context, platform string) error {
 	if timeout <= 0 {
 		timeout = 2 * time.Minute
 	}
-	profile := strings.TrimSpace(cfg.Browser.UserDataDir)
-	if profile == "" {
-		profile = filepath.Join(rt.DataDir, "browser-profile")
+	cleanupBrowserProfiles(rt.DataDir)
+	profile, err := os.MkdirTemp(rt.DataDir, "browser-profile-")
+	if err != nil {
+		return fmt.Errorf("无法创建浏览器资料目录：%w", err)
 	}
 	controller := browser.New(a.logger)
 	cookie, err := controller.CaptureCookies(ctx, browser.Options{

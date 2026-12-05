@@ -24,6 +24,7 @@ type Consumer struct {
 	highlights     []domain.Message
 	highlightRules []compiledHighlightRule
 	highlightOn    bool
+	presence       *PresenceTracker
 	present        []domain.Present
 	stats          []domain.RoomStats
 	clients        map[*client]struct{}
@@ -74,10 +75,16 @@ func New(cfg config.WebConfig, logger *slog.Logger) *Consumer {
 		highlights:     []domain.Message{},
 		highlightRules: compileHighlightRules(cfg.Highlight.Rules),
 		highlightOn:    cfg.Highlight.Enabled && highlightActive(cfg.Highlight.Rules),
+		presence:       NewPresenceTracker(time.Duration(cfg.PresentTTLSeconds)*time.Second, cfg.PresentLimit),
 		present:        []domain.Present{},
 		stats:          []domain.RoomStats{},
 		clients:        map[*client]struct{}{},
 	}
+}
+
+// Presence returns the present-list tracker owned by the web consumer.
+func (c *Consumer) Presence() *PresenceTracker {
+	return c.presence
 }
 
 func (c *Consumer) Consume(message domain.Message) {
@@ -124,6 +131,9 @@ func (c *Consumer) Apply(cfg config.WebConfig) {
 		previous.Highlight.Enabled != cfg.Highlight.Enabled ||
 		!reflect.DeepEqual(previous.Highlight.Rules, cfg.Highlight.Rules)
 	c.cfg = cfg
+	c.presence.Configure(time.Duration(cfg.PresentTTLSeconds)*time.Second, cfg.PresentLimit)
+	c.present = c.presence.Snapshot()
+	c.stats = c.presence.Stats()
 	c.highlightOn = cfg.Highlight.Enabled && highlightActive(cfg.Highlight.Rules)
 	c.highlightRules = compileHighlightRules(cfg.Highlight.Rules)
 	if reset {

@@ -1,4 +1,4 @@
-package pipeline
+package web
 
 import (
 	"sort"
@@ -193,4 +193,17 @@ func (p *PresenceTracker) Count() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return len(p.items)
+}
+
+func platformColor(platform string) string {
+	switch platform {
+	case domain.PlatformBilibili:
+		return "#7DCBFF"
+	case domain.PlatformKuaishou:
+		return "#FFC857"
+	case domain.PlatformDemo:
+		return "#C4A7FF"
+	default:
+		return "#E5E7EB"
+	}
 }

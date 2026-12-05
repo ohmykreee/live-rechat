@@ -46,8 +46,6 @@ export interface AppConfig {
   middleware: {
     reorder_window_ms: number;
     history_size: number;
-    present_ttl_seconds: number;
-    present_limit: number;
   };
   consumers: {
     web: {
@@ -55,6 +53,8 @@ export interface AppConfig {
       theme: ThemePreference;
       max_messages: number;
       show_present: boolean;
+      present_ttl_seconds: number;
+      present_limit: number;
       font_size: number;
       animation: boolean;
       compact: boolean;
@@ -72,7 +72,6 @@ export interface AppConfig {
   };
   browser: {
     executable: string;
-    user_data_dir: string;
     login_timeout_ms: number;
     debug_port: number;
   };

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Circle from '@lucide/svelte/icons/circle';
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import LogIn from '@lucide/svelte/icons/log-in';
@@ -10,7 +11,7 @@
   import { cn, shortTime } from '$lib/utils';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
-  import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
+  import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
   import { Input } from '$lib/components/ui/input';
   import { Label } from '$lib/components/ui/label';
   import { Switch } from '$lib/components/ui/switch';
@@ -34,6 +35,23 @@
     (liveState?.sources ?? []).filter((source) => source.id === 'bilibili' || source.id === 'kuaishou')
   );
   const riskSources = $derived(visibleSources.filter((source) => source.risk_control));
+  const bilibiliLoggedIn = $derived(config.sources.bilibili.cookie.trim() !== '');
+  const kuaishouLoggedIn = $derived(config.sources.kuaishou.cookie.trim() !== '');
+  const bilibiliStatus = $derived(platformStatus('bilibili'));
+  const kuaishouStatus = $derived(platformStatus('kuaishou'));
+
+  function platformStatus(id: 'bilibili' | 'kuaishou'): { dot: string; label: string } {
+    if (!config.sources[id].enabled) {
+      return { dot: 'bg-muted-foreground/40', label: t('status.disabled') };
+    }
+    const source = liveState?.sources.find((item) => item.id === id);
+    if (source?.state === 'online') {
+      return { dot: 'bg-[var(--success)]', label: t('status.online') };
+    }
+    const key = source?.state ? `status.${source.state}` : 'status.error';
+    const label = t(key);
+    return { dot: 'bg-destructive', label: label === key ? t('status.error') : label };
+  }
 
   function methodLabel(source: SourceStatus): string {
     const key = `method.${source.platform}.${source.method}`;
@@ -76,10 +94,12 @@
       <TabsTrigger value="bilibili" class="flex-none gap-2 px-3">
         <PlatformIcon platform="bilibili" />
         {t('platform.bilibili')}
+        <span class={cn('size-2 rounded-full', bilibiliStatus.dot)} role="img" aria-label={bilibiliStatus.label} title={bilibiliStatus.label}></span>
       </TabsTrigger>
       <TabsTrigger value="kuaishou" class="flex-none gap-2 px-3">
         <PlatformIcon platform="kuaishou" />
         {t('platform.kuaishou')}
+        <span class={cn('size-2 rounded-full', kuaishouStatus.dot)} role="img" aria-label={kuaishouStatus.label} title={kuaishouStatus.label}></span>
       </TabsTrigger>
     </TabsList>
 
@@ -93,49 +113,25 @@
             </div>
             <CardDescription>{t('input.bilibili.description')}</CardDescription>
           </div>
+          <CardAction>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!config.sources.bilibili.enabled || restarting === 'bilibili'}
+              onclick={() => void restart('bilibili')}
+            >
+              {#if restarting === 'bilibili'}<LoaderCircle class="size-3.5 animate-spin" />{:else}<RefreshCw class="size-3.5" />{/if}
+              {t('common.restartSource')}
+            </Button>
+          </CardAction>
         </CardHeader>
         <CardContent class="space-y-5">
-          <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-2">
-            <div class="flex flex-wrap items-center gap-2">
-              {#if config.sources.bilibili.enabled}
-                <SourceStatusBadge
-                  status={liveState?.sources.find((source) => source.id === 'bilibili') ?? {
-                    id: 'bilibili',
-                    platform: 'bilibili',
-                    method: config.sources.bilibili.method,
-                    state: 'connecting',
-                    since: new Date().toISOString(),
-                    attempts: 0
-                  }}
-                />
-              {:else}
-                <Badge variant="outline">{t('status.disabled')}</Badge>
-              {/if}
-              <Badge variant="secondary">{t(`method.bilibili.${config.sources.bilibili.method}`)}</Badge>
-            </div>
-            <div class="flex items-center gap-2">
-              <Button variant="outline" size="sm" disabled={loginPending !== ''} onclick={() => void onLogin('bilibili')}>
-                {#if loginPending === 'bilibili'}<LoaderCircle class="size-3.5 animate-spin" />{:else}<LogIn class="size-3.5" />{/if}
-                {t('common.login')}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!config.sources.bilibili.enabled || restarting === 'bilibili'}
-                onclick={() => void restart('bilibili')}
-              >
-                {#if restarting === 'bilibili'}<LoaderCircle class="size-3.5 animate-spin" />{:else}<RefreshCw class="size-3.5" />{/if}
-                {t('common.restartSource')}
-              </Button>
-            </div>
-          </div>
-
           <div class="space-y-2">
             <Label>{t('input.bilibili.method')}</Label>
             <div class="grid gap-2 sm:grid-cols-2">
               {#each [
-                { value: 'web', title: t('input.bilibili.methodWeb'), hint: t('input.bilibili.methodWebHint') },
-                { value: 'official', title: t('input.bilibili.methodOfficial'), hint: t('input.bilibili.methodOfficialHint') }
+                { value: 'official', title: t('input.bilibili.methodOfficial'), hint: t('input.bilibili.methodOfficialHint') },
+                { value: 'web', title: t('input.bilibili.methodWeb'), hint: t('input.bilibili.methodWebHint') }
               ] as method}
                 <button
                   type="button"
@@ -150,6 +146,18 @@
                 </button>
               {/each}
             </div>
+            {#if config.sources.bilibili.method === 'web'}
+              <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-2">
+                <Badge variant={bilibiliLoggedIn ? 'secondary' : 'outline'} class={bilibiliLoggedIn ? 'text-[var(--success)]' : ''}>
+                  {#if bilibiliLoggedIn}<Circle class="fill-current" />{:else}<Circle />{/if}
+                  {bilibiliLoggedIn ? t('common.loggedIn') : t('common.loggedOut')}
+                </Badge>
+                <Button variant="outline" size="sm" disabled={loginPending !== ''} onclick={() => void onLogin('bilibili')}>
+                  {#if loginPending === 'bilibili'}<LoaderCircle class="size-3.5 animate-spin" />{:else}<LogIn class="size-3.5" />{/if}
+                  {bilibiliLoggedIn ? t('common.relogin') : t('common.login')}
+                </Button>
+              </div>
+            {/if}
           </div>
 
           {#if config.sources.bilibili.method === 'web'}
@@ -206,49 +214,25 @@
             </div>
             <CardDescription>{t('input.kuaishou.description')}</CardDescription>
           </div>
+          <CardAction>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!config.sources.kuaishou.enabled || restarting === 'kuaishou'}
+              onclick={() => void restart('kuaishou')}
+            >
+              {#if restarting === 'kuaishou'}<LoaderCircle class="size-3.5 animate-spin" />{:else}<RefreshCw class="size-3.5" />{/if}
+              {t('common.restartSource')}
+            </Button>
+          </CardAction>
         </CardHeader>
         <CardContent class="space-y-5">
-          <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-2">
-            <div class="flex flex-wrap items-center gap-2">
-              {#if config.sources.kuaishou.enabled}
-                <SourceStatusBadge
-                  status={liveState?.sources.find((source) => source.id === 'kuaishou') ?? {
-                    id: 'kuaishou',
-                    platform: 'kuaishou',
-                    method: config.sources.kuaishou.method,
-                    state: 'connecting',
-                    since: new Date().toISOString(),
-                    attempts: 0
-                  }}
-                />
-              {:else}
-                <Badge variant="outline">{t('status.disabled')}</Badge>
-              {/if}
-              <Badge variant="secondary">{t(`method.kuaishou.${config.sources.kuaishou.method}`)}</Badge>
-            </div>
-            <div class="flex items-center gap-2">
-              <Button variant="outline" size="sm" disabled={loginPending !== ''} onclick={() => void onLogin('kuaishou')}>
-                {#if loginPending === 'kuaishou'}<LoaderCircle class="size-3.5 animate-spin" />{:else}<LogIn class="size-3.5" />{/if}
-                {t('common.login')}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!config.sources.kuaishou.enabled || restarting === 'kuaishou'}
-                onclick={() => void restart('kuaishou')}
-              >
-                {#if restarting === 'kuaishou'}<LoaderCircle class="size-3.5 animate-spin" />{:else}<RefreshCw class="size-3.5" />{/if}
-                {t('common.restartSource')}
-              </Button>
-            </div>
-          </div>
-
           <div class="space-y-2">
             <Label>{t('input.kuaishou.method')}</Label>
             <div class="grid gap-2 sm:grid-cols-2">
               {#each [
-                { value: 'web', title: t('input.kuaishou.methodWeb'), hint: t('input.kuaishou.methodWebHint') },
-                { value: 'relay', title: t('input.kuaishou.methodRelay'), hint: t('input.kuaishou.methodRelayHint') }
+                { value: 'relay', title: t('input.kuaishou.methodRelay'), hint: t('input.kuaishou.methodRelayHint') },
+                { value: 'web', title: t('input.kuaishou.methodWeb'), hint: t('input.kuaishou.methodWebHint') }
               ] as method}
                 <button
                   type="button"
@@ -263,6 +247,18 @@
                 </button>
               {/each}
             </div>
+            {#if config.sources.kuaishou.method === 'web'}
+              <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-2">
+                <Badge variant={kuaishouLoggedIn ? 'secondary' : 'outline'} class={kuaishouLoggedIn ? 'text-[var(--success)]' : ''}>
+                  {#if kuaishouLoggedIn}<Circle class="fill-current" />{:else}<Circle />{/if}
+                  {kuaishouLoggedIn ? t('common.loggedIn') : t('common.loggedOut')}
+                </Badge>
+                <Button variant="outline" size="sm" disabled={loginPending !== ''} onclick={() => void onLogin('kuaishou')}>
+                  {#if loginPending === 'kuaishou'}<LoaderCircle class="size-3.5 animate-spin" />{:else}<LogIn class="size-3.5" />{/if}
+                  {kuaishouLoggedIn ? t('common.relogin') : t('common.login')}
+                </Button>
+              </div>
+            {/if}
           </div>
 
           {#if config.sources.kuaishou.method === 'web'}

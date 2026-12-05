@@ -19,6 +19,17 @@ type Sink interface {
 	PresenceChanged(present []domain.Present, stats []domain.RoomStats)
 }
 
+// Presence is implemented by the web consumer, which owns the present list.
+type Presence interface {
+	Enter(platform string, user domain.User, mapping *domain.Mapping, label string) bool
+	Touch(platform string, user domain.User) bool
+	UpdateStats(platform string, stats domain.RoomStats) bool
+	Expire(now time.Time) bool
+	Snapshot() []domain.Present
+	Stats() []domain.RoomStats
+	Count() int
+}
+
 type inbound struct {
 	event   domain.Event
 	arrival uint64
@@ -51,7 +62,7 @@ type Engine struct {
 	historyMu sync.RWMutex
 	history   []domain.Message
 
-	presence *PresenceTracker
+	presence Presence
 
 	metricsMu      sync.Mutex
 	totalIn        uint64
@@ -63,7 +74,7 @@ type Engine struct {
 }
 
 // NewEngine creates a middle layer. Call Start once before emitting events.
-func NewEngine(repo *store.Store, historySize int, window time.Duration, presentTTL time.Duration, presentLimit int, logger *slog.Logger) *Engine {
+func NewEngine(repo *store.Store, historySize int, window time.Duration, presence Presence, logger *slog.Logger) *Engine {
 	if historySize <= 0 {
 		historySize = 200
 	}
@@ -82,7 +93,7 @@ func NewEngine(repo *store.Store, historySize int, window time.Duration, present
 		mappingCache:   map[string]domain.Mapping{},
 		sinks:          map[string]Sink{},
 		history:        make([]domain.Message, 0, historySize),
-		presence:       NewPresenceTracker(presentTTL, presentLimit),
+		presence:       presence,
 		kindCounts:     map[string]uint64{},
 		platformCounts: map[string]uint64{},
 	}

@@ -201,8 +201,8 @@ func (e *Engine) InvalidateMappingCache() {
 	e.cacheMu.Unlock()
 }
 
-// SetConfig updates ordering/history/presence limits live.
-func (e *Engine) SetConfig(reorderWindow time.Duration, historySize int, presentTTL time.Duration, presentLimit int) {
+// SetConfig updates ordering and history limits live.
+func (e *Engine) SetConfig(reorderWindow time.Duration, historySize int) {
 	e.settingsMu.Lock()
 	if reorderWindow >= 0 {
 		e.window = reorderWindow
@@ -211,7 +211,6 @@ func (e *Engine) SetConfig(reorderWindow time.Duration, historySize int, present
 		e.historySize = historySize
 	}
 	e.settingsMu.Unlock()
-	e.presence.Configure(presentTTL, presentLimit)
 	e.historyMu.Lock()
 	e.settingsMu.RLock()
 	limit := e.historySize

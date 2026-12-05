@@ -28,14 +28,14 @@ Go 入口在 `main.go`，装配代码在 `internal/app`，HTTP 路由在 `intern
 2. 所有事件（含普通弹幕）以 `(platform, kind, source_id)` 查询/创建持久化消息样式。普通弹幕使用 `chat` 键和内置样式。
 3. 样式包含唯一名称、`#RRGGBB` 颜色和显示模板。礼物目录从平台接口获取并预建样式；下架礼物保留，已存在的 ID 不因刷新改变。
 4. 渲染显示文字，合并金额/数量/平台信息到 `metadata`，生成 `domain.Message`。
-5. 进场和身份事件更新在场名单；带 `metadata.presence_snapshot=true` 的事件只更新在场，不产生消息。
+5. 进场和身份事件通过网页消费层持有的在场跟踪器更新在场名单；带 `metadata.presence_snapshot=true` 的事件只更新在场，不产生消息。
 6. 保留最近 `history_size` 条完整消息，然后把消息按顺序推给已注册的消费层。
 
 消息样式更新后只重新加载样式缓存，不回写历史消息。
 
 ### 消费层
 
-- `internal/consumer/web` 是网页消费层，负责过滤、历史内存、右侧醒目消息匹配、房间在线统计、WebSocket 快照和广播。过滤只影响网页，不影响 OSC 和 Webhook。
+- `internal/consumer/web` 是网页消费层，负责过滤、历史内存、在场名单与配置、右侧醒目消息匹配、房间在线统计、WebSocket 快照和广播。在场跟踪器在 `internal/consumer/web/presence.go`，中间层通过 `pipeline.Presence` 接口调用。过滤只影响网页，不影响 OSC 和 Webhook。
 - `internal/consumer/osc` 独立消费每条消息并匹配规则。发送目标 / 规则变化通过 `Apply` 热更新；停用后关闭套接字。
 - `internal/consumer/webhook` 独立消费每条消息并匹配规则，把完整消息 JSON POST 到规则填写的地址，格式见 [webhook.md](webhook.md)。推送走独立队列异步发送，配置页可查看送达、失败、排队和跳过数量；队列满时丢弃新消息，失败不自动重试。地址为空或不是 http/https 时 `Apply` 拒绝更新并保留原规则。
 - 规则匹配的公共字段（平台、类型、样式、金额、内容正则）在 `internal/matcher` 中实现，网页醒目区、OSC 与 Webhook 共用同一套语义。

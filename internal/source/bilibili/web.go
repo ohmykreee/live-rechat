@@ -152,7 +152,7 @@ func (s *Source) runWeb(ctx context.Context, rt source.Runtime) error {
 	if err := write(1, opAuth, join); err != nil {
 		return errors.New("无法完成B站弹幕认证，请稍后重试")
 	}
-	rt.Connected(fmt.Sprintf("已连接 B 站直播间 %d（网页登录）", roomID))
+	rt.Connected(fmt.Sprintf("已连接 B 站直播间 %d（直连直播间）", roomID))
 	s.logger.Info("B站网页弹幕已连接", "room", roomID, "host", host.Host)
 
 	closeDone := make(chan struct{})

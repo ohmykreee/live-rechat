@@ -36,7 +36,7 @@ database_path = ""
 
 [sources.bilibili]
 enabled = false
-# web：直播间连接；official：主播身份码。
+# web：直连直播间；official：主播身份码。
 method = "web"
 room_id = ""
 # 可选。遇到消息读取受限时，可在设置页的“直播平台”中登录获取。
@@ -49,7 +49,7 @@ user_agent = ""
 
 [sources.kuaishou]
 enabled = false
-# web：直接连接；relay：接收转发服务。
+# web：直连直播间；relay：接收转发服务。
 method = "web"
 room = ""
 cookie = ""
@@ -59,9 +59,8 @@ relay_token = ""
 [middleware]
 # 多平台消息同时到达时，等待多久再按时间排序（毫秒）。
 reorder_window_ms = 30
+# 软件保存的最近消息条数。
 history_size = 200
-present_ttl_seconds = 900
-present_limit = 50
 
 [consumers.web]
 enabled = true
@@ -69,6 +68,10 @@ enabled = true
 theme = "auto"
 max_messages = 60
 show_present = true
+# 观众最后一次出现后，超过这个秒数就从在场名单移除。
+present_ttl_seconds = 900
+# 在场名单最多保留的人数，超出时优先保留最近出现的人。
+present_limit = 50
 font_size = 18
 animation = true
 compact = false
@@ -149,9 +152,7 @@ max_amount = 0
 url = "https://example.com/live-rechat/webhook"
 
 [browser]
-# 留空时自动寻找 Chrome 或 Edge。
+# 留空时优先使用默认浏览器，其次 Chrome、Edge。
 executable = ""
-# 留空时保存在数据目录中，用于记住登录状态。
-user_data_dir = ""
 login_timeout_ms = 120000
 debug_port = 9333

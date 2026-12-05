@@ -670,14 +670,17 @@
       <TabsTrigger value="web" class="flex-none gap-2 px-3">
         <MessagesSquare class="size-3.5" />
         {t('consumers.web.title')}
+        <span class={cn('size-2 rounded-full', config.consumers.web.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={config.consumers.web.enabled ? t('common.enabled') : t('status.disabled')} title={config.consumers.web.enabled ? t('common.enabled') : t('status.disabled')}></span>
       </TabsTrigger>
       <TabsTrigger value="vrchat" class="flex-none gap-2 px-3">
         <Gamepad2 class="size-3.5" />
         {t('consumers.osc.title')}
+        <span class={cn('size-2 rounded-full', config.consumers.osc.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={config.consumers.osc.enabled ? t('common.enabled') : t('status.disabled')} title={config.consumers.osc.enabled ? t('common.enabled') : t('status.disabled')}></span>
       </TabsTrigger>
       <TabsTrigger value="webhook" class="flex-none gap-2 px-3">
         <Webhook class="size-3.5" />
         {t('consumers.webhook.title')}
+        <span class={cn('size-2 rounded-full', config.consumers.webhook.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={config.consumers.webhook.enabled ? t('common.enabled') : t('status.disabled')} title={config.consumers.webhook.enabled ? t('common.enabled') : t('status.disabled')}></span>
       </TabsTrigger>
     </TabsList>
 
@@ -693,50 +696,65 @@
           </div>
         </CardHeader>
         <CardContent class="space-y-5">
-          <div class="grid gap-3 sm:grid-cols-[1fr_320px] sm:items-center">
-            <div>
-              <p class="text-sm font-medium">{t('consumers.web.themeTitle')}</p>
-              <p class="mt-0.5 text-xs text-muted-foreground">{t('consumers.web.themeHint')}</p>
+          <div class="space-y-4 rounded-lg border p-4">
+            <div class="grid gap-3 sm:grid-cols-[1fr_320px] sm:items-center">
+              <div>
+                <p class="text-sm font-medium">{t('consumers.web.themeTitle')}</p>
+                <p class="mt-0.5 text-xs text-muted-foreground">{t('consumers.web.themeHint')}</p>
+              </div>
+              <ThemeSelect bind:value={config.consumers.web.theme} label={t('consumers.web.themeTitle')} />
             </div>
-            <ThemeSelect bind:value={config.consumers.web.theme} label={t('consumers.web.themeTitle')} />
+
+            <div class="grid gap-4 sm:grid-cols-2">
+              <div class="space-y-3">
+                <div class="space-y-2">
+                  <Label for="web-max">{t('consumers.web.maxMessages')}</Label>
+                  <Input id="web-max" type="number" min="5" max="500" bind:value={config.consumers.web.max_messages} />
+                  <p class="text-xs text-muted-foreground">{t('consumers.web.maxMessagesHint')}</p>
+                </div>
+                <div class="space-y-2">
+                  <Label for="web-font">{t('consumers.web.fontSize')}</Label>
+                  <Input id="web-font" type="number" min="10" max="48" bind:value={config.consumers.web.font_size} />
+                  <p class="text-xs text-muted-foreground">{t('consumers.web.fontSizeHint')}</p>
+                </div>
+                <div class="flex items-center gap-4">
+                  <span class="text-sm">{t('consumers.web.animation')}</span>
+                  <Switch bind:checked={config.consumers.web.animation} aria-label={t('consumers.web.animation')} />
+                </div>
+                <div class="flex items-center gap-4">
+                  <span class="text-sm">{t('consumers.web.compact')}</span>
+                  <Switch bind:checked={config.consumers.web.compact} aria-label={t('consumers.web.compact')} />
+                </div>
+              </div>
+              <div class="space-y-3">
+                <div class="flex items-center gap-4">
+                  <span class="text-sm">{t('consumers.web.showPresent')}</span>
+                  <Switch bind:checked={config.consumers.web.show_present} aria-label={t('consumers.web.showPresent')} />
+                </div>
+                <div class="space-y-2">
+                  <Label for="web-present-ttl">{t('consumers.web.presentTtl')}</Label>
+                  <Input id="web-present-ttl" type="number" min="30" max="86400" bind:value={config.consumers.web.present_ttl_seconds} />
+                  <p class="text-xs text-muted-foreground">{t('consumers.web.presentTtlHint')}</p>
+                </div>
+                <div class="space-y-2">
+                  <Label for="web-present-limit">{t('consumers.web.presentLimit')}</Label>
+                  <Input id="web-present-limit" type="number" min="1" max="500" bind:value={config.consumers.web.present_limit} />
+                  <p class="text-xs text-muted-foreground">{t('consumers.web.presentLimitHint')}</p>
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div class="space-y-2">
-              <Label for="web-max">{t('consumers.web.maxMessages')}</Label>
-              <Input id="web-max" type="number" min="5" max="500" bind:value={config.consumers.web.max_messages} />
-              <p class="text-xs text-muted-foreground">{t('consumers.web.maxMessagesHint')}</p>
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
+            <div class="min-w-0 flex-1 space-y-1.5">
+              <p class="text-sm font-medium">{t('consumers.web.linkTitle')}</p>
+              <p class="text-xs text-muted-foreground">{t('consumers.web.linkHint')}</p>
+              <code class="block break-all font-mono text-[11px] text-muted-foreground">{overlayURL}</code>
             </div>
-            <div class="space-y-2">
-              <Label for="web-font">{t('consumers.web.fontSize')}</Label>
-              <Input id="web-font" type="number" min="10" max="48" bind:value={config.consumers.web.font_size} />
-              <p class="text-xs text-muted-foreground">{t('consumers.web.fontSizeHint')}</p>
-            </div>
-            <div class="flex flex-col justify-center gap-3 rounded-lg border p-3">
-              <div class="flex items-center justify-between gap-4">
-                <span class="text-sm">{t('consumers.web.showPresent')}</span>
-                <Switch bind:checked={config.consumers.web.show_present} aria-label={t('consumers.web.showPresent')} />
-              </div>
-              <div class="flex items-center justify-between gap-4">
-                <span class="text-sm">{t('consumers.web.animation')}</span>
-                <Switch bind:checked={config.consumers.web.animation} aria-label={t('consumers.web.animation')} />
-              </div>
-              <div class="flex items-center justify-between gap-4">
-                <span class="text-sm">{t('consumers.web.compact')}</span>
-                <Switch bind:checked={config.consumers.web.compact} aria-label={t('consumers.web.compact')} />
-              </div>
-            </div>
-            <div class="flex flex-col justify-between gap-3 rounded-lg border p-3">
-              <div class="min-w-0 space-y-1.5">
-                <p class="text-sm font-medium">{t('consumers.web.linkTitle')}</p>
-                <p class="text-xs text-muted-foreground">{t('consumers.web.linkHint')}</p>
-                <code class="block break-all font-mono text-[11px] text-muted-foreground">{overlayURL}</code>
-              </div>
-              <Button variant="outline" size="sm" onclick={() => void copyOverlayLink()}>
-                {#if linkCopied}<Check class="size-3.5" />{:else}<Copy class="size-3.5" />{/if}
-                {linkCopied ? t('consumers.web.linkCopied') : t('consumers.web.copyLink')}
-              </Button>
-            </div>
+            <Button variant="outline" size="sm" class="shrink-0" onclick={() => void copyOverlayLink()}>
+              {#if linkCopied}<Check class="size-3.5" />{:else}<Copy class="size-3.5" />{/if}
+              {linkCopied ? t('consumers.web.linkCopied') : t('consumers.web.copyLink')}
+            </Button>
           </div>
 
           <div class="rounded-lg border p-4">
@@ -903,8 +921,7 @@
                 </div>
               {/if}
             </div>
-            <p class="mt-3 text-xs text-muted-foreground">{t('consumers.web.highlightSaveHint')}</p>
-            <p class="mt-1 text-xs text-muted-foreground">{t('common.ruleOrderHint')}</p>
+            <p class="mt-3 text-xs text-muted-foreground">{t('consumers.web.highlightSaveHint')}{t('common.ruleOrderHint')}</p>
           </div>
         </CardContent>
       </Card>
@@ -922,6 +939,15 @@
           </div>
         </CardHeader>
         <CardContent class="space-y-5">
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+            <Badge variant={config.consumers.osc.enabled ? 'secondary' : 'outline'}>
+              {config.consumers.osc.enabled ? t('common.enabled') : t('status.disabled')}
+            </Badge>
+            <span class="font-mono">{oscStatus?.target || `${config.consumers.osc.host}:${config.consumers.osc.port}`}</span>
+            <span>·</span>
+            <span>{t('consumers.osc.sentStatus', { count: oscStatus?.sent ?? 0 })}</span>
+          </div>
+
           <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div class="space-y-2">
               <Label for="osc-host">{t('consumers.osc.host')}</Label>
@@ -940,16 +966,6 @@
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
-            <div class="flex flex-wrap items-center gap-2">
-              <Badge variant={config.consumers.osc.enabled ? 'secondary' : 'outline'}>
-                {config.consumers.osc.enabled ? t('common.enabled') : t('status.disabled')}
-              </Badge>
-              <span class="font-mono text-xs text-muted-foreground">{oscStatus?.target || `${config.consumers.osc.host}:${config.consumers.osc.port}`}</span>
-              <span class="text-xs text-muted-foreground">·</span>
-              <span class="text-xs text-muted-foreground">{t('consumers.osc.sentStatus', { count: oscStatus?.sent ?? 0 })}</span>
-            </div>
-          </div>
           {#if oscStatus?.last_error}
             <p class="rounded-lg border border-destructive/30 px-3 py-2 text-xs text-destructive">
               {t('consumers.osc.lastError', { message: oscStatus.last_error })}
@@ -1086,8 +1102,7 @@
                 {#if dragTargetIndex === rules.length}{@render ruleDropPlaceholder()}{/if}
               </div>
             {/if}
-            <p class="text-xs text-muted-foreground">{t('consumers.osc.saveHint')}</p>
-            <p class="mt-1 text-xs text-muted-foreground">{t('common.ruleOrderHint')}</p>
+            <p class="text-xs text-muted-foreground">{t('consumers.osc.saveHint')}{t('common.ruleOrderHint')}</p>
           </div>
         </CardContent>
       </Card>
@@ -1105,29 +1120,25 @@
           </div>
         </CardHeader>
         <CardContent class="space-y-5">
-          <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div class="space-y-2">
-              <Label for="webhook-timeout">{t('consumers.webhook.timeout')}</Label>
-              <Input id="webhook-timeout" type="number" min="100" max="60000" bind:value={config.consumers.webhook.timeout_ms} />
-              <p class="text-xs text-muted-foreground">{t('consumers.webhook.timeoutHint')}</p>
-            </div>
-            <div class="rounded-lg border bg-muted/40 p-3 sm:col-span-2 lg:col-span-3">
-              <div class="flex flex-wrap items-center gap-2">
-                <Badge variant={config.consumers.webhook.enabled ? 'secondary' : 'outline'}>
-                  {config.consumers.webhook.enabled ? t('common.enabled') : t('status.disabled')}
-                </Badge>
-                <span class="text-xs text-muted-foreground">{t('consumers.webhook.deliveredStatus', { count: webhookStatus?.delivered ?? 0 })}</span>
-                <span class="text-xs text-muted-foreground">·</span>
-                <span class="text-xs text-muted-foreground">{t('consumers.webhook.failedStatus', { count: webhookStatus?.failed ?? 0 })}</span>
-                <span class="text-xs text-muted-foreground">·</span>
-                <span class="text-xs text-muted-foreground">{t('consumers.webhook.queuedStatus', { count: webhookStatus?.queued ?? 0 })}</span>
-                {#if (webhookStatus?.dropped ?? 0) > 0}
-                  <span class="text-xs text-muted-foreground">·</span>
-                  <span class="text-xs text-destructive">{t('consumers.webhook.droppedStatus', { count: webhookStatus?.dropped ?? 0 })}</span>
-                {/if}
-              </div>
-              <p class="mt-2 text-xs text-muted-foreground">{t('consumers.webhook.payloadNote')}</p>
-            </div>
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+            <Badge variant={config.consumers.webhook.enabled ? 'secondary' : 'outline'}>
+              {config.consumers.webhook.enabled ? t('common.enabled') : t('status.disabled')}
+            </Badge>
+            <span>{t('consumers.webhook.deliveredStatus', { count: webhookStatus?.delivered ?? 0 })}</span>
+            <span>·</span>
+            <span>{t('consumers.webhook.failedStatus', { count: webhookStatus?.failed ?? 0 })}</span>
+            <span>·</span>
+            <span>{t('consumers.webhook.queuedStatus', { count: webhookStatus?.queued ?? 0 })}</span>
+            {#if (webhookStatus?.dropped ?? 0) > 0}
+              <span>·</span>
+              <span class="text-destructive">{t('consumers.webhook.droppedStatus', { count: webhookStatus?.dropped ?? 0 })}</span>
+            {/if}
+          </div>
+
+          <div class="space-y-2 sm:max-w-xs">
+            <Label for="webhook-timeout">{t('consumers.webhook.timeout')}</Label>
+            <Input id="webhook-timeout" type="number" min="100" max="60000" bind:value={config.consumers.webhook.timeout_ms} />
+            <p class="text-xs text-muted-foreground">{t('consumers.webhook.timeoutHint')}</p>
           </div>
           {#if webhookStatus?.last_error}
             <p class="rounded-lg border border-destructive/30 px-3 py-2 text-xs text-destructive">
@@ -1260,8 +1271,7 @@
                 {#if dragTargetIndex === webhookRules.length}{@render ruleDropPlaceholder()}{/if}
               </div>
             {/if}
-            <p class="text-xs text-muted-foreground">{t('consumers.webhook.saveHint')}</p>
-            <p class="mt-1 text-xs text-muted-foreground">{t('common.ruleOrderHint')}</p>
+            <p class="text-xs text-muted-foreground">{t('consumers.webhook.saveHint')}{t('common.ruleOrderHint')}</p>
           </div>
         </CardContent>
       </Card>

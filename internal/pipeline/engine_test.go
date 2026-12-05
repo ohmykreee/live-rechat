@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"ohmykreee/live-rechat/internal/consumer/web"
 	"ohmykreee/live-rechat/internal/domain"
 	"ohmykreee/live-rechat/internal/store"
 )
@@ -54,7 +55,7 @@ func newTestEngine(t *testing.T) (*Engine, *captureSink) {
 	}
 	t.Cleanup(func() { _ = repo.Close() })
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	engine := NewEngine(repo, 100, 15*time.Millisecond, time.Minute, 20, logger)
+	engine := NewEngine(repo, 100, 15*time.Millisecond, web.NewPresenceTracker(time.Minute, 20), logger)
 	sink := &captureSink{}
 	engine.AddSink("test", sink)
 	ctx, cancel := context.WithCancel(context.Background())

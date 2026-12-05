@@ -35,18 +35,55 @@ func New(logger *slog.Logger) *Controller {
 func FindExecutable(configured string) (string, error) {
 	if strings.TrimSpace(configured) != "" {
 		path := strings.Trim(strings.TrimSpace(configured), `"`)
-		if info, err := os.Stat(path); err == nil && !info.IsDir() {
+		if isExecutable(path) {
 			return path, nil
 		}
 		return "", errors.New("指定的浏览器不存在，请检查其他设置中的浏览器路径")
 	}
 	candidates := []string{}
+	if preferred := defaultBrowserExecutable(); preferred != "" {
+		candidates = append(candidates, preferred)
+	}
+	candidates = append(candidates, commonBrowserCandidates()...)
+	for _, candidate := range candidates {
+		if candidate != "" && isExecutable(candidate) {
+			return candidate, nil
+		}
+	}
+	return "", errors.New("没有找到可用的浏览器，请在设置中指定浏览器路径")
+}
+
+func isExecutable(path string) bool {
+	if strings.TrimSpace(path) == "" {
+		return false
+	}
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
+}
+
+func commandExecutable(command string) string {
+	command = strings.TrimSpace(command)
+	if command == "" {
+		return ""
+	}
+	if command[0] == '"' {
+		if end := strings.IndexByte(command[1:], '"'); end >= 0 {
+			return command[1 : end+1]
+		}
+	}
+	if fields := strings.Fields(command); len(fields) > 0 {
+		return fields[0]
+	}
+	return ""
+}
+
+func commonBrowserCandidates() []string {
 	switch runtime.GOOS {
 	case "windows":
 		programFiles := os.Getenv("ProgramFiles")
 		programFilesX86 := os.Getenv("ProgramFiles(x86)")
 		localAppData := os.Getenv("LOCALAPPDATA")
-		candidates = []string{
+		return []string{
 			filepath.Join(programFiles, "Google", "Chrome", "Application", "chrome.exe"),
 			filepath.Join(programFilesX86, "Google", "Chrome", "Application", "chrome.exe"),
 			filepath.Join(localAppData, "Google", "Chrome", "Application", "chrome.exe"),
@@ -54,27 +91,20 @@ func FindExecutable(configured string) (string, error) {
 			filepath.Join(programFiles, "Microsoft", "Edge", "Application", "msedge.exe"),
 		}
 	case "darwin":
-		candidates = []string{
+		return []string{
 			"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
 			"/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
 			"/Applications/Chromium.app/Contents/MacOS/Chromium",
 		}
 	default:
-		for _, name := range []string{"google-chrome", "chromium", "chromium-browser", "microsoft-edge"} {
+		candidates := []string{}
+		for _, name := range []string{"google-chrome", "google-chrome-stable", "microsoft-edge", "microsoft-edge-stable", "chromium", "chromium-browser"} {
 			if path, err := exec.LookPath(name); err == nil {
 				candidates = append(candidates, path)
 			}
 		}
+		return candidates
 	}
-	for _, candidate := range candidates {
-		if candidate == "" {
-			continue
-		}
-		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
-			return candidate, nil
-		}
-	}
-	return "", errors.New("没有找到可用的 Chrome 或 Edge，请在设置中指定浏览器路径")
 }
 
 func (c *Controller) OpenURL(target, configured, profileDir string) error {
@@ -122,6 +152,7 @@ func (c *Controller) CaptureCookies(ctx context.Context, opts Options, domains [
 	args := []string{
 		fmt.Sprintf("--remote-debugging-port=%d", port),
 		"--remote-debugging-address=127.0.0.1",
+		"--disable-extensions",
 		"--no-first-run",
 		"--no-default-browser-check",
 		"--new-window",
@@ -137,6 +168,14 @@ func (c *Controller) CaptureCookies(ctx context.Context, opts Options, domains [
 		return "", errors.New("无法启动浏览器，请检查其他设置中的浏览器路径")
 	}
 	_ = command.Process.Release()
+
+	probeTimeout := 10 * time.Second
+	if opts.Timeout > 0 && opts.Timeout < probeTimeout {
+		probeTimeout = opts.Timeout
+	}
+	if err := waitForCDP(ctx, port, probeTimeout); err != nil {
+		return "", err
+	}
 
 	deadline := time.Now().Add(opts.Timeout)
 	var lastErr error = errors.New("等待登录超时，请重新点击登录按钮并在浏览器中完成登录")
@@ -161,6 +200,40 @@ func (c *Controller) CaptureCookies(ctx context.Context, opts Options, domains [
 		}
 	}
 	return "", lastErr
+}
+
+func waitForCDP(ctx context.Context, port int, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(300 * time.Millisecond):
+		}
+		if cdpAvailable(port) {
+			return nil
+		}
+	}
+	return errors.New("浏览器无法启用调试接口，请改用 Chrome 或 Edge，或关闭已打开的登录窗口后重试")
+}
+
+func cdpAvailable(port int) bool {
+	client := &http.Client{Timeout: time.Second}
+	response, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/json/version", port))
+	if err != nil {
+		return false
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return false
+	}
+	var version struct {
+		WebSocketDebuggerURL string `json:"webSocketDebuggerUrl"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&version); err != nil {
+		return false
+	}
+	return version.WebSocketDebuggerURL != ""
 }
 
 type Options struct {

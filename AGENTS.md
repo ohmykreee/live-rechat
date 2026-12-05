@@ -13,9 +13,9 @@ internal/source/              输入层与自动重连
 internal/source/bilibili/     哔哩哔哩：直播间连接、官方身份码、协议解析
 internal/source/kuaishou/     快手：直接连接、转发服务、礼物目录
 internal/source/demo/         仅调试用演示输入
-internal/pipeline/            排序、消息样式、在场名单、历史
+internal/pipeline/            排序、消息样式、历史
 internal/store/               本地消息样式持久化
-internal/consumer/web/        网页弹幕消费层与 /ws
+internal/consumer/web/        网页弹幕消费层、在场名单与 /ws
 internal/consumer/osc/        VRChat 头像参数触发
 internal/consumer/webhook/    规则命中时推送完整消息到 HTTP 地址
 internal/server/              HTTP API、静态页面、内嵌界面
@@ -54,7 +54,7 @@ node scripts/osc-mock.mjs --listen 127.0.0.1:9000
 ## 分层约束
 
 - 输入层只负责把一个平台的消息转化为 `domain.Event`；平台判断、连接重试、登录限制属于输入层。
-- 中间层负责时间排序、创建或读取消息样式、生成展示文字、维护在场名单和历史；消费层不得自行判断平台原始协议。
+- 中间层负责时间排序、创建或读取消息样式、生成展示文字、维护历史；网页消费层维护在场名单。消费层不得自行判断平台原始协议。
 - 消费层只消费 `domain.Message`。网页、OSC 与 Webhook 可独立开关；任一消费层出错不得阻塞其他层。
 - 平台同一时间只能有一种连接方式。哔哩哔哩为 `web|official`，快手为 `web|relay`。
 - 普通弹幕也有持久化内置样式；付费置顶、礼物、轻量互动、身份变化、进场与在场同样必须拥有持久化样式。

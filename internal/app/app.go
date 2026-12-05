@@ -59,8 +59,8 @@ func New(cfg config.Config, rt config.Runtime, logger *slog.Logger) (*App, error
 	if err := pipeline.SeedBuiltins(context.Background(), repo, logger); err != nil {
 		logger.Warn("内置映射初始化未完成", "error", err)
 	}
-	engine := pipeline.NewEngine(repo, cfg.Middleware.HistorySize, time.Duration(cfg.Middleware.ReorderWindowMS)*time.Millisecond, time.Duration(cfg.Middleware.PresentTTLSeconds)*time.Second, cfg.Middleware.PresentLimit, logger)
 	web := webconsumer.New(cfg.Consumers.Web, logger)
+	engine := pipeline.NewEngine(repo, cfg.Middleware.HistorySize, time.Duration(cfg.Middleware.ReorderWindowMS)*time.Millisecond, web.Presence(), logger)
 	oscConsumer := osc.New(cfg.Consumers.OSC, logger)
 	webhookConsumer := webhook.New(cfg.Consumers.Webhook, logger)
 	engine.AddSink("web", web)
@@ -239,7 +239,7 @@ func (a *App) UpdateConfig(next config.Config) ([]string, error) {
 	}
 	a.cfg = next
 	logging.Configure(next.App.LogLevel)
-	a.engine.SetConfig(time.Duration(next.Middleware.ReorderWindowMS)*time.Millisecond, next.Middleware.HistorySize, time.Duration(next.Middleware.PresentTTLSeconds)*time.Second, next.Middleware.PresentLimit)
+	a.engine.SetConfig(time.Duration(next.Middleware.ReorderWindowMS)*time.Millisecond, next.Middleware.HistorySize)
 	a.web.Apply(next.Consumers.Web)
 	if err := a.osc.Apply(next.Consumers.OSC); err != nil {
 		a.logger.Warn("OSC 消费层应用配置失败", "error", err)

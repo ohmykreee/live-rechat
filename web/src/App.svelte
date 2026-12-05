@@ -15,6 +15,7 @@
   import { t } from '$lib/i18n';
   import type { AppConfig, RuntimeInfo, StateResponse } from '$lib/types';
   import { cn } from '$lib/utils';
+  import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import { Tabs, TabsContent, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
   import InputTab from './pages/InputTab.svelte';
@@ -126,9 +127,14 @@
     try {
       await api.login(platform);
       const fresh = await api.config();
+      const cookie = fresh.config.sources[platform].cookie;
       if (config) {
-        if (platform === 'bilibili') config.sources.bilibili.cookie = fresh.config.sources.bilibili.cookie;
-        if (platform === 'kuaishou') config.sources.kuaishou.cookie = fresh.config.sources.kuaishou.cookie;
+        config.sources[platform].cookie = cookie;
+        if (original) {
+          const saved = JSON.parse(original) as AppConfig;
+          saved.sources[platform].cookie = cookie;
+          original = JSON.stringify(saved);
+        }
       }
       runtime = fresh.runtime;
       notify('success', t('toast.loginSuccess'));
@@ -189,6 +195,9 @@
           <ExternalLink class="size-3.5" />
           <span class="hidden sm:inline">{t('app.openOverlay')}</span>
         </Button>
+        {#if dirty}
+          <Badge variant="outline" class="text-[var(--warning)]">{t('app.unsaved')}</Badge>
+        {/if}
         <Button size="sm" disabled={!dirty || saving || loading} onclick={() => void save()}>
           {#if saving}
             <LoaderCircle class="size-3.5 animate-spin" />
@@ -215,12 +224,9 @@
         <Button variant="outline" size="sm" class="mt-4" onclick={() => void loadAll()}>{t('app.retry')}</Button>
       </div>
     {:else}
-      <div class="mb-6 flex flex-wrap items-start justify-between gap-3">
-        <div class="space-y-1">
-          <h1 class="text-2xl font-semibold tracking-tight">{headings[activeTab].title}</h1>
-          <p class="max-w-2xl text-sm text-muted-foreground">{headings[activeTab].description}</p>
-        </div>
-        <span class="text-xs text-muted-foreground">{dirty ? t('app.unsaved') : t('app.saved')}</span>
+      <div class="mb-6 space-y-1">
+        <h1 class="text-2xl font-semibold tracking-tight">{headings[activeTab].title}</h1>
+        <p class="max-w-2xl text-sm text-muted-foreground">{headings[activeTab].description}</p>
       </div>
 
       {#if restartRequired.length > 0}
