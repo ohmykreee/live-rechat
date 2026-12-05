@@ -865,7 +865,6 @@
           <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
             <div class="min-w-0 flex-1 space-y-1.5">
               <p class="text-sm font-medium">{t('consumers.web.linkTitle')}</p>
-              <p class="text-xs text-muted-foreground">{t('consumers.web.linkHint')}</p>
               <code class="block break-all font-mono text-[11px] text-muted-foreground">{overlayURL}</code>
             </div>
             <Button variant="outline" size="sm" class="shrink-0" onclick={() => void copyOverlayLink()}>
@@ -1295,7 +1294,6 @@
                 }
               }}
             />
-            <p class="text-xs text-muted-foreground">{t('consumers.webhook.timeoutHint')}</p>
           </div>
           {#if webhookStatus?.last_error}
             <p class="rounded-lg border border-destructive/30 px-3 py-2 text-xs text-destructive">

@@ -226,8 +226,6 @@
               </div>
             </div>
           {/if}
-
-          <p class="border-t pt-3 text-xs text-muted-foreground">{t('input.bilibili.scope')}</p>
         </CardContent>
       </Card>
     </TabsContent>
@@ -344,8 +342,6 @@
             </div>
             <p class="text-xs text-muted-foreground">{t('input.kuaishou.relayUrlHint')} {t('input.kuaishou.relayTokenHint')}</p>
           {/if}
-
-          <p class="border-t pt-3 text-xs text-muted-foreground">{t('input.kuaishou.scope')}</p>
         </CardContent>
       </Card>
     </TabsContent>
@@ -429,8 +425,6 @@
               <p>{t('input.youtube.webWarning')}</p>
             </div>
           {/if}
-
-          <p class="border-t pt-3 text-xs text-muted-foreground">{t('input.youtube.scope')}</p>
         </CardContent>
       </Card>
     </TabsContent>
@@ -537,8 +531,6 @@
               </div>
             </div>
           {/if}
-
-          <p class="border-t pt-3 text-xs text-muted-foreground">{t('input.twitch.scope')}</p>
         </CardContent>
       </Card>
     </TabsContent>
