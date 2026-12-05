@@ -58,10 +58,16 @@ type ServerConfig struct {
 	Host string `toml:"host" json:"host"`
 	Port int    `toml:"port" json:"port"`
 	// HTTPS serves the UI and /ws over TLS. The certificate and private key are
-	// stored inline so the portable app has no external certificate files.
+	// either stored inline by the settings page or read from files supplied by
+	// a startup flag or environment variable.
 	HTTPS      bool   `toml:"https" json:"https"`
 	TLSCertPEM string `toml:"tls_cert_pem" json:"tls_cert_pem"`
 	TLSKeyPEM  string `toml:"tls_key_pem" json:"tls_key_pem"`
+	// TLSCertFile and TLSKeyFile are runtime-only overrides; they are never
+	// written to config.toml. When set, they take precedence over the inline PEM
+	// values so external certificate files stay outside the portable app.
+	TLSCertFile string `toml:"-" json:"tls_cert_file"`
+	TLSKeyFile  string `toml:"-" json:"tls_key_file"`
 	// TrustedProxies is a comma-separated IP/CIDR list. It only enables reading
 	// forwarded headers for access logging; it never grants or denies access.
 	TrustedProxies string `toml:"trusted_proxies" json:"trusted_proxies"`
@@ -262,6 +268,9 @@ type Overrides struct {
 	Log          string
 	LogMaxMB     int
 	LogMaxMBSet  bool
+	HTTPS        *bool
+	TLSCertFile  string
+	TLSKeyFile   string
 }
 
 func Default() Config {
@@ -388,6 +397,7 @@ func Load(overrides Overrides) (Config, Runtime, error) {
 
 	applyEnvironment(&cfg, &rt)
 	applyOverrides(&cfg, overrides, &rt)
+	resolveTLSFilePaths(&cfg)
 	normalize(&cfg)
 
 	dataDir, err := resolveDataDir(cfg.Storage.DataDir, overrides.DataDir, rt.ConfigDir, &rt.Overrides)
@@ -488,7 +498,39 @@ func resolveDataDir(configDataDir, flagDataDir, configDir string, overrides *[]s
 	return filepath.Abs(dir)
 }
 
+// resolveTLSFilePaths makes relative certificate paths independent of the
+// working directory later in the process lifecycle.
+func resolveTLSFilePaths(cfg *Config) {
+	cfg.Server.TLSCertFile = absoluteIfSet(cfg.Server.TLSCertFile)
+	cfg.Server.TLSKeyFile = absoluteIfSet(cfg.Server.TLSKeyFile)
+}
+
+func absoluteIfSet(path string) string {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return ""
+	}
+	if abs, err := filepath.Abs(path); err == nil {
+		return abs
+	}
+	return path
+}
+
 func applyEnvironment(cfg *Config, rt *Runtime) {
+	if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_HTTPS")); v != "" {
+		if enabled, err := strconv.ParseBool(v); err == nil {
+			cfg.Server.HTTPS = enabled
+			rt.Overrides = append(rt.Overrides, "server.https (env)")
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_TLS_CERT")); v != "" {
+		cfg.Server.TLSCertFile = v
+		rt.Overrides = append(rt.Overrides, "server.tls_cert_file (env)")
+	}
+	if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_TLS_KEY")); v != "" {
+		cfg.Server.TLSKeyFile = v
+		rt.Overrides = append(rt.Overrides, "server.tls_key_file (env)")
+	}
 	if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_HOST")); v != "" {
 		cfg.Server.Host = v
 		rt.Overrides = append(rt.Overrides, "server.host (env)")
@@ -525,6 +567,18 @@ func applyEnvironment(cfg *Config, rt *Runtime) {
 }
 
 func applyOverrides(cfg *Config, overrides Overrides, rt *Runtime) {
+	if overrides.HTTPS != nil {
+		cfg.Server.HTTPS = *overrides.HTTPS
+		rt.Overrides = append(rt.Overrides, "server.https (cli)")
+	}
+	if overrides.TLSCertFile != "" {
+		cfg.Server.TLSCertFile = overrides.TLSCertFile
+		rt.Overrides = append(rt.Overrides, "server.tls_cert_file (cli)")
+	}
+	if overrides.TLSKeyFile != "" {
+		cfg.Server.TLSKeyFile = overrides.TLSKeyFile
+		rt.Overrides = append(rt.Overrides, "server.tls_key_file (cli)")
+	}
 	if overrides.Host != "" {
 		cfg.Server.Host = overrides.Host
 		rt.Overrides = append(rt.Overrides, "server.host (cli)")
@@ -854,13 +908,24 @@ func (c Config) Validate() error {
 	if _, err := ParseIPRanges(c.Server.TrustedProxies); err != nil {
 		problems = append(problems, "invalid trusted reverse proxy address: "+err.Error())
 	}
-	certSet := strings.TrimSpace(c.Server.TLSCertPEM) != ""
-	keySet := strings.TrimSpace(c.Server.TLSKeyPEM) != ""
-	if c.Server.HTTPS && (!certSet || !keySet) {
-		problems = append(problems, "import a certificate and private key before enabling HTTPS")
-	} else if certSet != keySet {
+	certFileSet := strings.TrimSpace(c.Server.TLSCertFile) != ""
+	keyFileSet := strings.TrimSpace(c.Server.TLSKeyFile) != ""
+	certPEMSet := strings.TrimSpace(c.Server.TLSCertPEM) != ""
+	keyPEMSet := strings.TrimSpace(c.Server.TLSKeyPEM) != ""
+	if c.Server.HTTPS && !certFileSet && !keyFileSet && (!certPEMSet || !keyPEMSet) {
+		problems = append(problems, "provide a certificate and private key before enabling HTTPS")
+	}
+	if certFileSet || keyFileSet {
+		if certFileSet != keyFileSet {
+			problems = append(problems, "provide the certificate and private key files together")
+		} else if certPEM, keyPEM, err := c.TLSMaterial(); err != nil {
+			problems = append(problems, err.Error())
+		} else if _, err := tls.X509KeyPair(certPEM, keyPEM); err != nil {
+			problems = append(problems, "certificate and private key files do not match, check both files")
+		}
+	} else if certPEMSet != keyPEMSet {
 		problems = append(problems, "import the certificate and private key together")
-	} else if certSet {
+	} else if certPEMSet {
 		if _, err := tls.X509KeyPair([]byte(c.Server.TLSCertPEM), []byte(c.Server.TLSKeyPEM)); err != nil {
 			problems = append(problems, "certificate and private key do not match, import an unencrypted PEM certificate and key again")
 		}

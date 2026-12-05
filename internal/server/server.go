@@ -149,7 +149,11 @@ func (s *Server) Listen() (string, error) {
 	cfg := s.app.Config()
 	var tlsConfig *tls.Config
 	if cfg.Server.HTTPS {
-		certificate, err := tls.X509KeyPair([]byte(cfg.Server.TLSCertPEM), []byte(cfg.Server.TLSKeyPEM))
+		certPEM, keyPEM, err := cfg.TLSMaterial()
+		if err != nil {
+			return "", fmt.Errorf("cannot enable https: %w", err)
+		}
+		certificate, err := tls.X509KeyPair(certPEM, keyPEM)
 		if err != nil {
 			return "", fmt.Errorf("cannot enable https: certificate or key is not readable; import an unencrypted PEM certificate and key again, then restart")
 		}
@@ -177,8 +181,10 @@ func (s *Server) Listen() (string, error) {
 	baseURL := cfg.BaseURL()
 	args := []any{"url", baseURL, "listen", listener.Addr().String(), "https", cfg.Server.HTTPS}
 	if cfg.Server.HTTPS {
-		if domains := config.CertificateDomains(cfg.Server.TLSCertPEM); len(domains) > 0 {
-			args = append(args, "certificate_domains", strings.Join(domains, ","))
+		if certPEM, _, err := cfg.TLSMaterial(); err == nil {
+			if domains := config.CertificateDomains(string(certPEM)); len(domains) > 0 {
+				args = append(args, "certificate_domains", strings.Join(domains, ","))
+			}
 		}
 	}
 	s.logger.Info("http server listening", args...)

@@ -473,6 +473,8 @@ export const messages = {
   "settings.certNotImported": "未导入",
   "settings.certClear": "清除证书",
   "settings.certHint": "请选择 PEM 格式、未加密的证书和私钥；内容只保存在本机配置中。",
+  "settings.certFileHint": "证书和私钥已经是文件时，可以改用启动参数或环境变量指定。",
+  "settings.certExternalHint": "证书和私钥由启动参数或环境变量提供，页面导入已停用。",
   "settings.certReadFailed": "无法读取文件：{message}",
   "settings.certTooLarge": "文件过大，请选择 512 KB 以内的证书或私钥文件。",
   "settings.certInvalid": "这不是有效的 PEM 证书文件，请重新选择。",

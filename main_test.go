@@ -8,6 +8,8 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"math/big"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -26,6 +28,29 @@ func TestCertificateConsoleURLsRequireHTTPS(t *testing.T) {
 	}
 
 	cfg.Server.HTTPS = true
+	got := certificateConsoleURLs(cfg)
+	if len(got) != 1 || got[0] != "https://example.com:8420/" {
+		t.Fatalf("unexpected certificate console URLs: %#v", got)
+	}
+}
+
+func TestCertificateConsoleURLsFromFiles(t *testing.T) {
+	certPEM, keyPEM := bannerTestCertificate(t)
+	dir := t.TempDir()
+	certPath := filepath.Join(dir, "cert.pem")
+	keyPath := filepath.Join(dir, "key.pem")
+	if err := os.WriteFile(certPath, []byte(certPEM), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyPath, []byte(keyPEM), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := config.Default()
+	cfg.Server.Port = 8420
+	cfg.Server.HTTPS = true
+	cfg.Server.TLSCertFile = certPath
+	cfg.Server.TLSKeyFile = keyPath
 	got := certificateConsoleURLs(cfg)
 	if len(got) != 1 || got[0] != "https://example.com:8420/" {
 		t.Fatalf("unexpected certificate console URLs: %#v", got)

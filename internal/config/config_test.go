@@ -409,6 +409,134 @@ func TestMismatchedKeyIsRejected(t *testing.T) {
 	}
 }
 
+func TestHTTPSFiles(t *testing.T) {
+	certPEM, keyPEM := testCertificate(t, "files.example.com")
+	dir := t.TempDir()
+	certPath := filepath.Join(dir, "cert.pem")
+	keyPath := filepath.Join(dir, "key.pem")
+	if err := os.WriteFile(certPath, []byte(certPEM), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyPath, []byte(keyPEM), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := Default()
+	cfg.Server.HTTPS = true
+	cfg.Server.TLSCertFile = certPath
+	cfg.Server.TLSKeyFile = keyPath
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("valid certificate files should pass: %v", err)
+	}
+	materialCert, materialKey, err := cfg.TLSMaterial()
+	if err != nil || string(materialCert) != certPEM || string(materialKey) != keyPEM {
+		t.Fatalf("unexpected tls material: %v", err)
+	}
+
+	configPath := filepath.Join(dir, "config.toml")
+	if err := Save(configPath, cfg); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "tls_cert_file") || strings.Contains(string(data), certPath) {
+		t.Fatalf("certificate file path must not be written to config:\n%s", data)
+	}
+}
+
+func TestTLSFileValidation(t *testing.T) {
+	certPEM, _ := testCertificate(t, "example.com")
+	dir := t.TempDir()
+	certPath := filepath.Join(dir, "cert.pem")
+	if err := os.WriteFile(certPath, []byte(certPEM), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := Default()
+	cfg.Server.HTTPS = true
+	cfg.Server.TLSCertFile = certPath
+	err := cfg.Validate()
+	if err == nil || !strings.Contains(err.Error(), "files together") {
+		t.Fatalf("expected missing key file error, got %v", err)
+	}
+
+	cfg.Server.TLSKeyFile = filepath.Join(dir, "missing.pem")
+	err = cfg.Validate()
+	if err == nil || !strings.Contains(err.Error(), "cannot read private key file") {
+		t.Fatalf("expected unreadable key file error, got %v", err)
+	}
+}
+
+func TestLoadTLSFileOverrides(t *testing.T) {
+	certPEM, keyPEM := testCertificate(t, "example.com")
+	dir := t.TempDir()
+	certPath := filepath.Join(dir, "cert.pem")
+	keyPath := filepath.Join(dir, "key.pem")
+	if err := os.WriteFile(certPath, []byte(certPEM), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyPath, []byte(keyPEM), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	enabled := true
+	tests := []struct {
+		name      string
+		env       map[string]string
+		overrides Overrides
+	}{
+		{
+			name: "environment",
+			env: map[string]string{
+				"LIVE_RECHAT_HTTPS":    "true",
+				"LIVE_RECHAT_TLS_CERT": certPath,
+				"LIVE_RECHAT_TLS_KEY":  keyPath,
+			},
+		},
+		{
+			name:      "command line",
+			overrides: Overrides{HTTPS: &enabled, TLSCertFile: certPath, TLSKeyFile: keyPath},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			for key, value := range test.env {
+				t.Setenv(key, value)
+			}
+			workDir := t.TempDir()
+			configPath := filepath.Join(workDir, "config.toml")
+			overrides := test.overrides
+			overrides.ConfigPath = configPath
+			overrides.DataDir = filepath.Join(workDir, "data")
+			cfg, rt, err := Load(overrides)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !cfg.Server.HTTPS || cfg.Server.TLSCertFile != certPath || cfg.Server.TLSKeyFile != keyPath {
+				t.Fatalf("tls file overrides not applied: %+v", cfg.Server)
+			}
+			found := false
+			for _, item := range rt.Overrides {
+				if strings.Contains(item, "server.tls_cert_file") {
+					found = true
+				}
+			}
+			if !found {
+				t.Fatalf("tls file override not recorded: %#v", rt.Overrides)
+			}
+			data, err := os.ReadFile(configPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(data), "tls_cert_file") {
+				t.Fatalf("certificate file path must not be written to config:\n%s", data)
+			}
+		})
+	}
+}
+
 func testCertificate(t *testing.T, commonName string) (string, string) {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

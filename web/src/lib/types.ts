@@ -19,6 +19,8 @@ export interface AppConfig {
     https: boolean;
     tls_cert_pem: string;
     tls_key_pem: string;
+    tls_cert_file: string;
+    tls_key_file: string;
     trusted_proxies: string;
   };
   storage: { data_dir: string; database_path: string };

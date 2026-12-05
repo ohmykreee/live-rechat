@@ -89,7 +89,7 @@ source.Manager
 1. 先处理 `version` / `--version`。
 2. 解析命令行，调用 `config.Load`：定位配置、读取或创建默认配置、应用环境变量和命令行覆盖、规范化、校验。
 3. 初始化日志，创建 `app.App`：打开 SQLite、写入内置样式、创建三个消费层、引擎和输入层管理器。
-4. 创建 HTTP 服务并监听。启用 HTTPS 时从内嵌 PEM 加载证书；TLS 失败直接返回可操作的启动错误。
+4. 创建 HTTP 服务并监听。启用 HTTPS 时从内嵌 PEM 或启动参数 / 环境变量指定的证书文件加载证书；TLS 失败直接返回可操作的启动错误。
 5. 启动引擎与输入层；打印控制台地址、配置、数据库和日志位置；可选打开浏览器。
 6. 收到 Ctrl+C / SIGTERM 后先关闭 HTTP，再停止输入层、引擎与消费层，最后关闭数据库。
 
@@ -104,7 +104,7 @@ source.Manager
 - 配置文件使用临时文件 + rename 原子写入，权限为 `0600`。首次启动生成默认文件。
 - 配置文件出现程序不认识的配置项时启动失败并列出键名，不静默忽略；读取不会改写用户文件。
 - `config.Config` 是配置、API 和 TOML 的唯一结构，JSON 标签与 TOML 标签同时维护；前端类型在 `web/src/lib/types.ts`。不要为接口另建结构。
-- HTTPS 证书与私钥以 PEM 原文保存在 `server.tls_cert_pem` / `server.tls_key_pem`，由设置页导入，不读取外部证书文件。启动时校验配对；诊断接口使用 `Config.Redacted` 隐藏证书、登录信息、代理令牌、YouTube API 密钥、Twitch 令牌和 Webhook 地址。
+- HTTPS 证书与私钥默认以 PEM 原文保存在 `server.tls_cert_pem` / `server.tls_key_pem`，由设置页导入。启动参数 `--tls-cert` / `--tls-key` 或环境变量 `LIVE_RECHAT_TLS_CERT` / `LIVE_RECHAT_TLS_KEY` 可以改为读取证书文件；对应的 `ServerConfig.TLSCertFile` / `TLSKeyFile` 只存在于运行时（TOML 标签为 `-`），文件优先于内嵌 PEM，且路径不会被写入 `config.toml`。`Config.TLSMaterial` 统一返回最终证书内容，启动时校验配对；诊断接口使用 `Config.Redacted` 隐藏证书、登录信息、代理令牌、YouTube API 密钥、Twitch 令牌和 Webhook 地址。
 - `server.trusted_proxies` 是逗号分隔的 IP / CIDR 列表，只决定是否从转发头解析访客地址；该地址只用于访问日志，不参与访问控制。直接连接地址不在列表中时忽略所有转发头。修改该字段需要重启，HTTP 服务在监听时构建解析器。
 - 配置校验错误要能告诉用户改什么；修改字段时必须同步 `config.example.toml`、前端类型、文档和测试。
 

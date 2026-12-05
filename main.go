@@ -37,6 +37,9 @@ func main() {
 		dbPath     = flag.String("db", "", "数据库文件路径")
 		host       = flag.String("host", "", "网页监听地址")
 		port       = flag.Int("port", 0, "网页监听端口")
+		https      = flag.Bool("https", false, "启用 HTTPS")
+		tlsCert    = flag.String("tls-cert", "", "HTTPS 证书文件路径（PEM）")
+		tlsKey     = flag.String("tls-key", "", "HTTPS 私钥文件路径（PEM）")
 		logLevel   = flag.String("loglevel", "", "日志级别：debug、info、warn、error")
 		debug      = flag.Bool("debug", false, "输出调试日志（等同 --loglevel debug）")
 		open       = flag.Bool("open", false, "启动后打开控制台")
@@ -54,6 +57,9 @@ func main() {
 		Host:         *host,
 		Port:         *port,
 		PortSet:      false,
+		HTTPS:        nil,
+		TLSCertFile:  *tlsCert,
+		TLSKeyFile:   *tlsKey,
 		LogLevel:     *logLevel,
 		Browser:      *browserExe,
 		Log:          *logTarget,
@@ -66,6 +72,9 @@ func main() {
 		case "debug":
 			value := *debug
 			overrides.Debug = &value
+		case "https":
+			value := *https
+			overrides.HTTPS = &value
 		case "log-max-mb":
 			overrides.LogMaxMBSet = true
 		}
@@ -195,14 +204,18 @@ func bannerLines(cfg config.Config, rt config.Runtime, consoleURL, logPath strin
 	return lines
 }
 
-// certificateConsoleURLs lists HTTPS console URLs from the imported
+// certificateConsoleURLs lists HTTPS console URLs from the configured
 // certificate. Without HTTPS enabled the certificate is inactive, so the
 // banner must not suggest an HTTPS address that the server is not serving.
 func certificateConsoleURLs(cfg config.Config) []string {
-	if !cfg.Server.HTTPS || cfg.Server.TLSCertPEM == "" {
+	if !cfg.Server.HTTPS {
 		return nil
 	}
-	domains := config.CertificateDomains(cfg.Server.TLSCertPEM)
+	certPEM, _, err := cfg.TLSMaterial()
+	if err != nil || len(certPEM) == 0 {
+		return nil
+	}
+	domains := config.CertificateDomains(string(certPEM))
 	urls := make([]string, 0, len(domains))
 	for _, domain := range domains {
 		urls = append(urls, fmt.Sprintf("https://%s:%d/", domain, cfg.Server.Port))
@@ -284,13 +297,15 @@ func usage() {
 	flag.PrintDefaults()
 	fmt.Fprintln(os.Stderr)
 	fmt.Fprintln(os.Stderr, "环境变量：LIVE_RECHAT_CONFIG、LIVE_RECHAT_DATA_DIR、LIVE_RECHAT_DB_PATH、")
-	fmt.Fprintln(os.Stderr, "          LIVE_RECHAT_HOST、LIVE_RECHAT_PORT、LIVE_RECHAT_LOGLEVEL、")
+	fmt.Fprintln(os.Stderr, "          LIVE_RECHAT_HOST、LIVE_RECHAT_PORT、LIVE_RECHAT_HTTPS、")
+	fmt.Fprintln(os.Stderr, "          LIVE_RECHAT_TLS_CERT、LIVE_RECHAT_TLS_KEY、LIVE_RECHAT_LOGLEVEL、")
 	fmt.Fprintln(os.Stderr, "          LIVE_RECHAT_DEBUG、LIVE_RECHAT_LOG、LIVE_RECHAT_LOG_MAX_MB、")
 	fmt.Fprintln(os.Stderr, "          LIVE_RECHAT_BROWSER")
 	fmt.Fprintln(os.Stderr)
 	fmt.Fprintln(os.Stderr, "示例：")
 	fmt.Fprintln(os.Stderr, "  live-rechat --port 8420")
 	fmt.Fprintln(os.Stderr, "  live-rechat --config config.toml --data-dir data --open")
+	fmt.Fprintln(os.Stderr, "  live-rechat --https --tls-cert cert.pem --tls-key key.pem")
 	fmt.Fprintln(os.Stderr, "  live-rechat --log logs --log-max-mb 50")
 }
 

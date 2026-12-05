@@ -46,7 +46,8 @@
   let keyFileName = $state('');
   const loginTimeoutSeconds = $derived(Math.max(10, Math.round(config.browser.login_timeout_ms / 1000)));
 
-  const httpsIncomplete = $derived(config.server.https && (!config.server.tls_cert_pem || !config.server.tls_key_pem));
+  const externalCert = $derived(Boolean(config.server.tls_cert_file || config.server.tls_key_file));
+  const httpsIncomplete = $derived(config.server.https && !externalCert && (!config.server.tls_cert_pem || !config.server.tls_key_pem));
 
   const paths = $derived({
     config: runtime?.config_path ?? liveState?.server.config_path ?? '—',
@@ -346,51 +347,82 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="min-w-0">
                 <p class="text-sm">{t('settings.certLabel')}</p>
-                <p class="truncate text-xs text-muted-foreground">
-                  {config.server.tls_cert_pem ? certFileName || t('settings.certImported') : t('settings.certNotImported')}
+                <p
+                  class="truncate text-xs text-muted-foreground"
+                  class:font-mono={externalCert}
+                  title={config.server.tls_cert_file || undefined}
+                >
+                  {externalCert
+                    ? config.server.tls_cert_file
+                    : config.server.tls_cert_pem
+                      ? certFileName || t('settings.certImported')
+                      : t('settings.certNotImported')}
                 </p>
               </div>
-              <Button variant="outline" size="sm" aria-label={`${t('settings.certLabel')}${t('settings.certChoose')}`} onclick={() => certInput?.click()}>
-                <Upload class="size-3.5" />
-                {t('settings.certChoose')}
-              </Button>
+              {#if !externalCert}
+                <Button variant="outline" size="sm" aria-label={`${t('settings.certLabel')}${t('settings.certChoose')}`} onclick={() => certInput?.click()}>
+                  <Upload class="size-3.5" />
+                  {t('settings.certChoose')}
+                </Button>
+              {/if}
             </div>
-            <input
-              bind:this={certInput}
-              class="hidden"
-              type="file"
-              accept=".pem,.crt,.cer"
-              onchange={(event) => void importCertificate(event, 'cert')}
-            />
+            {#if !externalCert}
+              <input
+                bind:this={certInput}
+                class="hidden"
+                type="file"
+                accept=".pem,.crt,.cer"
+                onchange={(event) => void importCertificate(event, 'cert')}
+              />
+            {/if}
             <Separator />
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="min-w-0">
                 <p class="text-sm">{t('settings.keyLabel')}</p>
-                <p class="truncate text-xs text-muted-foreground">
-                  {config.server.tls_key_pem ? keyFileName || t('settings.certImported') : t('settings.certNotImported')}
+                <p
+                  class="truncate text-xs text-muted-foreground"
+                  class:font-mono={externalCert}
+                  title={config.server.tls_key_file || undefined}
+                >
+                  {externalCert
+                    ? config.server.tls_key_file
+                    : config.server.tls_key_pem
+                      ? keyFileName || t('settings.certImported')
+                      : t('settings.certNotImported')}
                 </p>
               </div>
-              <Button variant="outline" size="sm" aria-label={`${t('settings.keyLabel')}${t('settings.certChoose')}`} onclick={() => keyInput?.click()}>
-                <Upload class="size-3.5" />
-                {t('settings.certChoose')}
-              </Button>
+              {#if !externalCert}
+                <Button variant="outline" size="sm" aria-label={`${t('settings.keyLabel')}${t('settings.certChoose')}`} onclick={() => keyInput?.click()}>
+                  <Upload class="size-3.5" />
+                  {t('settings.certChoose')}
+                </Button>
+              {/if}
             </div>
-            <input
-              bind:this={keyInput}
-              class="hidden"
-              type="file"
-              accept=".pem,.key"
-              onchange={(event) => void importCertificate(event, 'key')}
-            />
-            <div class="flex flex-wrap items-end justify-between gap-2">
-              <p class="text-xs text-muted-foreground">{t('settings.certHint')}</p>
-              {#if config.server.tls_cert_pem || config.server.tls_key_pem}
+            {#if !externalCert}
+              <input
+                bind:this={keyInput}
+                class="hidden"
+                type="file"
+                accept=".pem,.key"
+                onchange={(event) => void importCertificate(event, 'key')}
+              />
+            {/if}
+            {#if !externalCert && (config.server.tls_cert_pem || config.server.tls_key_pem)}
+              <div class="flex justify-end">
                 <Button variant="ghost" size="sm" class="text-destructive" onclick={clearCertificate}>
                   <Trash class="size-3.5" />
                   {t('settings.certClear')}
                 </Button>
-              {/if}
-            </div>
+              </div>
+            {/if}
+          </div>
+          <div class="space-y-1">
+            <p class="text-xs text-muted-foreground">
+              {externalCert ? t('settings.certExternalHint') : t('settings.certHint')}
+            </p>
+            {#if !externalCert}
+              <p class="text-xs text-muted-foreground">{t('settings.certFileHint')}</p>
+            {/if}
           </div>
         </div>
 

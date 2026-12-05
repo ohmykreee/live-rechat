@@ -249,7 +249,9 @@ func (a *App) UpdateConfig(next config.Config) ([]string, error) {
 	if next.Server.Port != a.cfg.Server.Port {
 		restart = append(restart, "server.port")
 	}
-	if next.Server.HTTPS != a.cfg.Server.HTTPS || next.Server.TLSCertPEM != a.cfg.Server.TLSCertPEM || next.Server.TLSKeyPEM != a.cfg.Server.TLSKeyPEM {
+	if next.Server.HTTPS != a.cfg.Server.HTTPS ||
+		next.Server.TLSCertPEM != a.cfg.Server.TLSCertPEM || next.Server.TLSKeyPEM != a.cfg.Server.TLSKeyPEM ||
+		next.Server.TLSCertFile != a.cfg.Server.TLSCertFile || next.Server.TLSKeyFile != a.cfg.Server.TLSKeyFile {
 		restart = append(restart, "server.https")
 	}
 	if next.Server.TrustedProxies != a.cfg.Server.TrustedProxies {

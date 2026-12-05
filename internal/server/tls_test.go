@@ -26,61 +26,87 @@ import (
 
 func TestServeHTTPS(t *testing.T) {
 	certPEM, keyPEM := selfSignedCertificate(t, "example.com")
-	dir := t.TempDir()
-	cfg := config.Default()
-	cfg.Server.Port = 0
-	cfg.Server.HTTPS = true
-	cfg.Server.TLSCertPEM = certPEM
-	cfg.Server.TLSKeyPEM = keyPEM
-	runtime := config.Runtime{
-		ConfigPath:   filepath.Join(dir, "config.toml"),
-		ConfigDir:    dir,
-		DataDir:      filepath.Join(dir, "data"),
-		DatabasePath: filepath.Join(dir, "data", "live-rechat.db"),
-	}
-	if err := os.MkdirAll(filepath.Dir(runtime.DatabasePath), 0o755); err != nil {
+	certDir := t.TempDir()
+	certPath := filepath.Join(certDir, "cert.pem")
+	keyPath := filepath.Join(certDir, "key.pem")
+	if err := os.WriteFile(certPath, []byte(certPEM), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	application, err := app.New(cfg, runtime, logger)
-	if err != nil {
+	if err := os.WriteFile(keyPath, []byte(keyPEM), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	application.Start(ctx)
-	defer application.Stop()
 
-	s := New(application, logger, fstest.MapFS{
-		"index.html": &fstest.MapFile{Data: []byte("<!doctype html><title>test</title>")},
-	})
-	baseURL, err := s.Listen()
-	if err != nil {
-		t.Fatal(err)
+	tests := []struct {
+		name  string
+		apply func(*config.Config)
+	}{
+		{"inline", func(cfg *config.Config) {
+			cfg.Server.TLSCertPEM = certPEM
+			cfg.Server.TLSKeyPEM = keyPEM
+		}},
+		{"files", func(cfg *config.Config) {
+			cfg.Server.TLSCertFile = certPath
+			cfg.Server.TLSKeyFile = keyPath
+		}},
 	}
-	if !strings.HasPrefix(baseURL, "https://") {
-		t.Fatalf("unexpected base URL: %q", baseURL)
-	}
-	go func() { _ = s.Serve() }()
-	defer func() {
-		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer shutdownCancel()
-		_ = s.Shutdown(shutdownCtx)
-	}()
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			cfg := config.Default()
+			cfg.Server.Port = 0
+			cfg.Server.HTTPS = true
+			test.apply(&cfg)
+			runtime := config.Runtime{
+				ConfigPath:   filepath.Join(dir, "config.toml"),
+				ConfigDir:    dir,
+				DataDir:      filepath.Join(dir, "data"),
+				DatabasePath: filepath.Join(dir, "data", "live-rechat.db"),
+			}
+			if err := os.MkdirAll(filepath.Dir(runtime.DatabasePath), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+			application, err := app.New(cfg, runtime, logger)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			application.Start(ctx)
+			defer application.Stop()
 
-	client := &http.Client{Transport: &http.Transport{
-		TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
-	}}
-	response, err := client.Get("https://" + s.listener.Addr().String() + "/api/health")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		t.Fatalf("unexpected status: %d", response.StatusCode)
-	}
-	if response.TLS == nil {
-		t.Fatal("expected a TLS connection")
+			s := New(application, logger, fstest.MapFS{
+				"index.html": &fstest.MapFile{Data: []byte("<!doctype html><title>test</title>")},
+			})
+			baseURL, err := s.Listen()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasPrefix(baseURL, "https://") {
+				t.Fatalf("unexpected base URL: %q", baseURL)
+			}
+			go func() { _ = s.Serve() }()
+			defer func() {
+				shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 2*time.Second)
+				defer shutdownCancel()
+				_ = s.Shutdown(shutdownCtx)
+			}()
+
+			client := &http.Client{Transport: &http.Transport{
+				TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+			}}
+			response, err := client.Get("https://" + s.listener.Addr().String() + "/api/health")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer response.Body.Close()
+			if response.StatusCode != http.StatusOK {
+				t.Fatalf("unexpected status: %d", response.StatusCode)
+			}
+			if response.TLS == nil {
+				t.Fatal("expected a TLS connection")
+			}
+		})
 	}
 }
 
