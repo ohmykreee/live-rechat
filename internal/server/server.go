@@ -215,7 +215,11 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {
-	data, err := fs.ReadFile(s.assets, "index.html")
+	entry := "index.html"
+	if isOverlayPath(r.URL.Path) {
+		entry = "overlay.html"
+	}
+	data, err := fs.ReadFile(s.assets, entry)
 	if err != nil {
 		writePlain(w, http.StatusServiceUnavailable, "前端资源尚未构建，请运行构建脚本后重启。")
 		return

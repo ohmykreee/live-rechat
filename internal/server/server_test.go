@@ -45,7 +45,8 @@ func newTestServer(t *testing.T) (*httptest.Server, *app.App) {
 	ctx, cancel := context.WithCancel(context.Background())
 	application.Start(ctx)
 	s := New(application, logger, fstest.MapFS{
-		"index.html": &fstest.MapFile{Data: []byte("<!doctype html><title>test</title>")},
+		"index.html":   &fstest.MapFile{Data: []byte("<!doctype html><title>console</title>")},
+		"overlay.html": &fstest.MapFile{Data: []byte("<!doctype html><title>overlay</title>")},
 	})
 	testServer := httptest.NewServer(s.handler)
 	t.Cleanup(func() {
@@ -135,6 +136,28 @@ func TestOverlayAllowsCrossOriginFraming(t *testing.T) {
 		response.Body.Close()
 		if got := response.Header.Get("X-Frame-Options"); got != tc.want {
 			t.Fatalf("GET %s: X-Frame-Options = %q, want %q", tc.path, got, tc.want)
+		}
+	}
+}
+
+func TestOverlayServesSeparateEntry(t *testing.T) {
+	ts, _ := newTestServer(t)
+	for _, tc := range []struct {
+		path string
+		want string
+	}{
+		{path: "/", want: "console"},
+		{path: "/overlay", want: "overlay"},
+		{path: "/overlay/", want: "overlay"},
+	} {
+		response, err := http.Get(ts.URL + tc.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(response.Body)
+		response.Body.Close()
+		if !strings.Contains(string(body), tc.want) {
+			t.Fatalf("GET %s: body %q does not contain %q", tc.path, body, tc.want)
 		}
 	}
 }

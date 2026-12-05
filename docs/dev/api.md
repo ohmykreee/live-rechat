@@ -44,8 +44,8 @@
 
 ### 静态资源与安全头
 
-- 控制台和弹幕层来自嵌入的 `web/dist`。根路径返回 `index.html`；`/assets/` 和 `/favicon.svg` 读取构建产物。
-- 静态页面不设置 `Cache-Control: no-store`；`index.html` 使用 `no-cache`，避免升级后仍打开旧入口。
+- 控制台和弹幕层来自嵌入的 `web/dist`。根路径返回控制台入口 `index.html`；`/overlay` 与 `/overlay/` 返回弹幕层入口 `overlay.html`；`/assets/` 和 `/favicon.svg` 读取构建产物。
+- 静态页面不设置 `Cache-Control: no-store`；两个入口 HTML 都使用 `no-cache`，避免升级后仍打开旧入口。
 - 所有响应带 `X-Content-Type-Options: nosniff` 与 `Referrer-Policy: same-origin`；控制台带 `X-Frame-Options: SAMEORIGIN`，弹幕层不加该头，允许被第三方页面 iframe 嵌入。
 - 页面 CSP：`default-src 'self'`；图片允许 `https:` 和 `data:`；样式允许 `'unsafe-inline'`；脚本只允许 `'self'`；连接允许 `ws:` / `wss:`；字体允许 `'self'` 和 `data:`。
 - 默认只监听回环地址。改为 `0.0.0.0` 或 `::` 后没有认证；HTTPS 只保护传输，不改变访问控制。

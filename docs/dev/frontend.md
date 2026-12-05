@@ -13,6 +13,10 @@
 
 | 路径 | 内容 |
 |---|---|
+| `web/index.html` | 控制台入口 |
+| `web/src/main.ts` | 控制台挂载与主题初始化 |
+| `web/overlay.html` | 弹幕层入口 |
+| `web/src/overlay/main.ts` | 弹幕层挂载与样式入口 |
 | `web/src/App.svelte` | 单页外壳、一级标签、保存与状态轮询、登录入口 |
 | `web/src/pages/InputTab.svelte` | 直播平台：连接方式、直播间、登录、连接状态 |
 | `web/src/pages/MiddlewareTab.svelte` | 消息样式列表与消息处理设置 |
@@ -25,6 +29,8 @@
 | `web/src/lib/match-rule.ts` | 三处规则共用的匹配字段校验 |
 
 `web/dist` 是 Vite 构建产物，只提交 `.gitkeep` 作为 `go:embed` 占位；Vite 构建结束时会自动补回。发布前必须构建前端，否则二进制没有可用界面。
+
+Vite 以 `index.html` 和 `overlay.html` 两个 HTML 入口构建：控制台只加载自己的页面组件，弹幕层只加载弹幕层组件；两者共享 Svelte 运行时、图标与文案 chunk。`/overlay` 不会加载配置页代码。
 
 ## 控制台
 
@@ -69,7 +75,7 @@ VRChat 互动、Webhook 推送和网页醒目区共用 `web/src/lib/match-rule.t
 
 ## 弹幕层
 
-`/overlay` 是独立入口，通过 `/ws` 接收快照和增量帧。帧格式见 [`api.md`](api.md#websocket)。显示要求：
+`/overlay` 是独立构建入口（`web/overlay.html` + `web/src/overlay/main.ts`），只加载弹幕层与共享运行时，通过 `/ws` 接收快照和增量帧。帧格式见 [`api.md`](api.md#websocket)。显示要求：
 
 - 透明背景；`html` / `body` 不填充画布颜色。
 - 消息从下往上排列，最多保留 `max_messages` 条；顶部显示在场名单和平台在线信息。

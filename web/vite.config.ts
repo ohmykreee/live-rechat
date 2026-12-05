@@ -14,6 +14,20 @@ export default defineConfig({
       writeBundle() {
         writeFileSync(fileURLToPath(new URL('./dist/.gitkeep', import.meta.url)), '');
       }
+    },
+    {
+      // The console and the overlay are separate HTML entries. The Go server
+      // maps /overlay to overlay.html; mirror that during `vite dev`.
+      name: 'serve-overlay-entry',
+      configureServer(server) {
+        server.middlewares.use((request, _response, next) => {
+          const [path, query] = (request.url ?? '').split('?');
+          if (path === '/overlay' || path === '/overlay/') {
+            request.url = '/overlay.html' + (query ? '?' + query : '');
+          }
+          next();
+        });
+      }
     }
   ],
   resolve: {
@@ -24,7 +38,13 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
-    assetsDir: 'assets'
+    assetsDir: 'assets',
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        overlay: fileURLToPath(new URL('./overlay.html', import.meta.url))
+      }
+    }
   },
   server: {
     proxy: {
