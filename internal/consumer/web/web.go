@@ -36,6 +36,18 @@ type client struct {
 	send chan []byte
 }
 
+const (
+	// The server pings each overlay to reclaim silent connections. The overlay
+	// also sends its own heartbeat, so it can notice a dead server instead of
+	// waiting for the browser to report a close that may never arrive.
+	serverPingInterval = 25 * time.Second
+	clientReadTimeout  = 70 * time.Second
+	clientWriteTimeout = 10 * time.Second
+)
+
+// pongPayload answers one overlay heartbeat. It is never modified.
+var pongPayload = []byte(`{"type":"pong"}`)
+
 type OverlayConfig struct {
 	Enabled          bool   `json:"enabled"`
 	Theme            string `json:"theme"`
@@ -237,20 +249,24 @@ func (c *Consumer) snapshotLocked() Snapshot {
 
 func (c *Consumer) readLoop(client *client) {
 	defer c.removeClient(client)
-	_ = client.conn.SetReadDeadline(time.Now().Add(70 * time.Second))
+	_ = client.conn.SetReadDeadline(time.Now().Add(clientReadTimeout))
 	client.conn.SetPongHandler(func(string) error {
-		return client.conn.SetReadDeadline(time.Now().Add(70 * time.Second))
+		return client.conn.SetReadDeadline(time.Now().Add(clientReadTimeout))
 	})
 	for {
-		if _, _, err := client.conn.ReadMessage(); err != nil {
+		_, payload, err := client.conn.ReadMessage()
+		if err != nil {
 			return
 		}
-		_ = client.conn.SetReadDeadline(time.Now().Add(70 * time.Second))
+		_ = client.conn.SetReadDeadline(time.Now().Add(clientReadTimeout))
+		if isHeartbeat(payload) {
+			c.reply(client, pongPayload)
+		}
 	}
 }
 
 func (c *Consumer) writeLoop(client *client) {
-	ticker := time.NewTicker(25 * time.Second)
+	ticker := time.NewTicker(serverPingInterval)
 	defer ticker.Stop()
 	for {
 		select {
@@ -258,18 +274,43 @@ func (c *Consumer) writeLoop(client *client) {
 			if !ok {
 				return
 			}
-			_ = client.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+			_ = client.conn.SetWriteDeadline(time.Now().Add(clientWriteTimeout))
 			if err := client.conn.WriteMessage(websocket.TextMessage, payload); err != nil {
 				c.removeClient(client)
 				return
 			}
 		case <-ticker.C:
-			_ = client.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+			_ = client.conn.SetWriteDeadline(time.Now().Add(clientWriteTimeout))
 			if err := client.conn.WriteMessage(websocket.PingMessage, nil); err != nil {
 				c.removeClient(client)
 				return
 			}
 		}
+	}
+}
+
+func isHeartbeat(payload []byte) bool {
+	var frame struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(payload, &frame); err != nil {
+		return false
+	}
+	return frame.Type == "ping"
+}
+
+// reply queues one frame for a single client without blocking the reader. A
+// full queue drops that client, the same as a broadcast would.
+func (c *Consumer) reply(client *client, payload []byte) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.clients[client]; !ok {
+		return
+	}
+	select {
+	case client.send <- payload:
+	default:
+		c.removeClientLocked(client)
 	}
 }
 

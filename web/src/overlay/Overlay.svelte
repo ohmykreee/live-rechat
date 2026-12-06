@@ -50,10 +50,17 @@
   let stickHighlights = true;
   let systemDark = $state(window.matchMedia('(prefers-color-scheme: dark)').matches);
   let connection = $state<'connecting' | 'open' | 'closed'>('connecting');
+  const heartbeatInterval = 20000;
+  const heartbeatTimeout = 10000;
+  const retryBaseDelay = 1200;
+  const retryMaxDelay = 10000;
+
   let socket: WebSocket | null = null;
   let reconnectTimer: number | undefined;
+  let heartbeatTimer: number | undefined;
+  let ackTimer: number | undefined;
   let stopped = false;
-  let retryDelay = 1200;
+  let retryDelay = retryBaseDelay;
   let overrideStyle: HTMLStyleElement | null = null;
 
   const visiblePresent = $derived(present.slice(0, 16));
@@ -149,38 +156,102 @@
     }
   }
 
+  function detachSocket(): void {
+    stopHeartbeat();
+    const current = socket;
+    socket = null;
+    if (!current) return;
+    current.onopen = null;
+    current.onmessage = null;
+    current.onerror = null;
+    current.onclose = null;
+    try {
+      current.close();
+    } catch {
+      // already closed
+    }
+  }
+
   function connect(): void {
     if (stopped) return;
+    detachSocket();
     connection = 'connecting';
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    let next: WebSocket;
     try {
-      socket = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      next = new WebSocket(`${protocol}//${window.location.host}/ws`);
     } catch {
       connection = 'closed';
       scheduleReconnect();
       return;
     }
-    socket.onopen = () => {
+    socket = next;
+    next.onopen = () => {
+      if (socket !== next) return;
       connection = 'open';
-      retryDelay = 1200;
+      retryDelay = retryBaseDelay;
+      startHeartbeat();
     };
-    socket.onmessage = (event) => {
-      if (typeof event.data === 'string') handlePayload(event.data);
+    next.onmessage = (event) => {
+      if (socket !== next || typeof event.data !== 'string') return;
+      // Any frame proves the server is alive; a heartbeat is answered with pong.
+      window.clearTimeout(ackTimer);
+      ackTimer = undefined;
+      handlePayload(event.data);
     };
-    socket.onerror = () => {
-      connection = 'closed';
+    next.onerror = () => {
+      if (socket === next) connection = 'closed';
     };
-    socket.onclose = () => {
+    next.onclose = () => {
+      if (socket !== next) return;
+      detachSocket();
       if (stopped) return;
       connection = 'closed';
       scheduleReconnect();
     };
   }
 
+  function startHeartbeat(): void {
+    stopHeartbeat();
+    sendHeartbeat();
+    heartbeatTimer = window.setInterval(sendHeartbeat, heartbeatInterval);
+  }
+
+  function stopHeartbeat(): void {
+    window.clearInterval(heartbeatTimer);
+    window.clearTimeout(ackTimer);
+    heartbeatTimer = undefined;
+    ackTimer = undefined;
+  }
+
+  function sendHeartbeat(): void {
+    const current = socket;
+    if (!current || current.readyState !== WebSocket.OPEN) return;
+    try {
+      current.send(JSON.stringify({ type: 'ping' }));
+    } catch {
+      heartbeatExpired();
+      return;
+    }
+    window.clearTimeout(ackTimer);
+    ackTimer = window.setTimeout(heartbeatExpired, heartbeatTimeout);
+  }
+
+  // A dead server leaves the socket "open" without any close event, so the
+  // heartbeat is the only reliable signal. Reconnect right away: the new
+  // connection receives a full snapshot, which refreshes the overlay.
+  function heartbeatExpired(): void {
+    if (stopped) return;
+    detachSocket();
+    window.clearTimeout(reconnectTimer);
+    retryDelay = retryBaseDelay;
+    connect();
+  }
+
   function scheduleReconnect(): void {
     window.clearTimeout(reconnectTimer);
     reconnectTimer = window.setTimeout(() => {
-      retryDelay = Math.min(retryDelay * 1.6, 10000);
+      retryDelay = Math.min(retryDelay * 1.6, retryMaxDelay);
       connect();
     }, retryDelay);
   }
@@ -268,7 +339,7 @@
     return () => {
       stopped = true;
       window.clearTimeout(reconnectTimer);
-      socket?.close();
+      detachSocket();
       overrideStyle?.remove();
       media.removeEventListener('change', onSchemeChange);
     };

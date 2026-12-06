@@ -3,7 +3,13 @@ package web
 import (
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
 
 	"github.com/ohmykreee/live-rechat/internal/config"
 	"github.com/ohmykreee/live-rechat/internal/domain"
@@ -212,5 +218,42 @@ func TestOverlayConfigCarriesSanitizedCSSOverride(t *testing.T) {
 	consumer = New(config.WebConfig{Enabled: true, CSSOverride: `</style><script>alert(1)</script>`}, testLogger())
 	if got := consumer.snapshotLocked().Config.CSSOverride; got != "" {
 		t.Fatalf("unsafe css override should be dropped, got %q", got)
+	}
+}
+
+func TestHeartbeatIsAnsweredWithPong(t *testing.T) {
+	consumer := New(config.WebConfig{Enabled: true}, testLogger())
+	server := httptest.NewServer(http.HandlerFunc(consumer.ServeWS))
+	defer server.Close()
+
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http")
+	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err != nil {
+		t.Fatalf("dial overlay websocket: %v", err)
+	}
+	defer conn.Close()
+
+	_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	var first map[string]any
+	if err := conn.ReadJSON(&first); err != nil {
+		t.Fatalf("read snapshot: %v", err)
+	}
+	if first["type"] != "snapshot" {
+		t.Fatalf("first frame should be a snapshot, got %v", first["type"])
+	}
+
+	if err := conn.WriteMessage(websocket.TextMessage, []byte(`{"type":"ping"}`)); err != nil {
+		t.Fatalf("send heartbeat: %v", err)
+	}
+	var reply map[string]any
+	if err := conn.ReadJSON(&reply); err != nil {
+		t.Fatalf("read pong: %v", err)
+	}
+	if reply["type"] != "pong" {
+		t.Fatalf("heartbeat should be answered with pong, got %v", reply["type"])
+	}
+
+	if status := consumer.Status(); status.Clients != 1 {
+		t.Fatalf("heartbeat must keep the client connected, got %d clients", status.Clients)
 	}
 }
