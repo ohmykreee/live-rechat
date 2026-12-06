@@ -44,7 +44,7 @@
 | 输入层 | `internal/source/`、`internal/source/bilibili/`、`internal/source/kuaishou/`、`internal/source/youtube/`、`internal/source/twitch/` | `domain.Event` 流 |
 | 中间层 | `internal/pipeline/`、`internal/store/` | 消息、样式、在场、历史 |
 | 消费层 | `internal/consumer/web/`、`internal/consumer/osc/`、`internal/consumer/webhook/` | `/ws` 弹幕层、OSC UDP、HTTP 推送 |
-| 运行与接口 | `main.go`、`internal/app/`、`internal/server/` | 本地控制台、HTTP API、嵌入式前端 |
+| 运行与接口 | `main.go`、`internal/app/`、`internal/server/` | 网页控制台、HTTP API、嵌入式前端 |
 
 ```text
 main.go ── internal/app ── internal/server ── web/dist（go:embed）

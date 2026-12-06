@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { flip } from 'svelte/animate';
+  import { fade, fly } from 'svelte/transition';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import ExternalLink from '@lucide/svelte/icons/external-link';
@@ -208,9 +210,7 @@
   <header class="sticky top-0 z-30 border-b bg-background">
     <div class="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
       <div class="flex min-w-0 items-center gap-2.5">
-        <div class="flex size-8 shrink-0 items-center justify-center rounded-md border bg-card">
-          <img src="/favicon.svg" alt="" class="size-5" />
-        </div>
+        <img src="/favicon.svg" alt="" class="size-9 shrink-0" />
         <div class="flex min-w-0 items-baseline gap-2">
           <span class="text-sm font-semibold tracking-tight">{t('app.name')}</span>
           <span class="hidden text-xs text-muted-foreground sm:inline">{t('app.controlCenter')}</span>
@@ -326,9 +326,14 @@
     </footer>
   </main>
 
-  <div class="pointer-events-none fixed right-4 bottom-4 z-50 flex w-[min(92vw,380px)] flex-col gap-2">
+  <div class="pointer-events-none fixed right-4 top-20 z-50 flex w-[min(92vw,380px)] flex-col gap-2">
     {#each toasts as toast (toast.id)}
-      <div class="pointer-events-auto flex items-start gap-2.5 rounded-lg border bg-popover px-3.5 py-3 text-sm text-popover-foreground shadow-lg">
+      <div
+        class="pointer-events-auto flex items-start gap-2.5 rounded-lg border bg-popover px-3.5 py-3 text-sm text-popover-foreground shadow-lg"
+        in:fly={{ y: -20, duration: 200 }}
+        out:fade={{ duration: 140 }}
+        animate:flip={{ duration: 160 }}
+      >
         {#if toast.kind === 'error'}
           <CircleAlert class="mt-0.5 size-4 shrink-0 text-destructive" />
         {:else if toast.kind === 'success'}

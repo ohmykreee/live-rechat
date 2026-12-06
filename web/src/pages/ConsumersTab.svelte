@@ -989,7 +989,12 @@
                           <div class="min-w-0 flex-1">
                           <div class="flex flex-wrap items-center gap-2">
                             <span class="text-sm font-medium">{highlightRuleName(rule)}</span>
-                            <Badge variant="outline">{rule.enabled ? t('common.enabled') : t('consumers.web.highlightRuleDisabled')}</Badge>
+                            <Badge
+                              variant={rule.enabled ? 'secondary' : 'outline'}
+                              class={rule.enabled ? 'border-success/30 bg-success/10 text-success' : ''}
+                            >
+                              {rule.enabled ? t('common.enabled') : t('consumers.web.highlightRuleDisabled')}
+                            </Badge>
                           </div>
                           <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                             <span>{ruleFilter(rule)}</span>
@@ -1174,7 +1179,12 @@
                         <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-2">
                           <span class="text-sm font-medium">{rule.name || rule.param}</span>
-                          <Badge variant="outline">{rule.enabled ? t('common.enabled') : t('consumers.osc.ruleDisabled')}</Badge>
+                          <Badge
+                            variant={rule.enabled ? 'secondary' : 'outline'}
+                            class={rule.enabled ? 'border-success/30 bg-success/10 text-success' : ''}
+                          >
+                            {rule.enabled ? t('common.enabled') : t('consumers.osc.ruleDisabled')}
+                          </Badge>
                           <Badge variant="secondary">{typeLabel(rule.value_type)}</Badge>
                         </div>
                         <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
@@ -1350,7 +1360,12 @@
                         <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-2">
                           <span class="text-sm font-medium">{webhookRuleName(rule)}</span>
-                          <Badge variant="outline">{rule.enabled ? t('common.enabled') : t('consumers.webhook.ruleDisabled')}</Badge>
+                          <Badge
+                            variant={rule.enabled ? 'secondary' : 'outline'}
+                            class={rule.enabled ? 'border-success/30 bg-success/10 text-success' : ''}
+                          >
+                            {rule.enabled ? t('common.enabled') : t('consumers.webhook.ruleDisabled')}
+                          </Badge>
                         </div>
                         <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                           <span>{ruleFilter(rule)}</span>
