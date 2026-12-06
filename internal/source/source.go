@@ -22,7 +22,9 @@ type Runtime interface {
 	// CachedGiftCatalog returns the persisted platform gift list for this run.
 	CachedGiftCatalog(platform string) []domain.GiftItem
 	// NeedsGiftCatalog reports whether this connection should fetch a catalog.
-	// Automatic refreshes are consumed once at process startup.
+	// The app arms one fetch when a catalog platform is enabled, including at
+	// process startup, and the persisted catalog is missing, stale, or has no
+	// gift mappings.
 	NeedsGiftCatalog(platform string) bool
 	// SaveGiftCatalog persists a fetched catalog and creates missing mappings.
 	SaveGiftCatalog(platform string, items []domain.GiftItem) error

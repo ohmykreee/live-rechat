@@ -97,7 +97,7 @@ func (a *App) Start(parent context.Context) {
 	cfg := a.cfg
 	a.mu.Unlock()
 	a.engine.Start(a.ctx)
-	a.prepareGiftCatalogRefresh(cfg)
+	a.prepareGiftCatalogRefresh(catalogPlatforms(cfg))
 	a.sources.Apply(a.sourceSpecs(cfg))
 	a.logger.Info("layers started", "web_consumer", cfg.Consumers.Web.Enabled, "osc_consumer", cfg.Consumers.OSC.Enabled, "webhook_consumer", cfg.Consumers.Webhook.Enabled)
 }
@@ -125,7 +125,8 @@ func (a *App) Stop() {
 	}
 }
 
-// giftCatalogMaxAge controls the startup-only automatic refresh.
+// giftCatalogMaxAge controls the automatic catalog refresh when a catalog
+// platform is enabled, including at process startup.
 const giftCatalogMaxAge = 24 * time.Hour
 
 func catalogPlatforms(cfg config.Config) []string {
@@ -139,8 +140,28 @@ func catalogPlatforms(cfg config.Config) []string {
 	return out
 }
 
-func (a *App) prepareGiftCatalogRefresh(cfg config.Config) {
-	for _, platform := range catalogPlatforms(cfg) {
+// newlyEnabledCatalogPlatforms lists the catalog platforms that become
+// available with after. Enabling a platform, or switching Kuaishou from relay
+// to a catalog-capable method, runs the same catalog check as process startup.
+func newlyEnabledCatalogPlatforms(before, after config.Config) []string {
+	active := make(map[string]bool, 2)
+	for _, platform := range catalogPlatforms(before) {
+		active[platform] = true
+	}
+	added := make([]string, 0, 2)
+	for _, platform := range catalogPlatforms(after) {
+		if !active[platform] {
+			added = append(added, platform)
+		}
+	}
+	return added
+}
+
+// prepareGiftCatalogRefresh arms one fetch for each platform whose persisted
+// catalog is missing, too old, or has no gift mappings. Sources consume the
+// flag when they connect.
+func (a *App) prepareGiftCatalogRefresh(platforms []string) {
+	for _, platform := range platforms {
 		needs, err := a.repo.GiftCatalogNeedsRefresh(a.ctx, platform, giftCatalogMaxAge)
 		if err != nil {
 			a.logger.Warn("gift catalog age check failed, fetching", "platform", platform, "error", err)
@@ -185,7 +206,7 @@ func (a *App) saveGiftCatalog(platform string, items []domain.GiftItem) error {
 }
 
 // RefreshGiftCatalog forces a manual catalog fetch by reconnecting the enabled
-// platforms. Automatic refresh only runs once at process startup.
+// platforms. Automatic refreshes run when a catalog platform is enabled.
 func (a *App) RefreshGiftCatalog(ctx context.Context) ([]string, error) {
 	a.mu.RLock()
 	cfg := a.cfg
@@ -286,6 +307,7 @@ func (a *App) UpdateConfig(next config.Config) ([]string, error) {
 	if next.App.LogOutput != a.cfg.App.LogOutput || next.App.LogDir != a.cfg.App.LogDir || next.App.LogMaxMB != a.cfg.App.LogMaxMB {
 		restart = append(restart, "app.log")
 	}
+	previous := a.cfg
 	a.cfg = next
 	logging.Configure(next.App.LogLevel)
 	a.engine.SetConfig(time.Duration(next.Middleware.ReorderWindowMS)*time.Millisecond, next.Middleware.HistorySize)
@@ -296,6 +318,7 @@ func (a *App) UpdateConfig(next config.Config) ([]string, error) {
 	if err := a.webhook.Apply(next.Consumers.Webhook); err != nil {
 		a.logger.Warn("webhook config apply failed", "error", err)
 	}
+	a.prepareGiftCatalogRefresh(newlyEnabledCatalogPlatforms(previous, next))
 	a.sources.Apply(a.sourceSpecs(next))
 	a.logger.Info("config applied", "restart_required", restart)
 	return restart, nil

@@ -1,0 +1,149 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"io"
+	"log/slog"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/ohmykreee/live-rechat/internal/config"
+	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/store"
+)
+
+func catalogTestConfig(bilibiliEnabled, kuaishouEnabled bool, kuaishouMethod string) config.Config {
+	cfg := config.Default()
+	cfg.Sources.Bilibili.Enabled = bilibiliEnabled
+	cfg.Sources.Kuaishou.Enabled = kuaishouEnabled
+	cfg.Sources.Kuaishou.Method = kuaishouMethod
+	return cfg
+}
+
+func TestNewlyEnabledCatalogPlatforms(t *testing.T) {
+	tests := []struct {
+		name   string
+		before config.Config
+		after  config.Config
+		want   []string
+	}{
+		{
+			name:   "enable bilibili",
+			before: catalogTestConfig(false, false, "relay"),
+			after:  catalogTestConfig(true, false, "relay"),
+			want:   []string{domain.PlatformBilibili},
+		},
+		{
+			name:   "enable kuaishou direct",
+			before: catalogTestConfig(false, false, "web"),
+			after:  catalogTestConfig(false, true, "web"),
+			want:   []string{domain.PlatformKuaishou},
+		},
+		{
+			name:   "switch kuaishou relay to companion",
+			before: catalogTestConfig(false, true, "relay"),
+			after:  catalogTestConfig(false, true, "companion"),
+			want:   []string{domain.PlatformKuaishou},
+		},
+		{
+			name:   "keep kuaishou enabled",
+			before: catalogTestConfig(false, true, "web"),
+			after:  catalogTestConfig(false, true, "companion"),
+			want:   nil,
+		},
+		{
+			name:   "keep bilibili enabled",
+			before: catalogTestConfig(true, false, "relay"),
+			after:  catalogTestConfig(true, false, "relay"),
+			want:   nil,
+		},
+		{
+			name:   "disable bilibili",
+			before: catalogTestConfig(true, false, "relay"),
+			after:  catalogTestConfig(false, false, "relay"),
+			want:   nil,
+		},
+		{
+			name:   "relay has no catalog",
+			before: catalogTestConfig(false, false, "relay"),
+			after:  catalogTestConfig(false, true, "relay"),
+			want:   nil,
+		},
+		{
+			name:   "enable both in platform order",
+			before: catalogTestConfig(false, false, "relay"),
+			after:  catalogTestConfig(true, true, "web"),
+			want:   []string{domain.PlatformBilibili, domain.PlatformKuaishou},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := newlyEnabledCatalogPlatforms(test.before, test.after)
+			if !slices.Equal(got, test.want) {
+				t.Fatalf("got %v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
+func newCatalogTestApp(t *testing.T) (*App, string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "test.db")
+	repo, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = repo.Close() })
+	return &App{
+		repo:           repo,
+		logger:         slog.New(slog.NewTextHandler(io.Discard, nil)),
+		ctx:            context.Background(),
+		catalogRefresh: map[string]bool{},
+	}, path
+}
+
+func TestPrepareGiftCatalogRefresh(t *testing.T) {
+	app, path := newCatalogTestApp(t)
+	ctx := context.Background()
+
+	app.prepareGiftCatalogRefresh([]string{domain.PlatformBilibili})
+	if !app.takeGiftCatalogRefresh(domain.PlatformBilibili) {
+		t.Fatal("a missing catalog should request a fetch")
+	}
+	if app.takeGiftCatalogRefresh(domain.PlatformBilibili) {
+		t.Fatal("a catalog fetch request should be consumed once")
+	}
+
+	items := []domain.GiftItem{{
+		Platform: domain.PlatformBilibili, SourceID: "1", Name: "Rocket", Price: 100, Currency: "CNY",
+	}}
+	if err := app.repo.SaveGiftCatalog(ctx, domain.PlatformBilibili, items); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := app.repo.EnsureMapping(ctx, store.MappingInput{
+		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "1", Descriptor: "Rocket",
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	app.prepareGiftCatalogRefresh([]string{domain.PlatformBilibili})
+	if app.takeGiftCatalogRefresh(domain.PlatformBilibili) {
+		t.Fatal("a fresh catalog with gift mappings should not request a fetch")
+	}
+
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	stale := time.Now().UTC().Add(-giftCatalogMaxAge - time.Hour).Format(time.RFC3339Nano)
+	if _, err := db.Exec(`UPDATE gift_catalog_sync SET fetched_at = ? WHERE platform = ?`, stale, domain.PlatformBilibili); err != nil {
+		t.Fatal(err)
+	}
+	app.prepareGiftCatalogRefresh([]string{domain.PlatformBilibili})
+	if !app.takeGiftCatalogRefresh(domain.PlatformBilibili) {
+		t.Fatal("a stale catalog should request a fetch")
+	}
+}
