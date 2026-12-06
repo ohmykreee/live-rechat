@@ -18,6 +18,7 @@
 | PUT | `/api/config` | 应用并保存整份配置 |
 | GET | `/api/diagnostics` | 诊断信息；配置为脱敏副本 |
 | GET | `/api/mappings` | 样式列表；支持 `platform`、`kind`、`q`、`limit`、`offset`、`include_demo` |
+| GET | `/api/mappings/stats` | 按消息类型统计样式数量；返回 `{kinds, total}`，不含 `demo` |
 | PATCH | `/api/mappings/{id}` | 修改名称、颜色和消息模板 |
 | DELETE | `/api/mappings/{id}` | 删除样式；之后收到同类事件会重新生成 |
 | POST | `/api/sources/{id}/restart` | 重启一个输入层（`bilibili`、`kuaishou`、`youtube`、`twitch`、`demo`） |
@@ -33,7 +34,7 @@
 
 `POST /api/sources/kuaishou/companion/open` 返回 `{ok, executable, started}`；直播伴侣已经在运行时 `started=false`，没有开启注入方式却要求注入时返回可操作错误。
 
-`GET /api/mappings` 默认排除 `demo` 平台；显式传 `include_demo=true` 或 `platform=demo` 时才返回。`limit` 默认 100，合法范围为 1–500；超出范围时回到默认值。
+`GET /api/mappings` 默认排除 `demo` 平台；显式传 `include_demo=true` 或 `platform=demo` 时才返回。`limit` 默认 100，合法范围为 1–500；超出范围时回到默认值。`GET /api/mappings/stats` 总是不含 `demo`，`total` 为各类型数量之和。
 
 ### 请求与响应
 
@@ -53,7 +54,7 @@
 - 控制台和弹幕层来自嵌入的 `web/dist`。根路径返回控制台入口 `index.html`；`/overlay` 与 `/overlay/` 返回弹幕层入口 `overlay.html`；`/assets/` 和 `/favicon.svg` 读取构建产物。
 - 静态页面不设置 `Cache-Control: no-store`；两个入口 HTML 都使用 `no-cache`，避免升级后仍打开旧入口。
 - 所有响应带 `X-Content-Type-Options: nosniff` 与 `Referrer-Policy: same-origin`；控制台带 `X-Frame-Options: SAMEORIGIN`，弹幕层不加该头，允许被第三方页面 iframe 嵌入。
-- 页面 CSP：`default-src 'self'`；图片允许 `https:` 和 `data:`；样式允许 `'unsafe-inline'`；脚本只允许 `'self'`；连接允许 `ws:` / `wss:`；字体允许 `'self'` 和 `data:`。
+- 页面 CSP：`default-src 'self'`；图片允许 `https:` 和 `data:`；样式允许 `'unsafe-inline'`；脚本只允许 `'self'`；连接允许 `ws:` / `wss:` 和 `https://raw.githubusercontent.com`（总览页读取赞助名单）；字体允许 `'self'` 和 `data:`。
 - 默认只监听回环地址。改为 `0.0.0.0` 或 `::` 后没有认证；HTTPS 只保护传输，不改变访问控制。
 
 ## WebSocket

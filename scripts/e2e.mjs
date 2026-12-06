@@ -134,14 +134,41 @@ async function main() {
       if (message.type() === 'error') browserErrors.push(message.text());
     });
 
+    await page.route('https://raw.githubusercontent.com/ohmykreee/live-rechat/main/docs/sponsor/sponsor.json', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          diamond: [{ name: 'E2E Sponsor', avatar: '', description: 'Sponsor fixture', url: 'https://example.com/sponsor' }],
+          platinum: [],
+          gold: []
+        })
+      })
+    );
+
     await page.goto(baseURL, { waitUntil: 'networkidle' });
     if ((await page.title()) !== 'ReChat') fail(`page title should be ReChat, got ${await page.title()}`);
-    await page.getByRole('heading', { name: '直播平台', level: 1 }).waitFor();
+    await page.getByRole('heading', { name: '总览', level: 1 }).waitFor();
 
-    const tabLabels = ['直播平台', '消息样式', '显示与互动', '设置'];
+    const tabLabels = ['总览', '直播平台', '消息样式', '显示与互动', '设置'];
     const tabTexts = await page.getByRole('tab').allInnerTexts();
     for (const label of tabLabels) {
       if (!tabTexts.some((text) => text.includes(label))) fail(`missing top-level tab: ${label}`);
+    }
+    await page.getByText('系统总览', { exact: true }).waitFor();
+    await page.getByText('赞助与推广', { exact: true }).waitFor();
+    await page.getByText('E2E Sponsor', { exact: true }).waitFor();
+    const sponsorLink = page.getByRole('link', { name: /E2E Sponsor/ });
+    if ((await sponsorLink.getAttribute('href')) !== 'https://example.com/sponsor') {
+      fail('sponsor link has the wrong href.');
+    }
+    if ((await sponsorLink.getAttribute('target')) !== '_blank') {
+      fail('sponsor link should open in a new tab.');
+    }
+    const styleCounts = await page.getByText(/^\d+ 条$/).count();
+    if (styleCounts !== 6) fail(`overview should show six message style counts, got ${styleCounts}`);
+    if ((await page.getByText('铂金赞助', { exact: true }).count()) > 0) {
+      fail('an empty sponsor tier should be hidden.');
     }
     const bodyText = await page.locator('body').innerText();
     for (const forbidden of ['输入层', '中间层', '消费层', '演示输入', '发送一条演示消息', 'osc-mock']) {
@@ -149,6 +176,12 @@ async function main() {
     }
     if (screenshots) {
       await mkdir(screenshotDir, { recursive: true });
+      await page.screenshot({ path: path.join(screenshotDir, 'config-overview.png'), fullPage: true });
+    }
+
+    await page.getByRole('tab', { name: '直播平台' }).click();
+    await page.getByRole('heading', { name: '直播平台', level: 1 }).waitFor();
+    if (screenshots) {
       await page.screenshot({ path: path.join(screenshotDir, 'config-platforms.png') });
     }
 

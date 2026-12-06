@@ -124,6 +124,16 @@ func (s *Server) handleListMappings(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) handleMappingStats(w http.ResponseWriter, r *http.Request) {
+	kinds, total, err := s.app.Repo().KindStats(r.Context())
+	if err != nil {
+		s.logger.Error("mapping stats failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "mapping_stats_failed", "cannot read message style counts right now, try again later")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"kinds": kinds, "total": total})
+}
+
 func (s *Server) handleUpdateMapping(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
 	if id == "" {

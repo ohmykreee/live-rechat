@@ -8,8 +8,8 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import { api } from '$lib/api';
   import { t } from '$lib/i18n';
-  import type { AppConfig, SourceStatus, StateResponse } from '$lib/types';
-  import { cn, shortTime } from '$lib/utils';
+  import type { AppConfig, StateResponse } from '$lib/types';
+  import { cn } from '$lib/utils';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
@@ -18,7 +18,6 @@
   import { Switch } from '$lib/components/ui/switch';
   import { Tabs, TabsContent, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
   import PlatformIcon from '$lib/components/platform-icon.svelte';
-  import SourceStatusBadge from '$lib/components/source-status-badge.svelte';
 
   type Props = {
     config: AppConfig;
@@ -62,18 +61,6 @@
     const key = `status.${source.state}`;
     const label = t(key);
     return { dot: 'bg-destructive', label: label === key ? t('status.error') : label };
-  }
-
-  function methodLabel(source: SourceStatus): string {
-    const key = `method.${source.platform}.${source.method}`;
-    const value = t(key);
-    return value === key ? t('common.unknown') : value;
-  }
-
-  function hasEventTime(value: string | undefined): boolean {
-    if (!value) return false;
-    const year = new Date(value).getUTCFullYear();
-    return Number.isFinite(year) && year > 2000;
   }
 
   function commitYouTubePollInterval(): void {
@@ -535,37 +522,4 @@
       </Card>
     </TabsContent>
   </Tabs>
-
-  <Card>
-    <CardHeader>
-      <CardTitle>{t('input.status.title')}</CardTitle>
-      <CardDescription>{t('input.status.description')}</CardDescription>
-    </CardHeader>
-    <CardContent class="space-y-2">
-      {#each visibleSources as source (source.id)}
-        <div class="rounded-lg border px-3 py-2.5">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span class="text-sm font-medium">{t(`platform.${source.platform}`)}</span>
-              <Badge variant="secondary">{methodLabel(source)}</Badge>
-              <SourceStatusBadge status={source} compact />
-            </div>
-            {#if hasEventTime(source.last_event_at)}
-              <span class="text-xs text-muted-foreground">{t('status.lastEvent', { time: shortTime(source.last_event_at) })}</span>
-            {/if}
-          </div>
-          {#if source.detail}<p class="mt-1.5 text-xs text-muted-foreground">{source.detail}</p>{/if}
-          {#if source.last_error && source.state !== 'online'}
-            <p class="mt-1.5 text-xs text-destructive">{t('input.status.lastError')}：{source.last_error}</p>
-          {/if}
-          {#each source.warnings ?? [] as warning}
-            <p class="mt-1.5 flex items-start gap-1.5 text-xs text-muted-foreground">
-              <TriangleAlert class="mt-0.5 size-3.5 shrink-0" />
-              <span>{warning}</span>
-            </p>
-          {/each}
-        </div>
-      {/each}
-    </CardContent>
-  </Card>
 </div>

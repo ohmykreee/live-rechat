@@ -525,6 +525,27 @@ func (s *Store) Stats(ctx context.Context) (map[string]int, int, error) {
 	return out, total, rows.Err()
 }
 
+// KindStats returns mapping totals per kind, excluding debug demo mappings.
+func (s *Store) KindStats(ctx context.Context) (map[string]int, int, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT kind, COUNT(*) FROM mappings WHERE platform <> ? GROUP BY kind", domain.PlatformDemo)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	total := 0
+	for rows.Next() {
+		var kind string
+		var count int
+		if err := rows.Scan(&kind, &count); err != nil {
+			return nil, 0, err
+		}
+		out[kind] = count
+		total += count
+	}
+	return out, total, rows.Err()
+}
+
 // SeedBuiltin inserts a curated mapping only if that source key is absent.
 func (s *Store) SeedBuiltin(ctx context.Context, m domain.Mapping) error {
 	_, err := s.insertBuiltin(ctx, m)

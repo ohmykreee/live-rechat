@@ -56,6 +56,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("PUT /api/config", s.handlePutConfig)
 	mux.HandleFunc("GET /api/diagnostics", s.handleDiagnostics)
 	mux.HandleFunc("GET /api/mappings", s.handleListMappings)
+	mux.HandleFunc("GET /api/mappings/stats", s.handleMappingStats)
 	mux.HandleFunc("PATCH /api/mappings/{id}", s.handleUpdateMapping)
 	mux.HandleFunc("DELETE /api/mappings/{id}", s.handleDeleteMapping)
 	mux.HandleFunc("POST /api/sources/{id}/restart", s.handleRestartSource)
@@ -274,7 +275,7 @@ func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws: wss:; font-src 'self' data:")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws: wss: https://raw.githubusercontent.com; font-src 'self' data:")
 	_, _ = w.Write(data)
 }
 

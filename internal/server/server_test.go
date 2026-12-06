@@ -231,6 +231,35 @@ func TestMappingListExcludesDemoByDefault(t *testing.T) {
 	}
 }
 
+func TestMappingStatsGroupsByKind(t *testing.T) {
+	ts, _ := newTestServer(t)
+	postJSON(t, ts.URL+"/api/demo/event", map[string]any{"index": 1}, nil)
+	time.Sleep(300 * time.Millisecond)
+
+	var stats struct {
+		Kinds map[string]int `json:"kinds"`
+		Total int            `json:"total"`
+	}
+	getJSON(t, ts.URL+"/api/mappings/stats", &stats)
+	sum := 0
+	for _, count := range stats.Kinds {
+		sum += count
+	}
+	if sum != stats.Total {
+		t.Fatalf("mapping kind counts add up to %d, total says %d", sum, stats.Total)
+	}
+	var list struct {
+		Total int `json:"total"`
+	}
+	getJSON(t, ts.URL+"/api/mappings", &list)
+	if stats.Total != list.Total {
+		t.Fatalf("mapping stats total %d should match the default list total %d", stats.Total, list.Total)
+	}
+	if stats.Kinds[string(domain.KindGift)] < 1 {
+		t.Fatalf("expected built-in gift mappings, got %+v", stats.Kinds)
+	}
+}
+
 func TestUpdateConfigHotApplyAndRestartNotice(t *testing.T) {
 	ts, application := newTestServer(t)
 	var current struct {

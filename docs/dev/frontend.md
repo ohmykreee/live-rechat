@@ -18,13 +18,15 @@
 | `web/overlay.html` | 弹幕层入口 |
 | `web/src/overlay/main.ts` | 弹幕层挂载与样式入口 |
 | `web/src/App.svelte` | 单页外壳、一级标签、保存与状态轮询、登录入口 |
-| `web/src/pages/InputTab.svelte` | 直播平台：连接方式、直播间、登录、连接状态 |
+| `web/src/pages/OverviewTab.svelte` | 总览：平台连接、样式数量、消费者开关与赞助名单 |
+| `web/src/pages/InputTab.svelte` | 直播平台：连接方式、直播间、登录 |
 | `web/src/pages/MiddlewareTab.svelte` | 消息样式列表与消息处理设置 |
 | `web/src/pages/ConsumersTab.svelte` | 网页弹幕、VRChat 互动、Webhook 推送 |
 | `web/src/pages/SettingsTab.svelte` | 运行、连接、浏览器、文件位置、诊断；连接设置包含 Windows 临时防火墙入口 |
 | `web/src/overlay/Overlay.svelte` | `/overlay` 弹幕层 |
 | `web/src/overlay/overlay.css` | 弹幕层全局样式与稳定类名 |
 | `web/src/lib/i18n/index.ts` | 全部用户可见文案 |
+| `web/src/lib/project.ts` | 项目地址、许可证地址与赞助名单地址 |
 | `web/src/lib/types.ts` | 配置与 API 类型 |
 | `web/src/lib/match-rule.ts` | 三处规则共用的匹配字段校验 |
 
@@ -34,14 +36,17 @@ Vite 以 `index.html` 和 `overlay.html` 两个 HTML 入口构建：控制台只
 
 ## 控制台
 
-配置页是单页应用，路径 `/`，通过 `?tab=platforms|styles|output|settings` 深链到一级标签；默认打开“直播平台”。
+配置页是单页应用，路径 `/`，通过 `?tab=overview|platforms|styles|output|settings` 深链到一级标签；默认打开“总览”。
 
-四个一级标签面向用户，不暴露架构术语：
+五个一级标签面向用户，不暴露架构术语：
 
-1. **直播平台**：哔哩哔哩 / 快手 / YouTube / Twitch。每个平台独占一个标签内容，平台名后的圆点显示当前连接状态。
-2. **消息样式**：样式列表与“消息处理”设置。列表每页 20 条，使用列表下方的分页控件翻页。
-3. **显示与互动**：网页弹幕 / VRChat 互动 / Webhook 推送。每个消费层独占一个标签内容，标签名后的圆点显示开关状态。
-4. **设置**：运行设置 / 连接设置 / 浏览器 / 文件位置 / 系统诊断。
+1. **总览**：系统总览与赞助名单。系统总览用一行三栏展示平台连接（名称、连接方式、状态，以及最近消息、错误和警告）、六种消息类型各自的样式数量、网页弹幕 / VRChat 互动 / Webhook 推送的开关。平台连接信息只在这里展示，直播平台页不再重复。平台状态和消费者开关使用同一种文字状态胶囊，不带图标。
+2. **直播平台**：哔哩哔哩 / 快手 / YouTube / Twitch。每个平台独占一个标签内容，平台名后的圆点显示当前连接状态。
+3. **消息样式**：样式列表与“消息处理”设置。列表每页 20 条，使用列表下方的分页控件翻页。
+4. **显示与互动**：网页弹幕 / VRChat 互动 / Webhook 推送。每个消费层独占一个标签内容，标签名后的圆点显示开关状态。
+5. **设置**：运行设置 / 连接设置 / 浏览器 / 文件位置 / 系统诊断。
+
+总览的六类样式数量取自 `/api/mappings/stats` 的 `kinds`（不含 demo），消息类型使用固定顺序并各带一个图标。总览每次打开时重新读取样式数量。赞助名单由浏览器从 `https://raw.githubusercontent.com/ohmykreee/live-rechat/main/docs/sponsor/sponsor.json` 读取，按 diamond、platinum、gold 三组从上到下显示；空组不显示，读取失败显示重试提示，三组都为空显示空状态。头像加载失败时显示名称缩写。有 `url` 的赞助者卡片在新标签页打开，卡片悬停时轻微上浮并显示外链图标。文件格式见 [`docs/sponsor/README.md`](../sponsor/README.md)。
 
 页面顶栏包含应用名称、当前在线平台数、“打开弹幕层”、“保存”和未保存标记。配置从 `/api/config` 和 `/api/state` 读取，每 2.5 秒刷新一次状态；`dirty` 通过比较 JSON 快照得出。保存发送整份配置，成功后重新同步并显示需要重启的字段。
 

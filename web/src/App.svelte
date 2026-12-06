@@ -6,6 +6,7 @@
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import Info from '@lucide/svelte/icons/info';
+  import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import MonitorPlay from '@lucide/svelte/icons/monitor-play';
   import Palette from '@lucide/svelte/icons/palette';
@@ -16,6 +17,7 @@
   import { api, ApiError } from '$lib/api';
   import { hasUnsafeCSSOverride } from '$lib/css-override';
   import { t } from '$lib/i18n';
+  import { licenseURL, projectURL } from '$lib/project';
   import type { AppConfig, RuntimeInfo, StateResponse } from '$lib/types';
   import { cn } from '$lib/utils';
   import { Badge } from '$lib/components/ui/badge';
@@ -24,15 +26,18 @@
   import InputTab from './pages/InputTab.svelte';
   import MiddlewareTab from './pages/MiddlewareTab.svelte';
   import ConsumersTab from './pages/ConsumersTab.svelte';
+  import OverviewTab from './pages/OverviewTab.svelte';
   import SettingsTab from './pages/SettingsTab.svelte';
 
-  type Tab = 'platforms' | 'styles' | 'output' | 'settings';
+  type Tab = 'overview' | 'platforms' | 'styles' | 'output' | 'settings';
   type ToastKind = 'success' | 'error' | 'info';
   type Toast = { id: number; kind: ToastKind; text: string };
 
   function initialTab(): Tab {
     const requested = new URLSearchParams(window.location.search).get('tab');
-    return requested === 'styles' || requested === 'output' || requested === 'settings' ? requested : 'platforms';
+    return requested === 'platforms' || requested === 'styles' || requested === 'output' || requested === 'settings'
+      ? requested
+      : 'overview';
   }
 
   let config = $state<AppConfig | null>(null);
@@ -55,10 +60,8 @@
     liveState?.sources.filter((source) => source.id !== 'demo' && source.state === 'online').length ?? 0
   );
 
-  const projectURL = 'https://github.com/ohmykreee/live-rechat';
-  const licenseURL = `${projectURL}/blob/main/LICENSE`;
-
   const headings: Record<Tab, { title: string; description: string }> = {
+    overview: { title: t('overview.title'), description: t('overview.description') },
     platforms: { title: t('input.title'), description: t('input.description') },
     styles: { title: t('middleware.title'), description: t('middleware.description') },
     output: { title: t('consumers.title'), description: t('consumers.description') },
@@ -78,7 +81,7 @@
   function selectTab(value: string): void {
     activeTab = value as Tab;
     const url = new URL(window.location.href);
-    if (activeTab === 'platforms') url.searchParams.delete('tab');
+    if (activeTab === 'overview') url.searchParams.delete('tab');
     else url.searchParams.set('tab', activeTab);
     window.history.replaceState({}, '', url);
   }
@@ -268,6 +271,10 @@
 
       <Tabs bind:value={activeTab} onValueChange={selectTab} class="gap-5">
         <TabsList class="w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none] sm:w-fit [&::-webkit-scrollbar]:hidden">
+          <TabsTrigger value="overview" class="flex-none gap-2 px-3">
+            <LayoutDashboard class="size-3.5" />
+            {t('tab.overview')}
+          </TabsTrigger>
           <TabsTrigger value="platforms" class="flex-none gap-2 px-3">
             <RadioTower class="size-3.5" />
             {t('tab.platforms')}
@@ -286,6 +293,9 @@
           </TabsTrigger>
         </TabsList>
 
+        <TabsContent value="overview">
+          {#if activeTab === 'overview'}<OverviewTab {config} {liveState} />{/if}
+        </TabsContent>
         <TabsContent value="platforms">
           <InputTab {config} {liveState} {loginPending} {companionPending} {dirty} onLogin={login} onOpenCompanion={openCompanion} {notify} />
         </TabsContent>

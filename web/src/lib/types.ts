@@ -327,6 +327,11 @@ export interface MappingListResponse {
   offset: number;
 }
 
+export interface MappingStatsResponse {
+  kinds: Record<string, number>;
+  total: number;
+}
+
 export interface Diagnostics {
   version: string;
   version_display: string;

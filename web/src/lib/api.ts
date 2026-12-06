@@ -5,6 +5,7 @@ import type {
   Diagnostics,
   Mapping,
   MappingListResponse,
+  MappingStatsResponse,
   OSCRule,
   StateResponse,
   WebhookRule
@@ -75,6 +76,7 @@ export const api = {
     }
     return request<MappingListResponse>(`/api/mappings?${query.toString()}`);
   },
+  mappingStats: () => request<MappingStatsResponse>('/api/mappings/stats'),
   updateMapping: (mapping: Mapping) =>
     request<Mapping>(`/api/mappings/${encodeURIComponent(mapping.id)}`, {
       method: 'PATCH',
