@@ -45,8 +45,8 @@ SKIP_WEB=1 bash scripts/build.sh
 ### 版本
 
 - 当前提交带版本标签（`git describe --tags --exact-match HEAD` 成功）时为正式版，版本号取标签去掉 `v` 前缀。
-- 没有标签时为 nightly，版本号取脚本参数（默认 `0.1.0`）。
-- `version.Display()` 输出 `v0.1.0` 或 `nightly v0.1.0`；`live-rechat version` 和诊断接口使用它。
+- 没有标签时为 nightly，版本号取脚本参数（默认 `1.0.0`）。
+- `version.Display()` 输出 `v1.0.0` 或 `nightly v1.0.0`；`live-rechat version` 和诊断接口使用它。
 
 ## 发布构建
 
@@ -78,7 +78,7 @@ bash scripts/build-ci.sh linux amd64
 ```bash
 # 本机验证一个架构；--load 不能加载多架构镜像
 docker buildx build --platform linux/amd64 \
-  --build-arg VERSION=0.1.0 --build-arg CHANNEL=nightly \
+  --build-arg VERSION=1.0.0 --build-arg CHANNEL=nightly \
   -t live-rechat:local --load .
 ```
 

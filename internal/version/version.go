@@ -12,7 +12,7 @@ const (
 
 var (
 	// Version is the version number without a leading "v"; overridden at build time with -ldflags.
-	Version = "0.1.0"
+	Version = "1.0.0"
 	// Channel is ChannelRelease or ChannelNightly; overridden at build time with -ldflags.
 	Channel = ChannelRelease
 	// Commit is the source revision.

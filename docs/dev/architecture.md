@@ -121,7 +121,7 @@ source.Manager
 
 ## 版本
 
-`internal/version` 保存 `Version`、`Channel`、`Commit`、`BuildTime`。构建脚本通过 `-ldflags -X` 写入；`version.Display()` 输出 `v0.1.0` 或 `nightly v0.1.0`。带版本标签的提交构建为 release，否则为 nightly。构建与发布流程见 [`build-test.md`](build-test.md)。
+`internal/version` 保存 `Version`、`Channel`、`Commit`、`BuildTime`。构建脚本通过 `-ldflags -X` 写入；`version.Display()` 输出 `v1.0.0` 或 `nightly v1.0.0`。带版本标签的提交构建为 release，否则为 nightly。构建与发布流程见 [`build-test.md`](build-test.md)。
 
 ## 相关文档
 

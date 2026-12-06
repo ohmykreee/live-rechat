@@ -82,7 +82,7 @@ ReChat 先接收不同平台的直播互动，统一消息样式和匹配规则�
 .\scripts\build.ps1
 ```
 
-Linux / macOS 运行 `bash scripts/build.sh`。结果在 `dist/`；每次构建都会重置 `dist/config.toml` 和 `dist/data`。提交带版本标签时构建正式版，版本号取标签（如 `v0.1.0`）；没有标签时构建 nightly，显示为 `nightly v0.1.0`。详见 [构建、测试与发布](https://github.com/ohmykreee/live-rechat/blob/main/docs/dev/build-test.md)。
+Linux / macOS 运行 `bash scripts/build.sh`。结果在 `dist/`；每次构建都会重置 `dist/config.toml` 和 `dist/data`。提交带版本标签时构建正式版，版本号取标签（如 `v1.0.0`）；没有标签时构建 nightly，显示为 `nightly v1.0.0`。详见 [构建、测试与发布](https://github.com/ohmykreee/live-rechat/blob/main/docs/dev/build-test.md)。
 
 ### 用 Docker 运行
 
@@ -95,7 +95,7 @@ docker run -d --name live-rechat \
   ghcr.io/ohmykreee/live-rechat:latest
 ```
 
-打开 `http://127.0.0.1:8420`。把 `latest` 换成版本标签（如 `v0.1.0`）可以固定版本。
+打开 `http://127.0.0.1:8420`。把 `latest` 换成版本标签（如 `v1.0.0`）可以固定版本。
 
 镜像以非 root 用户运行，配置和数据库保存在 `/data`；升级时先 `docker rm -f live-rechat`，再拉取新镜像并用同一条命令重新启动，`/data` 卷会保留配置和数据库。镜像默认监听 `0.0.0.0`、日志输出到标准输出，可用环境变量或追加参数覆盖，例如 `-e LIVE_RECHAT_PORT=9000`。第一次启动会在卷里生成默认配置。
 
