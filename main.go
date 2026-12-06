@@ -127,9 +127,10 @@ func main() {
 		waitForKey()
 		os.Exit(1)
 	}
-	consoleURL := strings.TrimRight(baseURL, "/") + "/"
+	urls := consoleURLs(cfg, baseURL)
+	consoleURL := urls[0]
 
-	printBanner(cfg, rt, consoleURL, logPath)
+	printBanner(cfg, rt, urls, logPath)
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
@@ -169,26 +170,26 @@ func printVersion() {
 	fmt.Printf("runtime: %s\n", version.GoVersion())
 }
 
-func printBanner(cfg config.Config, rt config.Runtime, consoleURL, logPath string) {
-	for _, line := range bannerLines(cfg, rt, consoleURL, logPath) {
+func printBanner(cfg config.Config, rt config.Runtime, addresses []string, logPath string) {
+	for _, line := range bannerLines(cfg, rt, addresses, logPath) {
 		fmt.Println(line)
 	}
 }
 
 const bannerDivider = "  ─────────────────────────────────"
 
-func bannerLines(cfg config.Config, rt config.Runtime, consoleURL, logPath string) []string {
+func bannerLines(cfg config.Config, rt config.Runtime, addresses []string, logPath string) []string {
 	lines := []string{
 		"",
 		"  live-rechat · 直播消息汇流",
 		bannerDivider,
-		fmt.Sprintf("  控制台   %s", consoleURL),
 	}
-	for _, domainURL := range certificateConsoleURLs(cfg) {
-		lines = append(lines, fmt.Sprintf("           %s", domainURL))
-	}
-	for _, externalURL := range externalConsoleURLs(cfg) {
-		lines = append(lines, fmt.Sprintf("           %s", externalURL))
+	for i, address := range addresses {
+		if i == 0 {
+			lines = append(lines, fmt.Sprintf("  控制台   %s", address))
+			continue
+		}
+		lines = append(lines, fmt.Sprintf("           %s", address))
 	}
 	logLabel := logPath
 	if logLabel == "" {
@@ -206,6 +207,36 @@ func bannerLines(cfg config.Config, rt config.Runtime, consoleURL, logPath strin
 	}
 	lines = append(lines, "  按 Ctrl+C 退出", "")
 	return lines
+}
+
+// consoleURLs returns the console addresses in display order. The first entry
+// is the primary address: the domain from the certificate when HTTPS uses one,
+// otherwise the address the server listens on. Loopback and interface
+// addresses follow so the console stays reachable when the certificate domain
+// does not resolve on this machine. Duplicate addresses are dropped.
+func consoleURLs(cfg config.Config, baseURL string) []string {
+	urls := make([]string, 0, 3)
+	seen := map[string]bool{}
+	add := func(consoleURL string) {
+		consoleURL = strings.TrimRight(strings.TrimSpace(consoleURL), "/") + "/"
+		if consoleURL == "/" {
+			return
+		}
+		key := strings.ToLower(consoleURL)
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		urls = append(urls, consoleURL)
+	}
+	for _, domainURL := range certificateConsoleURLs(cfg) {
+		add(domainURL)
+	}
+	add(baseURL)
+	for _, externalURL := range externalConsoleURLs(cfg) {
+		add(externalURL)
+	}
+	return urls
 }
 
 // certificateConsoleURLs lists HTTPS console URLs from the configured

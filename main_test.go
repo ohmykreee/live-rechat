@@ -57,6 +57,36 @@ func TestCertificateConsoleURLsFromFiles(t *testing.T) {
 	}
 }
 
+func TestConsoleURLs(t *testing.T) {
+	certPEM, _ := bannerTestCertificate(t)
+	cfg := config.Default()
+	cfg.Server.Port = 8420
+	cfg.Server.Host = "0.0.0.0"
+	cfg.Server.TLSCertPEM = certPEM
+
+	urls := consoleURLs(cfg, "http://127.0.0.1:8420/")
+	if len(urls) == 0 || urls[0] != "http://127.0.0.1:8420/" {
+		t.Fatalf("HTTPS disabled must list the listen address first: %#v", urls)
+	}
+	for _, url := range urls {
+		if strings.Contains(url, "example.com") {
+			t.Fatalf("HTTPS disabled must not list certificate domains: %#v", urls)
+		}
+	}
+
+	cfg.Server.HTTPS = true
+	urls = consoleURLs(cfg, "https://127.0.0.1:8420")
+	if len(urls) < 2 || urls[0] != "https://example.com:8420/" || urls[1] != "https://127.0.0.1:8420/" {
+		t.Fatalf("certificate domain must come first, loopback second: %#v", urls)
+	}
+
+	cfg.Server.Host = "example.com"
+	urls = consoleURLs(cfg, "https://example.com:8420")
+	if len(urls) != 1 || urls[0] != "https://example.com:8420/" {
+		t.Fatalf("the listen address must not repeat the certificate domain: %#v", urls)
+	}
+}
+
 func TestBannerLines(t *testing.T) {
 	certPEM, _ := bannerTestCertificate(t)
 	cfg := config.Default()
@@ -65,7 +95,7 @@ func TestBannerLines(t *testing.T) {
 	cfg.Server.TLSCertPEM = certPEM
 	rt := config.Runtime{ConfigPath: `D:\ReChat\config.toml`, DatabasePath: `D:\ReChat\data\live-rechat.db`}
 
-	lines := strings.Join(bannerLines(cfg, rt, "http://127.0.0.1:8420/", `D:\ReChat\logs\live-rechat.log`), "\n")
+	lines := strings.Join(bannerLines(cfg, rt, consoleURLs(cfg, "http://127.0.0.1:8420"), `D:\ReChat\logs\live-rechat.log`), "\n")
 	if strings.Contains(lines, "弹幕层") {
 		t.Fatalf("banner must not contain an overlay line:\n%s", lines)
 	}
@@ -77,19 +107,16 @@ func TestBannerLines(t *testing.T) {
 	}
 
 	cfg.Server.HTTPS = true
-	lines = strings.Join(bannerLines(cfg, rt, "https://127.0.0.1:8420/", `D:\ReChat\logs\live-rechat.log`), "\n")
-	for _, want := range []string{
-		"  控制台   https://127.0.0.1:8420/",
-		"           https://example.com:8420/",
-		`  日志     D:\ReChat\logs\live-rechat.log`,
-	} {
-		if !strings.Contains(lines, want) {
-			t.Fatalf("banner missing %q:\n%s", want, lines)
-		}
+	lines = strings.Join(bannerLines(cfg, rt, consoleURLs(cfg, "https://127.0.0.1:8420"), `D:\ReChat\logs\live-rechat.log`), "\n")
+	if !strings.Contains(lines, "  控制台   https://example.com:8420/\n           https://127.0.0.1:8420/") {
+		t.Fatalf("banner must label the certificate domain as the console and list loopback after it:\n%s", lines)
+	}
+	if !strings.Contains(lines, `  日志     D:\ReChat\logs\live-rechat.log`) {
+		t.Fatalf("banner missing the log path:\n%s", lines)
 	}
 
 	cfg.Server.Host = "127.0.0.1"
-	lines = strings.Join(bannerLines(cfg, rt, "https://127.0.0.1:8420/", ""), "\n")
+	lines = strings.Join(bannerLines(cfg, rt, consoleURLs(cfg, "https://127.0.0.1:8420"), ""), "\n")
 	if strings.Contains(lines, "提示") {
 		t.Fatalf("loopback banner must not show the warning:\n%s", lines)
 	}
