@@ -69,9 +69,9 @@ bash scripts/build-ci.sh linux amd64
 
 `Dockerfile` 是多阶段构建，只产出 Linux amd64 / arm64：
 
-- `web`：`node:26.14.0-bookworm-slim`，用 `npm install -g pnpm@12.8.1` 安装锁定版本，执行 `pnpm install --frozen-lockfile` 与 `pnpm build`。
-- `build`：`golang:1.26-bookworm`，把 `web/dist` 复制进源码，用 `CGO_ENABLED=0` 交叉编译到 `$TARGETARCH`；版本信息由 `VERSION`、`CHANNEL`、`COMMIT`、`BUILT` 四个 build arg 写入。
-- 最终阶段：`gcr.io/distroless/static-debian12:nonroot`，应用文件只有静态二进制和 `LICENSE`，另加归 UID 65532 所有的 `/data`。
+- `web`：`node:26.14.0-trixie-slim`，用 `npm install -g pnpm@12.8.1` 安装锁定版本，执行 `pnpm install --frozen-lockfile` 与 `pnpm build`。
+- `build`：`golang:1.26-trixie`，把 `web/dist` 复制进源码，用 `CGO_ENABLED=0` 交叉编译到 `$TARGETARCH`；版本信息由 `VERSION`、`CHANNEL`、`COMMIT`、`BUILT` 四个 build arg 写入。
+- 最终阶段：`gcr.io/distroless/static-debian13:nonroot`，应用文件只有静态二进制和 `LICENSE`，另加归 UID 65532 所有的 `/data`。
 
 前两个阶段固定在 `$BUILDPLATFORM`，在构建机架构上编译，amd64 与 arm64 共用同一份工具链，不经过模拟。
 

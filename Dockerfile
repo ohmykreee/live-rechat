@@ -2,6 +2,9 @@
 
 # Container image for live-rechat.
 #
+# Both build stages and the runtime stage use Debian 13 (trixie): Node and Go
+# for the build, and the matching static distroless image at runtime.
+#
 # The `web` stage builds the Svelte console with the exact toolchain pinned in
 # web/package.json; the `build` stage embeds that output into the Go binary.
 # Both run on the native build platform; the Go stage cross-compiles with
@@ -12,7 +15,7 @@
 # The release workflow passes VERSION, CHANNEL, COMMIT and BUILT so the image
 # reports the same version as the archives. Without them it is a nightly build.
 
-FROM --platform=$BUILDPLATFORM node:26.14.0-bookworm-slim AS web
+FROM --platform=$BUILDPLATFORM node:26.14.0-trixie-slim AS web
 
 # Node 26 images no longer ship corepack; install the pnpm version that the
 # frontend's `engines` field requires.
@@ -24,7 +27,7 @@ RUN pnpm install --frozen-lockfile
 COPY web/ ./
 RUN pnpm build
 
-FROM --platform=$BUILDPLATFORM golang:1.26-bookworm AS build
+FROM --platform=$BUILDPLATFORM golang:1.26-trixie AS build
 
 ARG TARGETOS
 ARG TARGETARCH
@@ -56,7 +59,7 @@ RUN install -d -o 65532 -g 65532 /out/data \
     && touch /out/data/.keep \
     && chown 65532:65532 /out/data/.keep
 
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian13:nonroot
 
 LABEL org.opencontainers.image.title="live-rechat" \
       org.opencontainers.image.description="Live chat relay with a local web console" \
