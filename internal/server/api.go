@@ -12,6 +12,7 @@ import (
 
 	"github.com/ohmykreee/live-rechat/internal/config"
 	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/firewall"
 	"github.com/ohmykreee/live-rechat/internal/source/demo"
 	"github.com/ohmykreee/live-rechat/internal/store"
 	"github.com/ohmykreee/live-rechat/internal/version"
@@ -19,6 +20,10 @@ import (
 
 func (s *Server) handleState(w http.ResponseWriter, _ *http.Request) {
 	cfg := s.app.Config()
+	firewallFix := firewall.Available()
+	if _, loopback, err := s.listenPort(); err == nil && loopback {
+		firewallFix = false
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"time":            time.Now(),
 		"version":         version.Version,
@@ -40,6 +45,7 @@ func (s *Server) handleState(w http.ResponseWriter, _ *http.Request) {
 			"data_dir":       s.app.RuntimeInfo().DataDir,
 			"overrides":      s.app.RuntimeInfo().Overrides,
 			"started_config": cfg.SchemaVersion,
+			"firewall_fix":   firewallFix,
 		},
 	})
 }
@@ -225,6 +231,39 @@ func (s *Server) handleWebhookTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "sent": 1})
+}
+
+// handleFirewallFix opens the port the server is currently listening on
+// through a temporary, session-scoped firewall rule. It refuses to run when the
+// listener is loopback-only, where opening a firewall port would have no effect.
+func (s *Server) handleFirewallFix(w http.ResponseWriter, r *http.Request) {
+	if !requestIsLocal(r) {
+		writeError(w, http.StatusForbidden, "firewall_local_only", "start the firewall fix from this computer; open the console on the host and try again")
+		return
+	}
+	port, loopback, err := s.listenPort()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "not_listening", "the web server is not listening yet; wait a moment and try again")
+		return
+	}
+	if loopback {
+		writeError(w, http.StatusBadRequest, "loopback_only", "the web server is only listening on this computer; change the web listen address to 0.0.0.0 or a LAN address, restart, and try again")
+		return
+	}
+	result, err := s.app.OpenFirewallPort(r.Context(), port)
+	if err != nil {
+		switch {
+		case errors.Is(err, firewall.ErrCancelled):
+			writeError(w, http.StatusBadRequest, "firewall_cancelled", "administrator permission was not granted; approve the prompt and try again")
+		case errors.Is(err, firewall.ErrUnsupported):
+			writeError(w, http.StatusBadRequest, "firewall_unsupported", "temporary firewall rules are not available on this system; open the port manually in the system firewall")
+		default:
+			s.logger.Warn("firewall fix failed", "port", port, "error", err)
+			writeError(w, http.StatusInternalServerError, "firewall_fix_failed", fmt.Sprintf("cannot open the firewall port: %v; allow live-rechat manually in Windows Firewall if the problem continues", err))
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "port": result.Port})
 }
 
 func (s *Server) handleRefreshGiftCatalog(w http.ResponseWriter, r *http.Request) {

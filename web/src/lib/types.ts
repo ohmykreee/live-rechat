@@ -311,6 +311,7 @@ export interface StateResponse {
     data_dir: string;
     overrides: string[];
     started_config: number;
+    firewall_fix: boolean;
   };
 }
 

@@ -16,6 +16,7 @@ import (
 	webconsumer "github.com/ohmykreee/live-rechat/internal/consumer/web"
 	"github.com/ohmykreee/live-rechat/internal/consumer/webhook"
 	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/firewall"
 	"github.com/ohmykreee/live-rechat/internal/logging"
 	"github.com/ohmykreee/live-rechat/internal/pipeline"
 	"github.com/ohmykreee/live-rechat/internal/source"
@@ -49,6 +50,9 @@ type App struct {
 	catalogMu      sync.Mutex
 	catalogRefresh map[string]bool
 	companionMu    sync.Mutex
+	firewallMu     sync.Mutex
+	firewallActive bool
+	firewallPort   int
 }
 
 func New(cfg config.Config, rt config.Runtime, logger *slog.Logger) (*App, error) {
@@ -228,6 +232,28 @@ func (a *App) OpenKuaishouCompanion() (string, bool, error) {
 		a.RestartSource("kuaishou")
 	}
 	return executable, started, nil
+}
+
+// OpenFirewallPort opens port for inbound TCP traffic through a temporary,
+// session-scoped firewall rule. The rule disappears when this process exits or
+// the operating system restarts. A second request for the same port is a no-op.
+func (a *App) OpenFirewallPort(ctx context.Context, port int) (firewall.Result, error) {
+	a.firewallMu.Lock()
+	defer a.firewallMu.Unlock()
+	if a.firewallActive {
+		if a.firewallPort == port {
+			return firewall.Result{Port: port}, nil
+		}
+		return firewall.Result{}, fmt.Errorf("a temporary firewall rule is already active for port %d; restart the program before opening another port", a.firewallPort)
+	}
+	result, err := firewall.Fix(ctx, port)
+	if err != nil {
+		return firewall.Result{}, err
+	}
+	a.firewallActive = true
+	a.firewallPort = port
+	a.logger.Info("temporary firewall rule active", "port", port)
+	return result, nil
 }
 
 // UpdateConfig validates, persists, then applies live-settable options.

@@ -40,6 +40,7 @@ source.Manager
 | `internal/consumer/webhook` | 规则匹配、异步 HTTP 推送与状态 |
 | `internal/server` | 路由、同源检查、静态资源、HTTPS、访问日志 |
 | `internal/browser` | 启动 Chromium 系浏览器并通过调试接口读取登录信息 |
+| `internal/firewall` | Windows 临时防火墙规则：提权助手持有 WFP 动态会话，助手退出即删除规则 |
 | `internal/logging` | 日志级别、控制台 / 文件输出与清理 |
 | `internal/matcher` | 网页醒目区、OSC、Webhook 共用的匹配语义 |
 | `internal/version` | 版本、渠道、提交与构建时间 |
@@ -92,6 +93,7 @@ source.Manager
 4. 创建 HTTP 服务并监听。启用 HTTPS 时从内嵌 PEM 或启动参数 / 环境变量指定的证书文件加载证书；TLS 失败直接返回可操作的启动错误。
 5. 启动引擎与输入层；打印控制台地址、配置、数据库和日志位置；可选打开浏览器。
 6. 收到 Ctrl+C / SIGTERM 后先关闭 HTTP，再停止输入层、引擎与消费层，最后关闭数据库。
+7. Windows 上点击“修复连接设置”时才会启动一个提权助手；助手持有 WFP 动态会话并等待主进程退出。主进程结束时助手关闭会话，动态子层和过滤器由 Windows 自动删除。
 
 `App.UpdateConfig` 校验并写入 TOML，然后应用不需要重启的部分。返回的 `restart_required` 包含监听地址、端口、HTTPS / 证书、可信反向代理和日志输出相关字段。其余配置立即应用：输入层按新指纹重启，消费层热更新，日志级别立即生效。
 

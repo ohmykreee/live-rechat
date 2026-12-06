@@ -21,7 +21,7 @@
 | `web/src/pages/InputTab.svelte` | 直播平台：连接方式、直播间、登录、连接状态 |
 | `web/src/pages/MiddlewareTab.svelte` | 消息样式列表与消息处理设置 |
 | `web/src/pages/ConsumersTab.svelte` | 网页弹幕、VRChat 互动、Webhook 推送 |
-| `web/src/pages/SettingsTab.svelte` | 运行、连接、浏览器、文件位置、诊断 |
+| `web/src/pages/SettingsTab.svelte` | 运行、连接、浏览器、文件位置、诊断；连接设置包含 Windows 临时防火墙入口 |
 | `web/src/overlay/Overlay.svelte` | `/overlay` 弹幕层 |
 | `web/src/overlay/overlay.css` | 弹幕层全局样式与稳定类名 |
 | `web/src/lib/i18n/index.ts` | 全部用户可见文案 |
@@ -54,6 +54,7 @@ Vite 以 `index.html` 和 `overlay.html` 两个 HTML 入口构建：控制台只
 - 消息样式编辑弹窗在前端校验名称（必填、不超过 100 字）、消息模板（必填、不超过 500 字）和颜色（`#RRGGBB`）：不合法时输入框标红、显示原因并禁用保存，不必等后端拒绝。
 - 主播身份码、转发访问令牌等敏感字段使用密码输入；登录信息由登录流程写入，不在界面回显；证书只显示“已导入”或当前文件名，不回显私钥。证书文件由启动参数或环境变量提供时，显示文件路径并停用页面上传。
 - 保存失败的提示必须来自后端可操作的错误信息；前端只补充“保存失败”等上下文。
+- 连接设置的“修复连接设置”只在 `/api/state` 的 `server.firewall_fix` 为 true 时显示；该字段要求监听器不是回环地址，表单里的监听地址是回环地址时也立即隐藏。点击后按钮进入等待授权状态；`firewall_local_only`、`loopback_only`、`firewall_cancelled` 和 `firewall_unsupported` 分别提示在本机操作、先改监听地址、重新允许授权或手动放行。成功提示包含实际放行的端口，并说明程序退出或系统重启后失效。
 
 ### 规则编辑
 

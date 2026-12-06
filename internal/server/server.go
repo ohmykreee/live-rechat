@@ -64,6 +64,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /api/consumers/webhook/test", s.handleWebhookTest)
 	mux.HandleFunc("POST /api/demo/event", s.handleDemoEvent)
 	mux.HandleFunc("POST /api/browser/login", s.handleBrowserLogin)
+	mux.HandleFunc("POST /api/server/firewall/fix", s.handleFirewallFix)
 	mux.HandleFunc("POST /api/gifts/refresh", s.handleRefreshGiftCatalog)
 	mux.HandleFunc("GET /ws", s.handleWebSocket)
 	mux.HandleFunc("GET /overlay/", s.serveIndex)
@@ -143,6 +144,45 @@ func ipText(ip net.IP) string {
 		return ""
 	}
 	return ip.String()
+}
+
+// listenPort returns the port the running listener actually bound to and
+// whether that listener is reachable only from this computer. The configured
+// port may differ until a restart, so callers that act on "the current port"
+// must use this value.
+func (s *Server) listenPort() (int, bool, error) {
+	if s.listener == nil {
+		return 0, false, errors.New("server is not listening")
+	}
+	address, ok := s.listener.Addr().(*net.TCPAddr)
+	if !ok {
+		return 0, false, fmt.Errorf("unexpected listener address %T", s.listener.Addr())
+	}
+	return address.Port, address.IP.IsLoopback(), nil
+}
+
+// requestIsLocal reports whether the request came from this computer, either
+// through loopback or through one of its own interface addresses. Privileged
+// actions use it so a LAN client cannot make the host display an administrator
+// prompt.
+func requestIsLocal(r *http.Request) bool {
+	ip := remoteIP(r)
+	if ip == nil {
+		return false
+	}
+	if ip.IsLoopback() {
+		return true
+	}
+	addresses, err := net.InterfaceAddrs()
+	if err != nil {
+		return false
+	}
+	for _, address := range addresses {
+		if network, ok := address.(*net.IPNet); ok && network.IP.Equal(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) Listen() (string, error) {

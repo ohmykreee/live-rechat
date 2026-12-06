@@ -18,6 +18,7 @@ import (
 	"github.com/ohmykreee/live-rechat/internal/app"
 	"github.com/ohmykreee/live-rechat/internal/browser"
 	"github.com/ohmykreee/live-rechat/internal/config"
+	"github.com/ohmykreee/live-rechat/internal/firewall"
 	"github.com/ohmykreee/live-rechat/internal/logging"
 	"github.com/ohmykreee/live-rechat/internal/server"
 	"github.com/ohmykreee/live-rechat/internal/version"
@@ -27,6 +28,9 @@ import (
 var webAssets embed.FS
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--firewall-helper" {
+		os.Exit(firewall.RunHelper(os.Args[2:]))
+	}
 	if len(os.Args) > 1 && (os.Args[1] == "version" || os.Args[1] == "--version" || os.Args[1] == "-v") {
 		printVersion()
 		return

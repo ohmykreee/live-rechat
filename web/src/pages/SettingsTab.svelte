@@ -9,9 +9,10 @@
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Settings2 from '@lucide/svelte/icons/settings-2';
+  import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import Trash from '@lucide/svelte/icons/trash';
   import Upload from '@lucide/svelte/icons/upload';
-  import { api } from '$lib/api';
+  import { ApiError, api } from '$lib/api';
   import { formatDuration, t } from '$lib/i18n';
   import type { AppConfig, Diagnostics, RuntimeInfo, StateResponse } from '$lib/types';
   import SourceStatusBadge from '$lib/components/source-status-badge.svelte';
@@ -40,6 +41,7 @@
   let loadingDiagnostics = $state(false);
   let diagnosticError = $state('');
   let refreshingGifts = $state(false);
+  let fixingFirewall = $state(false);
   let certInput: HTMLInputElement | undefined = $state();
   let keyInput: HTMLInputElement | undefined = $state();
   let certFileName = $state('');
@@ -56,7 +58,18 @@
     executable: runtime?.executable_path ?? '—'
   });
   const overrides = $derived(runtime?.overrides ?? liveState?.server.overrides ?? []);
+  const firewallFixAvailable = $derived((liveState?.server.firewall_fix ?? false) && !isLoopbackHost(config.server.host));
   const visibleSources = $derived((diagnostics?.sources ?? []).filter((source) => source.id !== 'demo'));
+
+  function isLoopbackHost(host: string): boolean {
+    const value = host.trim().toLowerCase();
+    if (value === 'localhost') return true;
+    const bare = value.startsWith('[') && value.endsWith(']') ? value.slice(1, -1) : value;
+    if (bare === '::1' || bare === '0:0:0:0:0:0:0:1') return true;
+    const ipv4 = bare.startsWith('::ffff:') ? bare.slice(7) : bare;
+    const parts = ipv4.split('.');
+    return parts.length === 4 && parts.every((part) => /^\d{1,3}$/.test(part)) && Number(parts[0]) === 127;
+  }
 
   function methodLabelFor(platform: string, method: string): string {
     const key = `method.${platform}.${method}`;
@@ -100,6 +113,30 @@
       notify('error', t('settings.giftsRefreshFailed', { message }));
     } finally {
       refreshingGifts = false;
+    }
+  }
+
+  async function fixFirewall(): Promise<void> {
+    if (fixingFirewall) return;
+    fixingFirewall = true;
+    try {
+      const result = await api.fixFirewall();
+      notify('success', t('settings.firewallFixed', { port: result.port }));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (error instanceof ApiError && error.code === 'firewall_cancelled') {
+        notify('error', t('settings.firewallCancelled'));
+      } else if (error instanceof ApiError && error.code === 'firewall_local_only') {
+        notify('error', t('settings.firewallLocalOnly'));
+      } else if (error instanceof ApiError && error.code === 'loopback_only') {
+        notify('error', t('settings.firewallLoopback'));
+      } else if (error instanceof ApiError && error.code === 'firewall_unsupported') {
+        notify('error', t('settings.firewallUnsupported'));
+      } else {
+        notify('error', t('settings.firewallFixFailed', { message }));
+      }
+    } finally {
+      fixingFirewall = false;
     }
   }
 
@@ -322,6 +359,19 @@
           </div>
         </div>
         <p class="text-xs text-muted-foreground">{t('settings.hostHint')}</p>
+
+        {#if firewallFixAvailable}
+          <div>
+            <Button variant="outline" size="sm" disabled={fixingFirewall} onclick={() => void fixFirewall()}>
+              {#if fixingFirewall}
+                <LoaderCircle class="size-3.5 animate-spin" />
+              {:else}
+                <ShieldCheck class="size-3.5" />
+              {/if}
+              {fixingFirewall ? t('settings.firewallFixing') : t('settings.firewallFix')}
+            </Button>
+          </div>
+        {/if}
 
         <Separator />
 

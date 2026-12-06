@@ -273,6 +273,91 @@ func TestUpdateConfigHotApplyAndRestartNotice(t *testing.T) {
 	}
 }
 
+func TestFirewallFixRejectsLoopbackListener(t *testing.T) {
+	dir := t.TempDir()
+	cfg := config.Default()
+	cfg.Server.Host = "127.0.0.1"
+	cfg.Server.Port = 0
+	runtime := config.Runtime{
+		ConfigPath:   filepath.Join(dir, "config.toml"),
+		ConfigDir:    dir,
+		DataDir:      filepath.Join(dir, "data"),
+		DatabasePath: filepath.Join(dir, "data", "live-rechat.db"),
+	}
+	if err := os.MkdirAll(filepath.Dir(runtime.DatabasePath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	application, err := app.New(cfg, runtime, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	application.Start(ctx)
+	s := New(application, logger, fstest.MapFS{})
+	if _, err := s.Listen(); err != nil {
+		cancel()
+		application.Stop()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = s.listener.Close()
+		cancel()
+		application.Stop()
+	})
+
+	stateRequest := httptest.NewRequest(http.MethodGet, "/api/state", nil)
+	stateRecorder := httptest.NewRecorder()
+	s.handler.ServeHTTP(stateRecorder, stateRequest)
+	if stateRecorder.Code != http.StatusOK {
+		t.Fatalf("GET state on loopback: status %d body %s", stateRecorder.Code, stateRecorder.Body.String())
+	}
+	var state struct {
+		Server struct {
+			FirewallFix bool `json:"firewall_fix"`
+		} `json:"server"`
+	}
+	if err := json.Unmarshal(stateRecorder.Body.Bytes(), &state); err != nil {
+		t.Fatal(err)
+	}
+	if state.Server.FirewallFix {
+		t.Fatal("firewall fix must be hidden when the listener is loopback")
+	}
+
+	request := httptest.NewRequest(http.MethodPost, "/api/server/firewall/fix", nil)
+	request.RemoteAddr = "127.0.0.1:1234"
+	recorder := httptest.NewRecorder()
+	s.handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusBadRequest {
+		t.Fatalf("POST firewall fix on loopback: status %d body %s", recorder.Code, recorder.Body.String())
+	}
+	var body struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Error.Code != "loopback_only" {
+		t.Fatalf("unexpected firewall error: %+v", body)
+	}
+
+	remoteRequest := httptest.NewRequest(http.MethodPost, "/api/server/firewall/fix", nil)
+	remoteRequest.RemoteAddr = "192.0.2.1:1234"
+	remoteRecorder := httptest.NewRecorder()
+	s.handler.ServeHTTP(remoteRecorder, remoteRequest)
+	if remoteRecorder.Code != http.StatusForbidden {
+		t.Fatalf("POST firewall fix from a remote caller: status %d body %s", remoteRecorder.Code, remoteRecorder.Body.String())
+	}
+	if err := json.Unmarshal(remoteRecorder.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Error.Code != "firewall_local_only" {
+		t.Fatalf("unexpected remote firewall error: %+v", body)
+	}
+}
+
 func TestWebhookTestEndpoint(t *testing.T) {
 	ts, _ := newTestServer(t)
 	received := make(chan string, 1)

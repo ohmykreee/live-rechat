@@ -106,6 +106,10 @@ export const api = {
     request<{ ok: boolean; platforms: string[] }>('/api/gifts/refresh', {
       method: 'POST'
     }),
+  fixFirewall: () =>
+    request<{ ok: boolean; port: number }>('/api/server/firewall/fix', {
+      method: 'POST'
+    }),
   login: (platform: 'bilibili' | 'kuaishou') =>
     request<{ ok: boolean }>('/api/browser/login', {
       method: 'POST',

@@ -59,6 +59,7 @@ main.go                       CLI 入口：参数、配置定位、启动、浏�
 scripts/                      构建、图标生成、开发用 OSC 接收器、Playwright 端到端测试
 internal/app/                 装配、配置应用、登录、诊断
 internal/browser/             浏览器启动与登录信息读取
+internal/firewall/            Windows 临时防火墙规则（WFP 动态会话）
 internal/config/              TOML 配置、环境变量、参数优先级、校验与 CSS 覆写清洗
 internal/domain/              跨层消息契约
 internal/source/              输入层接口与自动重连
