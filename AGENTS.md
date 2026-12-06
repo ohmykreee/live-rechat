@@ -6,7 +6,7 @@
 
 ## 硬规则（先记住）
 
-1. 这是 **Go 编写的本地可执行程序**，网页界面嵌入在二进制里，不是 npm 包或浏览器扩展。发布物是 `scripts/build-ci.sh` 打包的便携目录；不要引入需要额外安装步骤的运行依赖，也不要把构建产物提交到仓库。
+1. 这是 **Go 编写的本地可执行程序**，网页界面嵌入在二进制里，不是 npm 包或浏览器扩展。发布物是 `scripts/build-ci.sh` 打包的便携目录，以及 `Dockerfile` 构建的 Linux 容器镜像；不要引入需要额外安装步骤的运行依赖，也不要把构建产物提交到仓库。
 2. 生成物不进提交：`dist/`、`web/dist/`（只保留 `.gitkeep`）、`*.syso`、`*.db*`、`config.toml`、`data/`、`logs/`、`.tmp-*`、`web/node_modules/`。所有文本文件为 LF。
 3. 三层边界不可跨越：输入层只把平台消息转成 `domain.Event`；中间层维护排序、样式、在场和历史；消费层只消费 `domain.Message` / `domain.Present`。消费层不得解析平台原始协议，输入层不得生成展示文字。
 4. 一个平台同一时间只能有一种连接方式：哔哩哔哩为 `web|official`，快手为 `web|companion|relay`，YouTube 为 `official|web`，Twitch 为 `eventsub|irc`。平台判断、连接重连、登录限制都属于输入层。
@@ -56,6 +56,7 @@ main.go ── internal/app ── internal/server ── web/dist（go:embed）
 
 ```text
 main.go                       CLI 入口：参数、配置定位、启动、浏览器打开
+Dockerfile                    多阶段构建：前端 + Go 交叉编译 → distroless 镜像
 scripts/                      构建、图标生成、开发用 OSC 接收器、Playwright 端到端测试
 internal/app/                 装配、配置应用、登录、诊断
 internal/browser/             浏览器启动与登录信息读取

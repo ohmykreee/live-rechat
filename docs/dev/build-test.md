@@ -65,6 +65,25 @@ bash scripts/build-ci.sh linux amd64
 
 六个目标（Windows / Linux / macOS × amd64 / arm64）都在 Ubuntu 上构建，macOS 使用 `GOOS=darwin`，不需要 macOS runner。构建脚本只允许清理本次目标对应的暂存目录。
 
+### Docker 镜像
+
+`Dockerfile` 是多阶段构建，只产出 Linux amd64 / arm64：
+
+- `web`：`node:26.14.0-bookworm-slim`，用 `npm install -g pnpm@12.8.1` 安装锁定版本，执行 `pnpm install --frozen-lockfile` 与 `pnpm build`。
+- `build`：`golang:1.26-bookworm`，把 `web/dist` 复制进源码，用 `CGO_ENABLED=0` 交叉编译到 `$TARGETARCH`；版本信息由 `VERSION`、`CHANNEL`、`COMMIT`、`BUILT` 四个 build arg 写入。
+- 最终阶段：`gcr.io/distroless/static-debian12:nonroot`，应用文件只有静态二进制和 `LICENSE`，另加归 UID 65532 所有的 `/data`。
+
+前两个阶段固定在 `$BUILDPLATFORM`，在构建机架构上编译，amd64 与 arm64 共用同一份工具链，不经过模拟。
+
+```bash
+# 本机验证一个架构；--load 不能加载多架构镜像
+docker buildx build --platform linux/amd64 \
+  --build-arg VERSION=0.1.0 --build-arg CHANNEL=nightly \
+  -t live-rechat:local --load .
+```
+
+镜像用环境变量适配容器：`LIVE_RECHAT_CONFIG=/data/config.toml`、`LIVE_RECHAT_DATA_DIR=/data`、`LIVE_RECHAT_HOST=0.0.0.0`、`LIVE_RECHAT_LOG=stdout`，并暴露 `8420`。`/data` 在镜像里已归 UID/GID `65532`；使用绑定目录而不是命名卷时，宿主机目录也要交给这个用户。distroless 没有 shell、包管理器和浏览器，因此容器里不能使用网页登录，快手直播伴侣也不可用。
+
 ## 测试
 
 ### Go
@@ -123,12 +142,15 @@ node scripts/make-icon.mjs
 
 `build.yml` 在推送到 `main` 或手动运行时执行 `checks`，再为六个目标各构建一个压缩包并上传 artifact。`release.yml` 在创建 release 或手动运行时执行相同的门禁和构建，并在 release 事件中把六个压缩包附加到该 release。两个工作流都使用 `fetch-depth: 0`，否则标签信息缺失，正式版会被误判为 nightly。
 
+`release.yml` 在 `attach` 之后还有 `image` 任务，只在 release 事件运行：用 buildx 构建 `linux/amd64` 与 `linux/arm64`，推到 `ghcr.io/<仓库>`，标签为 release 的版本标签和 `latest`（两个标签指向同一个 manifest list）。推送使用 `GITHUB_TOKEN`，任务权限为 `packages: write`。手动运行的 release 工作流没有 release 标签，因此不推送镜像。首次推送创建的容器包默认私有；要让匿名用户拉取，需要在包的设置里改为 public。
+
 ## 生成物
 
 | 产物 | 来源 |
 |---|---|
 | `dist/live-rechat[.exe]` | 本地构建 |
 | `dist/live-rechat-<平台>-<架构>/` 与 `dist/live-rechat-<平台>-<架构>-<标签或时间戳>.zip` / `.tar.gz` | `scripts/build-ci.sh` |
+| `ghcr.io/ohmykreee/live-rechat:<版本标签>`、`:latest` | `release.yml` 的 `image` 任务 |
 | `rsrc_windows_<架构>.syso` | Windows 构建时的图标资源 |
 | `web/dist/` | `pnpm --dir web build` |
 

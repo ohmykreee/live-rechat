@@ -1,0 +1,47 @@
+# Version control state; the build takes its version from build args.
+.git
+.github
+.gitattributes
+.gitignore
+
+# Build output that the image produces itself.
+dist/
+/release/
+web/dist/
+web/node_modules/
+web/.vite/
+web/.svelte-kit/
+web/test-results/
+web/playwright-report/
+*.syso
+*.exe
+*.dll
+*.so
+*.dylib
+*.db
+*.db-shm
+*.db-wal
+*.log
+
+# Runtime data and local configuration.
+/config.toml
+/data/
+/logs/
+.tmp-*
+coverage/
+*.out
+
+# Local credentials and certificates must stay out of the build context.
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+.ssh/
+
+# Editor and OS files.
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

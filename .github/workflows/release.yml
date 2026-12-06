@@ -1,15 +1,16 @@
-# Publishing a release: build the portable archives and attach them to that
-# release.
+# Publishing a release: build the portable archives, attach them to that
+# release, and push the matching container image to GHCR.
 #
 # Triggered by `release: created` -- publishing a release is the act that says
 # "these artifacts are the release". `build.yml` covers the push-to-main case
 # and stops at the artifact; this one is the only place that writes to a
-# release.
+# release or publishes a container image.
 #
 # The matrix and the build step are identical to `build.yml`: every target is
 # cross-compiled on Ubuntu, macOS included (see the header there), and
 # `scripts/build-ci.sh` produces the same payload. The gate is the same
-# `checks.yml` file. Only the last job differs -- it attaches the archives.
+# `checks.yml` file. After the archives are attached, the last job builds the
+# multi-arch container image from `Dockerfile` and pushes it to GHCR.
 name: Release
 
 on:
@@ -84,9 +85,9 @@ jobs:
           compression-level: 0
           retention-days: 7
 
-  # The one job that makes this workflow different from `build.yml`. It runs on
-  # both triggers so a manual run still proves all six archives were produced
-  # and collected; only the upload itself is reserved for a real release event,
+  # The job that makes the archives differ from `build.yml`. It runs on both
+  # triggers so a manual run still proves all six archives were produced and
+  # collected; only the upload itself is reserved for a real release event,
   # because a dispatch carries no release to attach to.
   attach:
     name: attach to release
@@ -115,3 +116,74 @@ jobs:
           # A missing archive means a target silently produced nothing: fail
           # rather than publish a release that is missing one of the six.
           fail_on_unmatched_files: true
+
+  # The archives and the container image are published from the same tag, so
+  # the image build waits for `attach`: a release missing an archive never
+  # publishes a container image either. A manual dispatch carries no release
+  # tag to name the image with, so only the release event pushes it.
+  image:
+    name: publish container image
+    needs: attach
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      # `GITHUB_TOKEN` pushes the image; no other repository write is needed.
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@master
+        with:
+          fetch-depth: 0
+
+      # The release tag names the image and is also the version baked into the
+      # binary. Git tags may contain characters Docker tags cannot, so the image
+      # tag is sanitized while the reported version keeps the original value.
+      - name: Resolve image metadata
+        id: release
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          echo "version=${RELEASE_TAG#[vV]}" >> "$GITHUB_OUTPUT"
+          echo "tag=${RELEASE_TAG//[^A-Za-z0-9_.-]/-}" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "commit=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "built=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Docker buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Both tags point at the same multi-arch manifest list, so `latest` moves
+      # to this release atomically with the version tag.
+      - name: Generate image tags and labels
+        id: tags
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ steps.release.outputs.image }}
+          tags: |
+            type=raw,value=${{ steps.release.outputs.tag }}
+            type=raw,value=latest
+
+      - name: Build and push (linux/amd64, linux/arm64)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          labels: ${{ steps.tags.outputs.labels }}
+          build-args: |
+            VERSION=${{ steps.release.outputs.version }}
+            CHANNEL=release
+            COMMIT=${{ steps.release.outputs.commit }}
+            BUILT=${{ steps.release.outputs.built }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
