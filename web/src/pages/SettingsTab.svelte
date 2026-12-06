@@ -1,9 +1,7 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import Activity from '@lucide/svelte/icons/activity';
   import Cable from '@lucide/svelte/icons/cable';
   import FileKey from '@lucide/svelte/icons/file-key';
-  import FolderOpen from '@lucide/svelte/icons/folder-open';
   import Gift from '@lucide/svelte/icons/gift';
   import Globe from '@lucide/svelte/icons/globe';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
@@ -15,7 +13,6 @@
   import { ApiError, api } from '$lib/api';
   import { formatDuration, t } from '$lib/i18n';
   import type { AppConfig, Diagnostics, RuntimeInfo, StateResponse } from '$lib/types';
-  import SourceStatusBadge from '$lib/components/source-status-badge.svelte';
   import ThemeSelect from '$lib/components/ThemeSelect.svelte';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
@@ -70,19 +67,6 @@
     const ipv4 = bare.startsWith('::ffff:') ? bare.slice(7) : bare;
     const parts = ipv4.split('.');
     return parts.length === 4 && parts.every((part) => /^\d{1,3}$/.test(part)) && Number(parts[0]) === 127;
-  }
-
-  function methodLabelFor(platform: string, method: string): string {
-    const key = `method.${platform}.${method}`;
-    const value = t(key);
-    const fallback: Record<string, string> = {
-      web: t('method.bilibili.web'),
-      companion: t('method.kuaishou.companion'),
-      relay: t('method.kuaishou.relay'),
-      official: t('method.bilibili.official'),
-      demo: t('method.demo.demo')
-    };
-    return value === key ? (fallback[method] ?? method) : value;
   }
 
   async function loadDiagnostics(): Promise<void> {
@@ -192,8 +176,8 @@
     notify('info', t('settings.certCleared'));
   }
 
-  onMount(() => {
-    void loadDiagnostics();
+  $effect(() => {
+    if (sectionTab === 'diagnostics') void loadDiagnostics();
   });
 </script>
 
@@ -214,10 +198,6 @@
     <TabsTrigger value="browser" class="flex-none gap-2 px-3">
       <Globe class="size-3.5" />
       {t('settings.browserTitle')}
-    </TabsTrigger>
-    <TabsTrigger value="paths" class="flex-none gap-2 px-3">
-      <FolderOpen class="size-3.5" />
-      {t('settings.pathsTitle')}
     </TabsTrigger>
     <TabsTrigger value="diagnostics" class="flex-none gap-2 px-3">
       <Activity class="size-3.5" />
@@ -531,123 +511,102 @@
     </Card>
   </TabsContent>
 
-  <TabsContent value="paths">
-  <Card>
-    <CardHeader>
-      <CardTitle>{t('settings.pathsTitle')}</CardTitle>
-      <CardDescription>{t('settings.pathsHint')}</CardDescription>
-    </CardHeader>
-    <CardContent class="space-y-3">
-      <div class="overflow-hidden rounded-lg border">
-        <table class="w-full text-sm">
-          <thead class="bg-muted/40 text-xs text-muted-foreground">
-            <tr>
-              <th class="w-28 px-3 py-2 text-left font-medium">{t('settings.pathsFile')}</th>
-              <th class="px-3 py-2 text-left font-medium">{t('settings.pathsLocation')}</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y">
-            {#each [
-              { label: t('settings.configPath'), value: paths.config },
-              { label: t('settings.dataDir'), value: paths.data },
-              { label: t('settings.databasePath'), value: paths.database },
-              { label: t('settings.executablePath'), value: paths.executable }
-            ] as item}
-              <tr>
-                <td class="px-3 py-2.5 align-top text-xs text-muted-foreground">{item.label}</td>
-                <td class="min-w-0 px-3 py-2.5 align-top">
-                  <code class="break-all font-mono text-xs">{item.value}</code>
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-      {#if overrides.length > 0}
-        <p class="text-xs text-muted-foreground">{t('settings.runtimeOverrideHint', { items: overrides.join('、') })}</p>
-      {:else}
-        <p class="text-xs text-muted-foreground">{t('settings.diagnostics.noOverrides')}</p>
-      {/if}
-    </CardContent>
-  </Card>
-  </TabsContent>
-
   <TabsContent value="diagnostics">
-  <Card>
-    <CardHeader>
-      <div>
-        <CardTitle>{t('settings.diagnosticsTitle')}</CardTitle>
-        <CardDescription>{t('settings.diagnosticsDescription')}</CardDescription>
-      </div>
-      <CardAction class="flex items-center gap-2">
-        <Button variant="outline" size="icon-sm" disabled={loadingDiagnostics} onclick={() => void loadDiagnostics()} aria-label={t('settings.diagnostics.refresh')}>
-          {#if loadingDiagnostics}<LoaderCircle class="size-3.5 animate-spin" />{:else}<RefreshCw class="size-3.5" />{/if}
-        </Button>
-      </CardAction>
-    </CardHeader>
-    <CardContent class="space-y-4">
-      {#if diagnosticError}
-        <div class="rounded-lg border px-3 py-2.5 text-sm text-destructive">{t('settings.diagnostics.failed')}：{diagnosticError}</div>
-      {/if}
+    <div class="space-y-4">
+      <Card>
+        <CardHeader>
+          <div>
+            <CardTitle>{t('settings.diagnosticsTitle')}</CardTitle>
+            <CardDescription>{t('settings.diagnosticsDescription')}</CardDescription>
+          </div>
+          <CardAction class="flex items-center gap-2">
+            <Button variant="outline" size="icon-sm" disabled={loadingDiagnostics} onclick={() => void loadDiagnostics()} aria-label={t('settings.diagnostics.refresh')}>
+              {#if loadingDiagnostics}<LoaderCircle class="size-3.5 animate-spin" />{:else}<RefreshCw class="size-3.5" />{/if}
+            </Button>
+          </CardAction>
+        </CardHeader>
+        <CardContent class="space-y-4">
+          {#if diagnosticError}
+            <div class="rounded-lg border px-3 py-2.5 text-sm text-destructive">{t('settings.diagnostics.failed')}：{diagnosticError}</div>
+          {/if}
 
-      {#if diagnostics}
-        <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          {#each [
-            { label: t('settings.diagnostics.version'), value: diagnostics.version_display },
-            { label: t('settings.diagnostics.commit'), value: diagnostics.commit },
-            { label: t('settings.diagnostics.buildTime'), value: diagnostics.build_time },
-            { label: t('settings.diagnostics.go'), value: diagnostics.go_version },
-            { label: t('settings.diagnostics.system'), value: `${diagnostics.os} / ${diagnostics.arch}` },
-            { label: t('settings.diagnostics.uptime'), value: formatDuration(diagnostics.uptime_seconds) },
-            { label: t('settings.diagnostics.host'), value: `${diagnostics.host}:${diagnostics.port}` },
-            { label: t('settings.diagnostics.sources'), value: `${visibleSources.filter((source) => source.state === 'online').length}` },
-            { label: t('settings.diagnostics.engine'), value: `${diagnostics.engine.total_out}` },
-            { label: t('settings.diagnostics.dropped'), value: `${diagnostics.engine.dropped}` },
-            { label: t('settings.diagnostics.present'), value: `${diagnostics.engine.present}` },
-            { label: t('settings.diagnostics.webClients'), value: `${diagnostics.web_consumer.clients}` },
-            { label: t('settings.diagnostics.oscSent'), value: `${diagnostics.osc_consumer.sent}` },
-            { label: t('settings.diagnostics.webhookSent'), value: `${diagnostics.webhook_consumer.delivered}` },
-            { label: t('settings.diagnostics.mappings'), value: `${diagnostics.mapping_total - (diagnostics.mapping_counts.demo ?? 0)}` },
-            { label: t('settings.diagnostics.dbSize'), value: bytesLabel(diagnostics.database_bytes) },
-            { label: t('settings.diagnostics.goroutines'), value: `${diagnostics.goroutines}` },
-            { label: t('settings.diagnostics.memory'), value: t('settings.diagnostics.memoryValue', { value: (diagnostics.memory_alloc / (1024 * 1024)).toFixed(1) }) }
-          ] as metric}
-            <div class="rounded-lg border px-3 py-2.5">
-              <p class="text-xs text-muted-foreground">{metric.label}</p>
-              <p class="mt-1 truncate font-mono text-xs">{metric.value}</p>
-            </div>
-          {/each}
-        </div>
-
-        <Separator />
-
-        <div class="space-y-2">
-          <p class="text-sm font-medium">{t('settings.diagnostics.sourceStatus')}</p>
-          {#if visibleSources.length === 0}
-            <p class="text-sm text-muted-foreground">{t('settings.diagnostics.sourceNone')}</p>
-          {:else}
-            <div class="grid gap-2 sm:grid-cols-2">
-              {#each visibleSources as source (source.id)}
-                <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2.5">
-                  <div class="flex items-center gap-2">
-                    <span class="text-sm">{t(`platform.${source.platform}`)}</span>
-                    <span class="text-xs text-muted-foreground">{methodLabelFor(source.platform, source.method)}</span>
-                  </div>
-                  <SourceStatusBadge status={source} compact />
+          {#if diagnostics}
+            <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              {#each [
+                { label: t('settings.diagnostics.version'), value: diagnostics.version_display },
+                { label: t('settings.diagnostics.commit'), value: diagnostics.commit },
+                { label: t('settings.diagnostics.buildTime'), value: diagnostics.build_time },
+                { label: t('settings.diagnostics.go'), value: diagnostics.go_version },
+                { label: t('settings.diagnostics.system'), value: `${diagnostics.os} / ${diagnostics.arch}` },
+                { label: t('settings.diagnostics.uptime'), value: formatDuration(diagnostics.uptime_seconds) },
+                { label: t('settings.diagnostics.host'), value: `${diagnostics.host}:${diagnostics.port}` },
+                { label: t('settings.diagnostics.sources'), value: `${visibleSources.filter((source) => source.state === 'online').length}` },
+                { label: t('settings.diagnostics.engine'), value: `${diagnostics.engine.total_out}` },
+                { label: t('settings.diagnostics.dropped'), value: `${diagnostics.engine.dropped}` },
+                { label: t('settings.diagnostics.present'), value: `${diagnostics.engine.present}` },
+                { label: t('settings.diagnostics.webClients'), value: `${diagnostics.web_consumer.clients}` },
+                { label: t('settings.diagnostics.oscSent'), value: `${diagnostics.osc_consumer.sent}` },
+                { label: t('settings.diagnostics.webhookSent'), value: `${diagnostics.webhook_consumer.delivered}` },
+                { label: t('settings.diagnostics.mappings'), value: `${diagnostics.mapping_total - (diagnostics.mapping_counts.demo ?? 0)}` },
+                { label: t('settings.diagnostics.dbSize'), value: bytesLabel(diagnostics.database_bytes) },
+                { label: t('settings.diagnostics.goroutines'), value: `${diagnostics.goroutines}` },
+                { label: t('settings.diagnostics.memory'), value: t('settings.diagnostics.memoryValue', { value: (diagnostics.memory_alloc / (1024 * 1024)).toFixed(1) }) }
+              ] as metric}
+                <div class="rounded-lg border px-3 py-2.5">
+                  <p class="text-xs text-muted-foreground">{metric.label}</p>
+                  <p class="mt-1 truncate font-mono text-xs">{metric.value}</p>
                 </div>
               {/each}
             </div>
-          {/if}
-        </div>
 
-        <p class="text-xs text-muted-foreground">{t('settings.diagnostics.refreshHint')}</p>
-      {:else if loadingDiagnostics}
-        <div class="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
-          <LoaderCircle class="size-4 animate-spin" />
-          {t('common.loading')}
-        </div>
-      {/if}
-    </CardContent>
-  </Card>
+            <p class="text-xs text-muted-foreground">{t('settings.diagnostics.refreshHint')}</p>
+          {:else if loadingDiagnostics}
+            <div class="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
+              <LoaderCircle class="size-4 animate-spin" />
+              {t('common.loading')}
+            </div>
+          {/if}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('settings.pathsTitle')}</CardTitle>
+          <CardDescription>{t('settings.pathsHint')}</CardDescription>
+        </CardHeader>
+        <CardContent class="space-y-3">
+          <div class="overflow-hidden rounded-lg border">
+            <table class="w-full text-sm">
+              <thead class="bg-muted/40 text-xs text-muted-foreground">
+                <tr>
+                  <th class="w-28 px-3 py-2 text-left font-medium">{t('settings.pathsFile')}</th>
+                  <th class="px-3 py-2 text-left font-medium">{t('settings.pathsLocation')}</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y">
+                {#each [
+                  { label: t('settings.configPath'), value: paths.config },
+                  { label: t('settings.dataDir'), value: paths.data },
+                  { label: t('settings.databasePath'), value: paths.database },
+                  { label: t('settings.executablePath'), value: paths.executable }
+                ] as item}
+                  <tr>
+                    <td class="px-3 py-2.5 align-top text-xs text-muted-foreground">{item.label}</td>
+                    <td class="min-w-0 px-3 py-2.5 align-top">
+                      <code class="break-all font-mono text-xs">{item.value}</code>
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+          {#if overrides.length > 0}
+            <p class="text-xs text-muted-foreground">{t('settings.runtimeOverrideHint', { items: overrides.join('、') })}</p>
+          {:else}
+            <p class="text-xs text-muted-foreground">{t('settings.diagnostics.noOverrides')}</p>
+          {/if}
+        </CardContent>
+      </Card>
+    </div>
   </TabsContent>
 </Tabs>

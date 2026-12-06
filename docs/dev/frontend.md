@@ -22,7 +22,7 @@
 | `web/src/pages/InputTab.svelte` | 直播平台：连接方式、直播间、登录 |
 | `web/src/pages/MiddlewareTab.svelte` | 消息样式列表与消息处理设置 |
 | `web/src/pages/ConsumersTab.svelte` | 网页弹幕、VRChat 互动、Webhook 推送 |
-| `web/src/pages/SettingsTab.svelte` | 运行、连接、浏览器、文件位置、诊断；连接设置包含 Windows 临时防火墙入口 |
+| `web/src/pages/SettingsTab.svelte` | 运行、连接、浏览器自动化、诊断（含文件位置）；连接设置包含 Windows 临时防火墙入口 |
 | `web/src/overlay/Overlay.svelte` | `/overlay` 弹幕层 |
 | `web/src/overlay/overlay.css` | 弹幕层全局样式与稳定类名 |
 | `web/src/lib/i18n/index.ts` | 全部用户可见文案 |
@@ -44,7 +44,7 @@ Vite 以 `index.html` 和 `overlay.html` 两个 HTML 入口构建：控制台只
 2. **直播平台**：哔哩哔哩 / 快手 / YouTube / Twitch。每个平台独占一个标签内容，平台名后的圆点显示当前连接状态。
 3. **消息样式**：样式列表与“消息处理”设置。列表每页 20 条，使用列表下方的分页控件翻页。
 4. **显示与互动**：网页弹幕 / VRChat 互动 / Webhook 推送。每个消费层独占一个标签内容，标签名后的圆点显示开关状态。
-5. **设置**：运行设置 / 连接设置 / 浏览器 / 文件位置 / 系统诊断。
+5. **设置**：运行设置 / 连接设置 / 浏览器自动化 / 系统诊断。系统诊断标签内先显示运行状态，再显示文件位置；进入该标签时自动刷新一次诊断信息。
 
 总览的六类样式数量取自 `/api/mappings/stats` 的 `kinds`（不含 demo），消息类型使用固定顺序并各带一个图标。总览每次打开时重新读取样式数量。赞助名单由浏览器从 `https://raw.githubusercontent.com/ohmykreee/live-rechat/main/docs/sponsor/sponsor.json` 读取，按 diamond、platinum、gold 三组从上到下显示；空组不显示，读取失败显示重试提示，三组都为空显示空状态。头像加载失败时显示名称缩写。有 `url` 的赞助者卡片在新标签页打开，卡片悬停时轻微上浮并显示外链图标。文件格式见 [`docs/sponsor/README.md`](../sponsor/README.md)。
 
