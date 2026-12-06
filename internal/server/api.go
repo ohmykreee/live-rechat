@@ -20,10 +20,6 @@ import (
 
 func (s *Server) handleState(w http.ResponseWriter, _ *http.Request) {
 	cfg := s.app.Config()
-	firewallFix := firewall.Available()
-	if _, loopback, err := s.listenPort(); err == nil && loopback {
-		firewallFix = false
-	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"time":            time.Now(),
 		"version":         version.Version,
@@ -45,7 +41,7 @@ func (s *Server) handleState(w http.ResponseWriter, _ *http.Request) {
 			"data_dir":       s.app.RuntimeInfo().DataDir,
 			"overrides":      s.app.RuntimeInfo().Overrides,
 			"started_config": cfg.SchemaVersion,
-			"firewall_fix":   firewallFix,
+			"firewall_fix":   firewall.Available(),
 		},
 	})
 }

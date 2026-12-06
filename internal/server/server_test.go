@@ -335,24 +335,6 @@ func TestFirewallFixRejectsLoopbackListener(t *testing.T) {
 		application.Stop()
 	})
 
-	stateRequest := httptest.NewRequest(http.MethodGet, "/api/state", nil)
-	stateRecorder := httptest.NewRecorder()
-	s.handler.ServeHTTP(stateRecorder, stateRequest)
-	if stateRecorder.Code != http.StatusOK {
-		t.Fatalf("GET state on loopback: status %d body %s", stateRecorder.Code, stateRecorder.Body.String())
-	}
-	var state struct {
-		Server struct {
-			FirewallFix bool `json:"firewall_fix"`
-		} `json:"server"`
-	}
-	if err := json.Unmarshal(stateRecorder.Body.Bytes(), &state); err != nil {
-		t.Fatal(err)
-	}
-	if state.Server.FirewallFix {
-		t.Fatal("firewall fix must be hidden when the listener is loopback")
-	}
-
 	request := httptest.NewRequest(http.MethodPost, "/api/server/firewall/fix", nil)
 	request.RemoteAddr = "127.0.0.1:1234"
 	recorder := httptest.NewRecorder()

@@ -58,7 +58,8 @@
     executable: runtime?.executable_path ?? '—'
   });
   const overrides = $derived(runtime?.overrides ?? liveState?.server.overrides ?? []);
-  const firewallFixAvailable = $derived((liveState?.server.firewall_fix ?? false) && !isLoopbackHost(config.server.host));
+  const firewallFixAvailable = $derived(liveState?.server.firewall_fix ?? false);
+  const firewallFixDisabled = $derived(isLoopbackHost(config.server.host));
   const visibleSources = $derived((diagnostics?.sources ?? []).filter((source) => source.id !== 'demo'));
 
   function isLoopbackHost(host: string): boolean {
@@ -362,7 +363,12 @@
 
         {#if firewallFixAvailable}
           <div>
-            <Button variant="outline" size="sm" disabled={fixingFirewall} onclick={() => void fixFirewall()}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={fixingFirewall || firewallFixDisabled}
+              onclick={() => void fixFirewall()}
+            >
               {#if fixingFirewall}
                 <LoaderCircle class="size-3.5 animate-spin" />
               {:else}

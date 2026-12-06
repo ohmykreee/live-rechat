@@ -46,7 +46,7 @@
 - `PUT /api/config` 的 JSON 类型错误会指出具体字段和收到的值（如 `config field consumers.webhook.timeout_ms has the wrong type: expected int, got number 100.5`），并同时写入日志；配置校验失败返回后端给出的英文原因。
 - `POST /api/browser/login` 是同步接口，默认最多等待 120 秒；浏览器窗口关闭或超时后返回失败。成功时只更新对应平台的登录字段，不覆盖页面中其他未保存修改。
 - `POST /api/gifts/refresh` 在没有可刷新平台时返回 400；成功时返回 `{ok, platforms}`，平台重连会中断当前连接。
-- `POST /api/server/firewall/fix` 使用监听器实际绑定的端口，而不是页面上尚未保存的端口。只接受本机发起的请求；远程调用返回 `firewall_local_only`，避免局域网设备让主机弹出授权窗口。只监听回环地址时返回 `loopback_only`，不会弹出授权；仅 Windows amd64 / arm64 返回 `{ok, port}`，其他系统返回 `firewall_unsupported`。用户取消授权返回 `firewall_cancelled`。规则在持有 WFP 动态会话的提权助手退出时自动删除，所以主进程退出或系统重启后不再放行。`GET /api/state` 的 `server.firewall_fix` 表示当前系统支持且监听器不是回环地址；界面只在它为 true 时显示按钮。
+- `POST /api/server/firewall/fix` 使用监听器实际绑定的端口，而不是页面上尚未保存的端口。只接受本机发起的请求；远程调用返回 `firewall_local_only`，避免局域网设备让主机弹出授权窗口。只监听回环地址时返回 `loopback_only`，不会弹出授权；仅 Windows amd64 / arm64 返回 `{ok, port}`，其他系统返回 `firewall_unsupported`。用户取消授权返回 `firewall_cancelled`。规则在持有 WFP 动态会话的提权助手退出时自动删除，所以主进程退出或系统重启后不再放行。`GET /api/state` 的 `server.firewall_fix` 表示当前系统是否支持这个操作；界面据此显示按钮，监听地址为回环地址时只禁用按钮。
 - `POST /api/demo/event` 接受可选的 `{index}`，用于固定演示事件。仅用于后端调试，配置页不显示入口。
 
 ### 静态资源与安全头
