@@ -649,16 +649,16 @@
   }
 
   function ruleFilter(rule: MatchRuleFields): string {
-    const platform = scopeLabel(rule.platforms, PLATFORMS, t('consumers.osc.platformAny'));
-    const kind = rule.kind ? t(`kind.${rule.kind}`) : t('consumers.osc.kindAny');
+    const platform = scopeLabel(rule.platforms, PLATFORMS, t('rule.platformAny'));
+    const kind = rule.kind ? t(`kind.${rule.kind}`) : t('rule.kindAny');
     return `${platform} · ${kind}`;
   }
 
   function amountLabel(rule: MatchRuleFields): string {
-    if (rule.min_amount <= 0 && rule.max_amount <= 0) return t('consumers.osc.amountAny');
-    if (rule.max_amount <= 0) return t('consumers.osc.amountMinOnly', { min: rule.min_amount });
-    if (rule.min_amount <= 0) return t('consumers.osc.amountMaxOnly', { max: rule.max_amount });
-    return t('consumers.osc.amountRange', { min: rule.min_amount, max: rule.max_amount });
+    if (rule.min_amount <= 0 && rule.max_amount <= 0) return t('rule.amountAny');
+    if (rule.max_amount <= 0) return t('rule.amountMinOnly', { min: rule.min_amount });
+    if (rule.min_amount <= 0) return t('rule.amountMaxOnly', { max: rule.max_amount });
+    return t('rule.amountRange', { min: rule.min_amount, max: rule.max_amount });
   }
 
   function oscAddress(rule: OSCRule): string {
@@ -1006,7 +1006,7 @@
                             {/if}
                             {#if rule.mapping_name || rule.mapping_id}
                               <span>·</span>
-                              <span class="truncate">{t('consumers.osc.ruleMappingCount', { name: rule.mapping_name || mappingByID(rule.mapping_id)?.name || rule.mapping_id })}</span>
+                              <span class="truncate">{t('rule.mappingSummary', { name: rule.mapping_name || mappingByID(rule.mapping_id)?.name || rule.mapping_id })}</span>
                             {/if}
                           </div>
                           </div>
@@ -1201,7 +1201,7 @@
                           {/if}
                           {#if rule.mapping_name || rule.mapping_id}
                             <span>·</span>
-                            <span class="truncate">{t('consumers.osc.ruleMappingCount', { name: rule.mapping_name || mappingByID(rule.mapping_id)?.name || rule.mapping_id })}</span>
+                            <span class="truncate">{t('rule.mappingSummary', { name: rule.mapping_name || mappingByID(rule.mapping_id)?.name || rule.mapping_id })}</span>
                           {/if}
                         </div>
                         <p class="mt-1.5 font-mono text-xs text-muted-foreground">{oscAddress(rule)} → {rule.value}</p>
@@ -1377,7 +1377,7 @@
                           {/if}
                           {#if rule.mapping_name || rule.mapping_id}
                             <span>·</span>
-                            <span class="truncate">{t('consumers.osc.ruleMappingCount', { name: rule.mapping_name || mappingByID(rule.mapping_id)?.name || rule.mapping_id })}</span>
+                            <span class="truncate">{t('rule.mappingSummary', { name: rule.mapping_name || mappingByID(rule.mapping_id)?.name || rule.mapping_id })}</span>
                           {/if}
                         </div>
                         <p class="mt-1.5 truncate font-mono text-xs text-muted-foreground" title={rule.url}>{rule.url}</p>

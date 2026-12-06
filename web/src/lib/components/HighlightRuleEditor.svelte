@@ -27,7 +27,7 @@
   enabledHint={t('rule.saveHint')}
   nameId="highlight-name"
   nameLabel={t('rule.name')}
-  namePlaceholder={t('consumers.osc.ruleNamePlaceholder')}
+  namePlaceholder={t('rule.namePlaceholder')}
   {editing}
   saveDisabled={rule.platforms.length === 0 || !rule.kind || (rule.kind === 'message' && !rule.content_regex.trim())}
   {onSave}

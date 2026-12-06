@@ -197,7 +197,7 @@
     </TabsTrigger>
     <TabsTrigger value="browser" class="flex-none gap-2 px-3">
       <Globe class="size-3.5" />
-      {t('settings.browserTitle')}
+      {t('settings.browserAutomationTitle')}
     </TabsTrigger>
     <TabsTrigger value="diagnostics" class="flex-none gap-2 px-3">
       <Activity class="size-3.5" />
@@ -486,8 +486,8 @@
   <TabsContent value="browser">
     <Card>
       <CardHeader>
-        <CardTitle>{t('settings.browserTitle')}</CardTitle>
-        <CardDescription>{t('settings.browserDescription')}</CardDescription>
+        <CardTitle>{t('settings.browserAutomationTitle')}</CardTitle>
+        <CardDescription>{t('settings.browserAutomationDescription')}</CardDescription>
       </CardHeader>
       <CardContent class="space-y-4">
         <div class="space-y-2">
@@ -571,24 +571,24 @@
 
       <Card>
         <CardHeader>
-          <CardTitle>{t('settings.pathsTitle')}</CardTitle>
-          <CardDescription>{t('settings.pathsHint')}</CardDescription>
+          <CardTitle>{t('settings.diagnostics.pathsTitle')}</CardTitle>
+          <CardDescription>{t('settings.diagnostics.pathsHint')}</CardDescription>
         </CardHeader>
         <CardContent class="space-y-3">
           <div class="overflow-hidden rounded-lg border">
             <table class="w-full text-sm">
               <thead class="bg-muted/40 text-xs text-muted-foreground">
                 <tr>
-                  <th class="w-28 px-3 py-2 text-left font-medium">{t('settings.pathsFile')}</th>
-                  <th class="px-3 py-2 text-left font-medium">{t('settings.pathsLocation')}</th>
+                  <th class="w-28 px-3 py-2 text-left font-medium">{t('settings.diagnostics.pathsFile')}</th>
+                  <th class="px-3 py-2 text-left font-medium">{t('settings.diagnostics.pathsLocation')}</th>
                 </tr>
               </thead>
               <tbody class="divide-y">
                 {#each [
-                  { label: t('settings.configPath'), value: paths.config },
-                  { label: t('settings.dataDir'), value: paths.data },
-                  { label: t('settings.databasePath'), value: paths.database },
-                  { label: t('settings.executablePath'), value: paths.executable }
+                  { label: t('settings.diagnostics.pathsConfig'), value: paths.config },
+                  { label: t('settings.diagnostics.pathsData'), value: paths.data },
+                  { label: t('settings.diagnostics.pathsDatabase'), value: paths.database },
+                  { label: t('settings.diagnostics.pathsExecutable'), value: paths.executable }
                 ] as item}
                   <tr>
                     <td class="px-3 py-2.5 align-top text-xs text-muted-foreground">{item.label}</td>
@@ -601,9 +601,9 @@
             </table>
           </div>
           {#if overrides.length > 0}
-            <p class="text-xs text-muted-foreground">{t('settings.runtimeOverrideHint', { items: overrides.join('、') })}</p>
+            <p class="text-xs text-muted-foreground">{t('settings.diagnostics.pathsOverrideHint', { items: overrides.join('、') })}</p>
           {:else}
-            <p class="text-xs text-muted-foreground">{t('settings.diagnostics.noOverrides')}</p>
+            <p class="text-xs text-muted-foreground">{t('settings.diagnostics.pathsNoOverrides')}</p>
           {/if}
         </CardContent>
       </Card>

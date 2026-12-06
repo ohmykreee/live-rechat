@@ -231,7 +231,7 @@
                   <p class="mt-1 pl-[22px] text-xs text-muted-foreground">{row.source.detail}</p>
                 {/if}
                 {#if row.source?.last_error && row.source.state !== 'online'}
-                  <p class="mt-1 pl-[22px] text-xs text-destructive">{t('input.status.lastError')}：{row.source.last_error}</p>
+                  <p class="mt-1 pl-[22px] text-xs text-destructive">{t('status.lastError')}：{row.source.last_error}</p>
                 {/if}
                 {#each row.source?.warnings ?? [] as warning}
                   <p class="mt-1 flex items-start gap-1.5 pl-[22px] text-xs text-muted-foreground">
