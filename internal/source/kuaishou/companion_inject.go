@@ -19,43 +19,11 @@ import (
 
 const companionInspectorPort = 9229
 
-const companionInjectionExpression = `(async () => {
-  const { webContents } = require("electron");
-  const state = globalThis.__liveRechatCompanionInjection || (globalThis.__liveRechatCompanionInjection = { queue: [], installed: false, wcId: null, handler: null });
-  const windows = webContents.getAllWebContents().filter((item) => !item.isDestroyed() && item.getType() === "window");
-  const wc = windows.find((item) => (item.getURL() || "").includes("/main-window/")) ||
-    windows.find((item) => (item.getTitle() || "").includes("快手直播伴侣")) || windows[0];
-  if (!wc) return { ok: false, error: "companion window not found" };
-  try {
-    if (!wc.debugger.isAttached()) wc.debugger.attach("1.3");
-    if (!state.installed || state.wcId !== wc.id || !wc.debugger.isAttached()) {
-      if (state.handler) {
-        try { wc.debugger.removeListener("message", state.handler); } catch (e) {}
-        state.handler = null;
-      }
-      await wc.debugger.sendCommand("Network.enable");
-      state.handler = (event, method, params) => {
-        if (method !== "Network.webSocketFrameReceived") return;
-        const response = params && params.response ? params.response : {};
-        const request = params && params.request ? params.request : {};
-        if (response.opcode !== 2 || !response.payloadData) return;
-        state.queue.push({ url: request.url || "", payload: response.payloadData, ts: Date.now() });
-        if (state.queue.length > 200) state.queue.splice(0, state.queue.length - 200);
-      };
-      wc.debugger.on("message", state.handler);
-      state.installed = true;
-      state.wcId = wc.id;
-    }
-  } catch (e) {
-    return { ok: false, error: String(e && e.message ? e.message : e) };
-  }
-  return { ok: true, frames: state.queue.splice(0, state.queue.length) };
-})()`
-
 type companionInjectionResult struct {
 	OK     bool                      `json:"ok"`
 	Error  string                    `json:"error"`
 	Frames []companionInjectionFrame `json:"frames"`
+	Feeds  []json.RawMessage         `json:"feeds"`
 }
 
 type companionInjectionFrame struct {
@@ -193,6 +161,11 @@ func (s *Source) runCompanionInjection(ctx context.Context, rt source.Runtime) e
 	}
 	defer client.Close()
 	s.loadCompanionGiftCatalog(ctx, rt)
+	for _, expression := range companionHookSetupExpressions() {
+		if _, err := client.evaluate(ctx, expression); err != nil {
+			return fmt.Errorf("cannot prepare the live companion feed hook: %w", err)
+		}
+	}
 	done := make(chan struct{})
 	defer close(done)
 	go func() {
@@ -224,6 +197,11 @@ func (s *Source) runCompanionInjection(ctx context.Context, rt source.Runtime) e
 		}
 		if !result.OK {
 			return fmt.Errorf("live companion injection failed: %s", result.Error)
+		}
+		for _, feed := range result.Feeds {
+			if len(feed) > 0 {
+				s.handleCompanionFeed(string(feed), rt)
+			}
 		}
 		for _, frame := range result.Frames {
 			s.handleCompanionInjectionFrame(frame, rt)

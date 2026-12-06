@@ -3,6 +3,7 @@ package kuaishou
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"google.golang.org/protobuf/encoding/protowire"
@@ -28,6 +29,94 @@ func TestCompanionCommentLog(t *testing.T) {
 	}
 	if event.Source != companionSource {
 		t.Fatalf("unexpected source: %s", event.Source)
+	}
+}
+
+func TestCompanionNativeCommentFeed(t *testing.T) {
+	s := testSource()
+	runtime := &fakeRuntime{}
+	line := `12-06 16:21:01.600 [I] [25672] [magic_effect] Parse LiveAryaBroadcastMessage msg:{"comment_feeds":[{"id":"168e892b","user":{"user_id":"2244889189","user_name":"Kre魔王"},"time":"1796545261567","content":"1","comment_id":"b010c7e2"}],"watching_count":"2"}`
+	s.handleCompanionLine(line, runtime)
+	s.handleCompanionLine(line, runtime)
+	if len(runtime.events) != 1 {
+		t.Fatalf("expected one deduplicated native comment, got %+v", runtime.events)
+	}
+	event := runtime.events[0]
+	if event.Kind != domain.KindMessage || event.Content != "1" {
+		t.Fatalf("unexpected native comment event: %+v", event)
+	}
+	if event.User.ID != "2244889189" || event.User.Name != "Kre魔王" {
+		t.Fatalf("unexpected native comment user: %+v", event.User)
+	}
+}
+
+func TestCompanionRendererFeed(t *testing.T) {
+	s := testSource()
+	runtime := &fakeRuntime{}
+	feed := `{"commentFeeds":[{"id":"9aefb693","commentId":"391fa04b","content":"55","user":{"userId":"2244889189","userName":"Kre魔王"}}],"watchingCount":"2"}`
+	s.handleCompanionFeed(feed, runtime)
+	if len(runtime.events) != 1 {
+		t.Fatalf("expected one renderer comment, got %+v", runtime.events)
+	}
+	event := runtime.events[0]
+	if event.Kind != domain.KindMessage || event.Content != "55" {
+		t.Fatalf("unexpected renderer comment event: %+v", event)
+	}
+	if event.User.ID != "2244889189" || event.User.Name != "Kre魔王" {
+		t.Fatalf("unexpected renderer comment user: %+v", event.User)
+	}
+}
+
+func TestCompanionInjectionExpressionsStaySmall(t *testing.T) {
+	expressions := append(companionHookSetupExpressions(), companionInjectionExpression)
+	for index, expression := range expressions {
+		if strings.TrimSpace(expression) == "" {
+			t.Fatalf("injection expression %d is empty", index)
+		}
+		if len(expression) > 4096 {
+			t.Fatalf("injection expression %d is too large: %d bytes", index, len(expression))
+		}
+	}
+	if !strings.Contains(companionInjectionExpression, "__liveRechatPageHook") {
+		t.Fatal("injection expression does not use the uploaded page hook")
+	}
+}
+
+func TestCompanionNativeGiftComboDelta(t *testing.T) {
+	s := testSource()
+	runtime := &fakeRuntime{}
+	first := `12-06 20:00:00.000 [I] [1] [magic_effect] Parse LiveAryaBroadcastMessage msg:{"gift_feeds":[{"id":"gift-1","user":{"user_id":"7","user_name":"送礼人"},"gift_id":"7","merge_key":"combo-1","batch_size":"1","combo_count":"3"}]}`
+	second := `12-06 20:00:01.000 [I] [1] [magic_effect] Parse LiveAryaBroadcastMessage msg:{"gift_feeds":[{"id":"gift-2","user":{"user_id":"7","user_name":"送礼人"},"gift_id":"7","merge_key":"combo-1","batch_size":"1","combo_count":"5"}]}`
+	s.handleCompanionLine(first, runtime)
+	s.handleCompanionLine(second, runtime)
+	s.handleCompanionLine(second, runtime)
+	if len(runtime.events) != 2 {
+		t.Fatalf("expected two native gift deltas, got %+v", runtime.events)
+	}
+	if runtime.events[0].Count != 3 || runtime.events[1].Count != 2 {
+		t.Fatalf("unexpected native gift counts: %+v", runtime.events)
+	}
+	if runtime.events[0].Item != "穿云箭" || runtime.events[0].Amount != 6 {
+		t.Fatalf("unexpected native gift event: %+v", runtime.events[0])
+	}
+}
+
+func TestCompanionNativeUserFeeds(t *testing.T) {
+	s := testSource()
+	runtime := &fakeRuntime{}
+	line := `12-06 20:00:00.000 [I] [1] [magic_effect] Parse LiveAryaBroadcastMessage msg:{"like_feeds":[{"id":"like-1","user":{"user_id":"7","user_name":"点赞人"}}],"share_feeds":[{"id":"share-1","user":{"user_id":"8","user_name":"分享人"}}],"follow_author_feed":{"id":"follow-1","user":{"user_id":"9","user_name":"关注人"}},"enter_room_feed":{"id":"enter-1","user":{"user_id":"10","user_name":"新观众"}}}`
+	s.handleCompanionLine(line, runtime)
+	if len(runtime.events) != 4 {
+		t.Fatalf("expected four native user events, got %+v", runtime.events)
+	}
+	want := []domain.Kind{domain.KindInteraction, domain.KindInteraction, domain.KindInteraction, domain.KindEnter}
+	for index, event := range runtime.events {
+		if event.Kind != want[index] {
+			t.Fatalf("unexpected kind at %d: %+v", index, event)
+		}
+	}
+	if runtime.events[3].User.Name != "新观众" || runtime.events[3].SourceID != "enter:normal" {
+		t.Fatalf("unexpected enter event: %+v", runtime.events[3])
 	}
 }
 
@@ -99,6 +188,25 @@ func TestCompanionBehaviorEnter(t *testing.T) {
 	event := runtime.events[0]
 	if event.Kind != domain.KindEnter || event.SourceID != "enter:normal" || event.User.Name != "新观众" {
 		t.Fatalf("unexpected enter event: %+v", event)
+	}
+}
+
+func TestCompanionLogTailPrefersNativeLog(t *testing.T) {
+	dir := t.TempDir()
+	frontend := filepath.Join(dir, "electron-frontend-2026-12-05.log")
+	native := filepath.Join(dir, "2026-12-06 16-19-56.txt")
+	if err := os.WriteFile(frontend, []byte("frontend\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(native, []byte("native\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	path, err := latestCompanionLog(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if path != native {
+		t.Fatalf("expected native log %s, got %s", native, path)
 	}
 }
 

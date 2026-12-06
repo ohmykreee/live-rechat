@@ -1,0 +1,117 @@
+package kuaishou
+
+import (
+	"strings"
+	"time"
+
+	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/source"
+)
+
+// handleCompanionFeed parses the author-side feed pushes the live companion
+// writes to its native log. This is the non-injection path: the log already
+// contains the decoded JSON payload, so no debugger or WebSocket client is
+// needed.
+func (s *Source) handleCompanionFeed(payload string, rt source.Runtime) {
+	if strings.TrimSpace(payload) == "" {
+		return
+	}
+	var feed map[string]any
+	if err := decodeJSON(payload, &feed); err != nil {
+		s.logger.Debug("companion feed log parse failed", "error", err)
+		return
+	}
+	for _, row := range companionFeedRows(feed, "comment_feeds", "commentFeeds") {
+		s.emitCompanionComment(row, rt)
+	}
+	for _, row := range companionFeedRows(feed, "gift_feeds", "giftFeeds") {
+		s.emitCompanionGift(row, rt)
+	}
+	for _, row := range companionFeedRows(feed, "like_feeds", "likeFeeds") {
+		s.emitCompanionFeedInteraction(row, "like", rt)
+	}
+	for _, row := range companionFeedRows(feed, "share_feeds", "shareFeeds") {
+		s.emitCompanionFeedInteraction(row, "share", rt)
+	}
+	for _, row := range companionFeedRows(feed, "follow_author_feed", "followAuthorFeed") {
+		s.emitCompanionFeedInteraction(row, "follow", rt)
+	}
+	for _, row := range companionFeedRows(feed, "enter_room_feed", "enterRoomFeed") {
+		s.emitCompanionFeedInteraction(row, "enter", rt)
+	}
+}
+
+func companionFeedRows(feed map[string]any, keys ...string) []map[string]any {
+	value := valueAny(feed, keys...)
+	switch rows := value.(type) {
+	case []any:
+		out := make([]map[string]any, 0, len(rows))
+		for _, row := range rows {
+			if object, ok := toObject(row); ok {
+				out = append(out, object)
+			}
+		}
+		return out
+	case map[string]any:
+		if rows != nil {
+			return []map[string]any{rows}
+		}
+	}
+	return nil
+}
+
+func (s *Source) emitCompanionFeedInteraction(row map[string]any, kind string, rt source.Runtime) {
+	if row == nil {
+		return
+	}
+	user := companionUser(row)
+	if user.ID == "" && user.Name == "" {
+		return
+	}
+	id := companionID(valueAny(row, "id", "behavior_id", "behaviorId"))
+	if id != "" && s.companionDuplicate("feed-"+kind, id) {
+		return
+	}
+	count := 1
+	if kind == "like" {
+		if value := intField(row, "like_count", "likeCount", "count"); value > 0 {
+			count = value
+		}
+	}
+	metadata := map[string]any{"companion": true, "companion_log": true}
+	if id != "" {
+		metadata["message_id"] = id
+	}
+	if kind == "share" {
+		if platform := intField(row, "third_party_platform", "thirdPartyPlatform"); platform > 0 {
+			metadata["third_party_platform"] = platform
+		}
+	}
+	now := time.Now()
+	switch kind {
+	case "like":
+		rt.Emit(domain.Event{
+			Platform: domain.PlatformKuaishou, Source: companionSource, Kind: domain.KindInteraction,
+			SourceID: "like", Descriptor: "点赞直播间", Action: "点赞了直播间",
+			User: user, Count: count, OccurredAt: now, Metadata: metadata,
+		})
+	case "share":
+		rt.Emit(domain.Event{
+			Platform: domain.PlatformKuaishou, Source: companionSource, Kind: domain.KindInteraction,
+			SourceID: "share", Descriptor: "分享直播间", Action: "分享了直播间",
+			User: user, Count: count, OccurredAt: now, Metadata: metadata,
+		})
+	case "follow":
+		rt.Emit(domain.Event{
+			Platform: domain.PlatformKuaishou, Source: companionSource, Kind: domain.KindInteraction,
+			SourceID: "follow", Descriptor: "关注主播", Action: "关注了主播",
+			User: user, Count: count, OccurredAt: now, Metadata: metadata,
+		})
+	case "enter":
+		rt.Emit(domain.Event{
+			Platform: domain.PlatformKuaishou, Source: companionSource, Kind: domain.KindEnter,
+			SourceID: "enter:normal", Descriptor: "观众", Action: "进入直播间",
+			User: user, Count: count, OccurredAt: now, Metadata: metadata,
+		})
+	}
+}

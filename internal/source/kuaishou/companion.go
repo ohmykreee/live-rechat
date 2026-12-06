@@ -14,6 +14,7 @@ import (
 const companionSource = "companion"
 
 const (
+	companionFeedMarker     = "Parse LiveAryaBroadcastMessage msg:"
 	companionCommentMarker  = "[InteractiveMessageModule] handleCommentMsg "
 	companionGiftMarker     = "[InteractiveGiftsModule] onGift GeneralGift "
 	companionBehaviorMarker = "[InteractiveAssistantMessageHostModule] start shifting messages from waiting list to visible list "
@@ -128,6 +129,10 @@ func (s *Source) handleCompanionLine(line string, rt source.Runtime) {
 	if line == "" {
 		return
 	}
+	if index := strings.Index(line, companionFeedMarker); index >= 0 {
+		s.handleCompanionFeed(strings.TrimSpace(line[index+len(companionFeedMarker):]), rt)
+		return
+	}
 	if index := strings.Index(line, companionCommentMarker); index >= 0 {
 		s.handleCompanionComments(strings.TrimSpace(line[index+len(companionCommentMarker):]), rt)
 		return
@@ -173,7 +178,7 @@ func (s *Source) emitCompanionComment(row map[string]any, rt source.Runtime) {
 	if strings.TrimSpace(content) == "" {
 		return
 	}
-	id := companionID(valueAny(row, "commentId", "id"))
+	id := companionID(valueAny(row, "commentId", "comment_id", "id"))
 	if id == "" {
 		id = fmt.Sprintf("%s:%s:%d", user.ID, content, time.Now().UnixNano())
 	}
@@ -216,21 +221,37 @@ func (s *Source) emitCompanionGift(row map[string]any, rt source.Runtime) {
 		return
 	}
 	user := companionUser(row)
+	id := companionID(valueAny(row, "id", "messageId", "message_id"))
+	if id != "" && s.companionDuplicate("gift", id) {
+		return
+	}
 	info := mapAt(row, "giftInfo")
-	giftID := firstNonEmpty(companionID(valueAny(info, "id", "giftId")), companionID(valueAny(row, "giftId")))
-	giftName := firstNonEmpty(stringField(info, "name", "giftName"), stringField(row, "giftName"))
+	if info == nil {
+		info = mapAt(row, "gift_info")
+	}
+	giftID := firstNonEmpty(
+		companionID(valueAny(info, "id", "giftId", "gift_id")),
+		companionID(valueAny(row, "giftId", "gift_id")),
+	)
+	giftName := firstNonEmpty(
+		stringField(info, "name", "giftName", "gift_name"),
+		stringField(row, "giftName", "gift_name"),
+	)
 	if giftID == "" && giftName == "" {
 		return
 	}
-	total := intField(row, "comboCount")
-	if batch := intField(row, "batchSize"); batch > total {
+	total := intField(row, "comboCount", "combo_count")
+	if batch := intField(row, "batchSize", "batch_size"); batch > total {
 		total = batch
 	}
 	if total <= 0 {
 		total = 1
 	}
 	count := total
-	merge := stringField(row, "mergeKey")
+	merge := firstNonEmpty(
+		stringField(row, "mergeKey", "merge_key"),
+		stringField(row, "comboId", "combo_id"),
+	)
 	if merge != "" {
 		if s.companionGiftTotals == nil {
 			s.companionGiftTotals = map[string]int{}
@@ -250,7 +271,7 @@ func (s *Source) emitCompanionGift(row map[string]any, rt source.Runtime) {
 	}
 	metadata := map[string]any{
 		"companion":  true,
-		"message_id": firstNonEmpty(stringField(row, "id", "messageId"), giftID+"@"+merge),
+		"message_id": firstNonEmpty(id, giftID+"@"+merge),
 	}
 	if merge != "" {
 		metadata["merge_key"] = merge
@@ -495,15 +516,24 @@ func cleanCompanionGiftText(raw string) string {
 func companionUser(row map[string]any) domain.User {
 	user := domain.User{}
 	if nested, ok := toObject(valueAny(row, "user", "userInfo", "fromUser", "sender")); ok {
-		user.ID = firstNonEmpty(companionID(valueAny(nested, "userId", "id", "uid")), companionID(valueAny(row, "userId", "uid")))
-		user.Name = firstNonEmpty(stringField(nested, "userName", "nickName", "nickname", "name"), stringField(row, "userName", "nickName"))
-		user.Avatar = firstNonEmpty(stringField(nested, "headUrl", "avatar", "headImage"), stringField(row, "headUrl", "avatar"))
+		user.ID = firstNonEmpty(
+			companionID(valueAny(nested, "userId", "user_id", "id", "uid", "principalId", "principal_id")),
+			companionID(valueAny(row, "userId", "user_id", "uid", "principalId", "principal_id")),
+		)
+		user.Name = firstNonEmpty(
+			stringField(nested, "userName", "user_name", "nickName", "nick_name", "nickname", "name", "displayName", "display_name"),
+			stringField(row, "userName", "user_name", "nickName", "nick_name", "nickname", "display_user_name", "displayUserName"),
+		)
+		user.Avatar = firstNonEmpty(
+			stringField(nested, "headUrl", "head_url", "avatar", "headImage", "head_image"),
+			stringField(row, "headUrl", "head_url", "avatar", "headImage", "head_image"),
+		)
 	}
 	if user.Name == "" {
-		user.Name = stringField(row, "userName", "nickName", "nickname")
+		user.Name = stringField(row, "userName", "user_name", "nickName", "nick_name", "nickname", "display_user_name", "displayUserName")
 	}
 	if user.ID == "" {
-		user.ID = companionID(valueAny(row, "userId", "uid"))
+		user.ID = companionID(valueAny(row, "userId", "user_id", "uid", "principalId", "principal_id"))
 	}
 	return user
 }

@@ -11,8 +11,10 @@ import (
 	"time"
 )
 
-const companionLogPrefix = "electron-frontend-"
-const companionLogSuffix = ".log"
+const companionNativeLogLayout = "2006-01-02 15-04-05"
+const companionNativeLogSuffix = ".txt"
+const companionFrontendLogPrefix = "electron-frontend-"
+const companionFrontendLogSuffix = ".log"
 const companionLogChunk = 256 << 10
 const companionLogMaxPending = 8 << 20
 
@@ -48,33 +50,63 @@ func latestCompanionLog(directory string) (string, error) {
 		}
 		return "", fmt.Errorf("cannot read the live companion log directory: %w", err)
 	}
-	bestName := ""
-	var bestTime time.Time
+	bestNative := ""
+	var bestNativeTime time.Time
+	bestFrontend := ""
+	var bestFrontendTime time.Time
 	for _, entry := range entries {
 		if entry.IsDir() {
 			continue
 		}
 		name := entry.Name()
-		if !strings.HasPrefix(name, companionLogPrefix) || !strings.HasSuffix(name, companionLogSuffix) {
+		native := companionNativeLogName(name)
+		frontend := strings.HasPrefix(name, companionFrontendLogPrefix) &&
+			strings.HasSuffix(name, companionFrontendLogSuffix)
+		if !native && !frontend {
 			continue
 		}
 		info, err := entry.Info()
 		if err != nil {
 			continue
 		}
-		if bestName == "" || info.ModTime().After(bestTime) || (info.ModTime().Equal(bestTime) && name > bestName) {
-			bestName = name
-			bestTime = info.ModTime()
+		if native {
+			if newerLogFile(name, info.ModTime(), bestNative, bestNativeTime) {
+				bestNative = name
+				bestNativeTime = info.ModTime()
+			}
+			continue
+		}
+		if newerLogFile(name, info.ModTime(), bestFrontend, bestFrontendTime) {
+			bestFrontend = name
+			bestFrontendTime = info.ModTime()
 		}
 	}
-	if bestName == "" {
-		return "", errors.New("no live companion log found, open and sign in to the companion first")
+	if bestNative != "" {
+		return filepath.Join(directory, bestNative), nil
 	}
-	return filepath.Join(directory, bestName), nil
+	if bestFrontend != "" {
+		return filepath.Join(directory, bestFrontend), nil
+	}
+	return "", errors.New("no live companion log found, open and sign in to the companion first")
 }
 
-// companionLogTail follows the newest frontend log. It skips history at
-// startup and survives daily rotation or truncation.
+func companionNativeLogName(name string) bool {
+	if !strings.HasSuffix(name, companionNativeLogSuffix) {
+		return false
+	}
+	_, err := time.Parse(companionNativeLogLayout, strings.TrimSuffix(name, companionNativeLogSuffix))
+	return err == nil
+}
+
+func newerLogFile(name string, modified time.Time, current string, currentTime time.Time) bool {
+	return current == "" || modified.After(currentTime) ||
+		(modified.Equal(currentTime) && name > current)
+}
+
+// companionLogTail follows the newest native companion log, falling back to
+// the older frontend log when necessary. The native log contains the feed
+// pushes the companion renders; the frontend log only contains module state.
+// It skips history at startup and survives rotation or truncation.
 type companionLogTail struct {
 	directory    string
 	path         string

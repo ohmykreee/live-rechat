@@ -71,21 +71,21 @@
 
 **日志方式（`inject = false`）**
 
-1. 日志位于 `%APPDATA%\KwaiLive\logs\electron-frontend-*.log`，程序选择最新的一个文件。
-2. 启动时定位到文件末尾，只处理连接之后新增的完整行；支持跨天轮换和文件截断。没有日志时提示先打开并登录直播伴侣，由输入层自动重试。
-3. 识别 `[InteractiveMessageModule] handleCommentMsg`、`[InteractiveGiftsModule] onGift GeneralGift` 和 `[InteractiveAssistantMessageHostModule] start shifting messages from waiting list to visible list` 三类记录。
-4. 评论记录直接映射为弹幕；礼物按 `mergeKey` 的累计数量计算增量，避免同一条连击重复发送；助手行为记录映射为点赞、关注和进场。日志不提供在线人数，适配器不会伪造。
+1. 日志位于 `%APPDATA%\KwaiLive\logs\`：优先读取伴侣原生的 `YYYY-MM-DD HH-MM-SS.txt`，选择最新的一个文件；找不到时回退到旧版的 `electron-frontend-*.log`。
+2. 启动时定位到文件末尾，只处理连接之后新增的完整行；伴侣重启产生新文件、文件被截断时会从新文件继续。没有日志时提示先打开并登录直播伴侣，由输入层自动重试。
+3. 原生日志中识别 `Parse LiveAryaBroadcastMessage msg:` 后的 JSON，读取 `comment_feeds`、`gift_feeds`、`like_feeds`、`share_feeds`、`follow_author_feed` 和 `enter_room_feed`；旧版前端日志仍识别 `[InteractiveMessageModule] handleCommentMsg`、`[InteractiveGiftsModule] onGift GeneralGift` 和 `[InteractiveAssistantMessageHostModule] start shifting messages from waiting list to visible list` 三类记录。
+4. 评论记录直接映射为弹幕；礼物按 `merge_key` / `mergeKey` 的累计数量计算增量，并用记录 ID 去重；点赞、分享、关注和进场分别映射为对应事件。日志不提供在线人数，适配器不会伪造。
 
 **注入方式（`inject = true`）**
 
 1. “打开直播伴侣”会附加 `--inspect=9229` 启动伴侣；如果伴侣已经在运行且没有开启该接口，必须完全退出后重新打开。
-2. 输入层连接本机 `9229` 的 Node inspector，通过 Electron 主进程给直播页面挂上 CDP `Network` 监听，读取 WebSocket 二进制帧。
-3. 按主播侧 `SCFeedPush` 字段解析评论、点赞、礼物、分享、关注和进场；礼物连击按 `combo_id` 和累计数量计算增量。
-4. 注入方式依赖直播伴侣版本和页面调试接口；接口不可用、页面重载或窗口变化时会断开并自动重试。注入方式可能被平台检测到，控制台会提示风险。日志方式仍作为默认的兼容路径。
+2. 输入层连接本机 `9229` 的 Node inspector，通过 Electron 主进程在直播页面渲染层订阅伴侣自己的 feed dispatcher（`SC_FEED_PUSH`），读取页面已经解码的评论、礼物、点赞、分享、关注和进场对象。feed 由伴侣原生进程接收，不经过 Chromium WebSocket，因此不能依赖 CDP `Network` 帧。
+3. 按 `SCFeedPush` 的字段解析事件；礼物连击按 `mergeKey` / `merge_key` 和累计数量计算增量。
+4. 注入方式依赖直播伴侣版本、页面模块结构和调试接口；接口不可用、页面重载或窗口变化时会断开并自动重试。注入方式可能被平台检测到，控制台会提示风险。日志方式仍作为默认的兼容路径。
 
 **共同行为**
 
-- 配置项 `executable` 留空时，依次使用 PATH、`Program Files`、`Program Files (x86)`、`LOCALAPPDATA` 下 `KwaiLive` 的最新版本；也可以填写 `kwailive.exe` 的完整路径。控制台的“打开直播伴侣”按钮会调用系统外壳启动它，已在运行时不会重复启动。
+- 配置项 `executable` 留空时，依次使用 PATH、`Program Files`、`Program Files (x86)`、`LOCALAPPDATA` 下 `KwaiLive` 的最新版本；也可以填写 `kwailive.exe` 的完整路径。控制台的“打开直播伴侣”按钮会通过独立、脱离当前控制台和作业对象的启动器打开它；关闭本程序不会结束伴侣，已在运行时不会重复启动。
 - 伴侣未打开、未登录或数据不可读时，控制台会显示对应错误并保持重试。
 
 ### 转发服务（`method = "relay"`）

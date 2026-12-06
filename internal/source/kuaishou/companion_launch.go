@@ -131,6 +131,8 @@ func companionInspectorAvailable() bool {
 
 // OpenCompanion brings up the live companion without duplicating an existing
 // process. It returns the executable and whether a new process was launched.
+// The companion is started through a detached shell helper, so its lifetime is
+// independent of this process.
 func OpenCompanion(configured string, inject bool) (string, bool, error) {
 	if runtime.GOOS != "windows" {
 		return "", false, errors.New("the kuaishou live companion is only supported on Windows")
