@@ -3,12 +3,15 @@ package app
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +21,7 @@ import (
 	"github.com/ohmykreee/live-rechat/internal/domain"
 	"github.com/ohmykreee/live-rechat/internal/store"
 	"github.com/ohmykreee/live-rechat/internal/update"
+	"github.com/ohmykreee/live-rechat/internal/version"
 )
 
 func catalogTestConfig(bilibiliEnabled, kuaishouEnabled bool, kuaishouMethod string) config.Config {
@@ -159,20 +163,38 @@ func TestRefreshUpdateStoresStatus(t *testing.T) {
 		t.Fatal("the update status should be empty before the first check")
 	}
 
+	tag, latest := newerRelease(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"tag_name":"v1.0.1"}`))
+		_, _ = w.Write([]byte(fmt.Sprintf(`{"tag_name":%q}`, tag)))
 	}))
 	defer server.Close()
 	application.SetUpdateChecker(&update.Checker{Client: server.Client(), APIURL: server.URL})
 
 	status := application.RefreshUpdate(context.Background())
-	if status.State != update.StateAvailable || status.Latest != "1.0.1" {
+	if status.State != update.StateAvailable || status.Latest != latest {
 		t.Fatalf("unexpected refresh result: %+v", status)
 	}
 	stored := application.UpdateStatus()
-	if stored == nil || stored.State != update.StateAvailable || stored.Latest != "1.0.1" {
+	if stored == nil || stored.State != update.StateAvailable || stored.Latest != latest {
 		t.Fatalf("the refresh result was not stored: %+v", stored)
 	}
+}
+
+// newerRelease returns a tag far above the running build so the wiring tests do
+// not need a new fixture after every version bump.
+func newerRelease(t *testing.T) (tag, latest string) {
+	t.Helper()
+	raw := strings.TrimPrefix(version.Version, "v")
+	majorText, rest, _ := strings.Cut(raw, ".")
+	major, err := strconv.Atoi(majorText)
+	if err != nil {
+		t.Fatalf("cannot parse the build version %q: %v", version.Version, err)
+	}
+	if rest == "" {
+		rest = "0.0"
+	}
+	latest = fmt.Sprintf("%d.%s", major+100, rest)
+	return "v" + latest, latest
 }
 
 func TestUpdateConfigKeepsStorageFieldsEmpty(t *testing.T) {

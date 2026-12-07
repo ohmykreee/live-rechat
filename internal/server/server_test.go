@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -21,6 +23,7 @@ import (
 	"github.com/ohmykreee/live-rechat/internal/config"
 	"github.com/ohmykreee/live-rechat/internal/domain"
 	"github.com/ohmykreee/live-rechat/internal/update"
+	"github.com/ohmykreee/live-rechat/internal/version"
 )
 
 func newTestServer(t *testing.T) (*httptest.Server, *app.App) {
@@ -428,8 +431,9 @@ func TestWebhookTestEndpoint(t *testing.T) {
 
 func TestCheckUpdateRefreshesState(t *testing.T) {
 	ts, application := newTestServer(t)
+	tag, latest := newerRelease(t)
 	releaseServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"tag_name":"v1.0.1"}`))
+		_, _ = w.Write([]byte(fmt.Sprintf(`{"tag_name":%q}`, tag)))
 	}))
 	defer releaseServer.Close()
 	application.SetUpdateChecker(&update.Checker{Client: releaseServer.Client(), APIURL: releaseServer.URL})
@@ -439,7 +443,7 @@ func TestCheckUpdateRefreshesState(t *testing.T) {
 		Latest string `json:"latest"`
 	}
 	postJSON(t, ts.URL+"/api/update/check", nil, &status)
-	if status.State != string(update.StateAvailable) || status.Latest != "1.0.1" {
+	if status.State != string(update.StateAvailable) || status.Latest != latest {
 		t.Fatalf("unexpected update response: %+v", status)
 	}
 
@@ -449,15 +453,16 @@ func TestCheckUpdateRefreshesState(t *testing.T) {
 		} `json:"update"`
 	}
 	getJSON(t, ts.URL+"/api/state", &state)
-	if state.Update == nil || state.Update.Latest != "1.0.1" {
+	if state.Update == nil || state.Update.Latest != latest {
 		t.Fatalf("state does not expose the release check: %+v", state.Update)
 	}
 }
 
 func TestStartupUpdateCheckAppearsInState(t *testing.T) {
 	ts, application := newTestServer(t)
+	tag, latest := newerRelease(t)
 	releaseServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"tag_name":"v1.0.1"}`))
+		_, _ = w.Write([]byte(fmt.Sprintf(`{"tag_name":%q}`, tag)))
 	}))
 	defer releaseServer.Close()
 	application.SetUpdateChecker(&update.Checker{Client: releaseServer.Client(), APIURL: releaseServer.URL})
@@ -473,7 +478,24 @@ func TestStartupUpdateCheckAppearsInState(t *testing.T) {
 	if state.Update == nil {
 		t.Fatal("state does not contain the startup release check")
 	}
-	if state.Update.State != update.StateAvailable || state.Update.Latest != "1.0.1" {
+	if state.Update.State != update.StateAvailable || state.Update.Latest != latest {
 		t.Fatalf("unexpected startup check result: %+v", state.Update)
 	}
+}
+
+// newerRelease returns a tag far above the running build so the wiring tests do
+// not need a new fixture after every version bump.
+func newerRelease(t *testing.T) (tag, latest string) {
+	t.Helper()
+	raw := strings.TrimPrefix(version.Version, "v")
+	majorText, rest, _ := strings.Cut(raw, ".")
+	major, err := strconv.Atoi(majorText)
+	if err != nil {
+		t.Fatalf("cannot parse the build version %q: %v", version.Version, err)
+	}
+	if rest == "" {
+		rest = "0.0"
+	}
+	latest = fmt.Sprintf("%d.%s", major+100, rest)
+	return "v" + latest, latest
 }
