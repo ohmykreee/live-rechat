@@ -123,9 +123,9 @@ source.Manager
 
 ## 版本
 
-`internal/version` 保存 `Version`、`Channel`、`Commit`、`BuildTime`。构建脚本通过 `-ldflags -X` 写入；`version.Display()` 输出 `v1.0.0` 或 `nightly v1.0.0`。带版本标签的提交构建为 release，否则为 nightly。构建与发布流程见 [`build-test.md`](build-test.md)。
+`internal/version` 保存 `Version`、`Channel`、`Commit`、`BuildTime`。构建脚本通过 `-ldflags -X` 写入；`version.Display()` 输出 `v1.0.1` 或 `nightly v1.0.1`。带版本标签的提交构建为 release，否则为 nightly。构建与发布流程见 [`build-test.md`](build-test.md)。
 
-`internal/update` 请求 GitHub 的 `/repos/ohmykreee/live-rechat/releases/latest`，读取 `tag_name` 并与 `internal/version.Version` 比较。比较只使用版本号，忽略 `Channel`：nightly `v1.0.0` 与 release `v1.0.0` 相同，只有远端版本更高才算有更新；本地版本更高算已是最新，远端读取失败单独记为 `failed` 并在界面显示获取失败。启动检查和手动检查的结果只保存在内存里，不写配置或数据库。
+`internal/update` 请求 GitHub 的 `/repos/ohmykreee/live-rechat/releases/latest`，读取 `tag_name` 并与 `internal/version.Version` 比较。比较只使用版本号，忽略 `Channel`：nightly `v1.0.1` 与 release `v1.0.1` 相同，只有远端版本更高才算有更新；本地版本更高算已是最新，远端读取失败单独记为 `failed` 并在界面显示获取失败。启动检查和手动检查的结果只保存在内存里，不写配置或数据库。
 
 ## 相关文档
 
