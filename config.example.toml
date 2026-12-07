@@ -33,7 +33,8 @@ trusted_proxies = ""
 
 [storage]
 # 留空时使用 config.toml 同目录下的 data 文件夹和 live-rechat.db。
-# 也可以通过启动参数或环境变量覆盖。
+# 这里填了路径时优先于默认位置；启动参数和环境变量的优先级更高。
+# 程序只读取这两个字段，不会把实际路径或参数、环境变量的值写回本文件。
 data_dir = ""
 database_path = ""
 

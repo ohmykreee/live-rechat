@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BurntSushi/toml"
+
 	"github.com/ohmykreee/live-rechat/internal/config"
 	"github.com/ohmykreee/live-rechat/internal/domain"
 	"github.com/ohmykreee/live-rechat/internal/store"
@@ -170,5 +172,38 @@ func TestRefreshUpdateStoresStatus(t *testing.T) {
 	stored := application.UpdateStatus()
 	if stored == nil || stored.State != update.StateAvailable || stored.Latest != "1.0.1" {
 		t.Fatalf("the refresh result was not stored: %+v", stored)
+	}
+}
+
+func TestUpdateConfigKeepsStorageFieldsEmpty(t *testing.T) {
+	dir := t.TempDir()
+	overrideDir := filepath.Join(dir, "override-data")
+	cfg, rt, err := config.Load(config.Overrides{
+		ConfigPath: filepath.Join(dir, "config.toml"),
+		DataDir:    overrideDir,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	application, err := New(cfg, rt, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = application.repo.Close() })
+
+	next := application.Config()
+	if next.Storage.DataDir != "" || next.Storage.DatabasePath != "" {
+		t.Fatalf("resolved paths leaked into the config: %+v", next.Storage)
+	}
+	if _, err := application.UpdateConfig(next); err != nil {
+		t.Fatal(err)
+	}
+	var persisted config.Config
+	if _, err := toml.DecodeFile(rt.ConfigPath, &persisted); err != nil {
+		t.Fatal(err)
+	}
+	if persisted.Storage.DataDir != "" || persisted.Storage.DatabasePath != "" {
+		t.Fatalf("UpdateConfig wrote resolved paths to the file: %+v", persisted.Storage)
 	}
 }

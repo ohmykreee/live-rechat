@@ -285,15 +285,15 @@ func (a *App) OpenFirewallPort(ctx context.Context, port int) (firewall.Result, 
 	return result, nil
 }
 
-// UpdateConfig validates, persists, then applies live-settable options.
+// UpdateConfig validates, persists, then applies live-settable options. Storage
+// paths keep the values loaded from the file; resolved paths and CLI/env
+// overrides stay in Runtime so saving never pins them into config.toml.
 func (a *App) UpdateConfig(next config.Config) ([]string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if err := next.Validate(); err != nil {
 		return nil, err
 	}
-	next.Storage.DataDir = a.runtime.DataDir
-	next.Storage.DatabasePath = a.runtime.DatabasePath
 	if err := config.Save(a.runtime.ConfigPath, next); err != nil {
 		return nil, fmt.Errorf("cannot save config file: %w", err)
 	}

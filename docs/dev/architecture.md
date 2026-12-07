@@ -103,7 +103,8 @@ source.Manager
 优先级：命令行参数 > 环境变量 > `config.toml` > 内置默认值。
 
 - 默认配置名 `config.toml`。先找可执行文件旁；不存在时找当前目录；都没有时在可执行文件旁创建。
-- 默认数据目录是配置目录下的 `data`；数据库默认是数据目录下的 `live-rechat.db`。`data_dir` / `database_path` 可为空，也可用参数、环境变量覆盖；`data_dir` 的相对路径按配置目录解析，`database_path` 为空时放在数据目录，相对路径按数据目录解析。
+- 默认数据目录是配置目录下的 `data`；数据库默认是数据目录下的 `live-rechat.db`。解析优先级：`--data-dir` / `LIVE_RECHAT_DATA_DIR` > `[storage] data_dir` > 默认数据目录；`--db` / `LIVE_RECHAT_DB_PATH` > `[storage] database_path` > 数据目录下的 `live-rechat.db`。`data_dir` 的相对路径按配置目录解析，`database_path` 的相对路径按数据目录解析。
+- 解析结果只保存在 `Runtime.DataDir` / `Runtime.DatabasePath`。`[storage]` 的两个字段只保留用户写在文件里的内容（默认空），程序和设置页保存都不会把绝对路径或参数、环境变量的值写回 `config.toml`。参数和环境变量只对当次运行生效。
 - 配置文件使用临时文件 + rename 原子写入，权限为 `0600`。首次启动生成默认文件。
 - 配置文件出现程序不认识的配置项时启动失败并列出键名，不静默忽略；读取不会改写用户文件。
 - `config.Config` 是配置、API 和 TOML 的唯一结构，JSON 标签与 TOML 标签同时维护；前端类型在 `web/src/lib/types.ts`。不要为接口另建结构。

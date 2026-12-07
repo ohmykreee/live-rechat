@@ -153,6 +153,9 @@ func TestSaveAndLoad(t *testing.T) {
 	if rt.DatabasePath != filepath.Join(dataDir, "live-rechat.db") {
 		t.Fatalf("unexpected db path %q", rt.DatabasePath)
 	}
+	if cfg.Storage.DataDir != "" || cfg.Storage.DatabasePath != "" {
+		t.Fatalf("resolved paths must stay out of the config struct: %+v", cfg.Storage)
+	}
 	for _, path := range []string{configPath, dataDir, rt.DatabasePath} {
 		if path == rt.DatabasePath {
 			if _, err := os.Stat(filepath.Dir(path)); err != nil {
@@ -172,6 +175,9 @@ func TestSaveAndLoad(t *testing.T) {
 	if persisted.Sources.Bilibili.Method == "" || persisted.SchemaVersion == 0 {
 		t.Fatalf("unexpected persisted config: %+v", persisted)
 	}
+	if persisted.Storage.DataDir != "" || persisted.Storage.DatabasePath != "" {
+		t.Fatalf("startup overrides must not be persisted: %+v", persisted.Storage)
+	}
 
 	cfg.Sources.Bilibili.Method = "official"
 	cfg.Sources.Bilibili.IdentityCode = "secret"
@@ -184,6 +190,60 @@ func TestSaveAndLoad(t *testing.T) {
 	}
 	if reloaded.Sources.Bilibili.IdentityCode != "secret" {
 		t.Fatal("saved value not reloaded")
+	}
+}
+
+func TestStoragePathPriorityAndPersistence(t *testing.T) {
+	t.Setenv("LIVE_RECHAT_DATA_DIR", "")
+	t.Setenv("LIVE_RECHAT_DB_PATH", "")
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "config.toml")
+	body := "[storage]\ndata_dir = \"custom-data\"\ndatabase_path = \"db/custom.db\"\n"
+	if err := os.WriteFile(configPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// A value in the file wins over the default location next to config.toml.
+	cfg, rt, err := Load(Overrides{ConfigPath: configPath})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(dir, "custom-data"); rt.DataDir != want {
+		t.Fatalf("data dir = %q, want %q", rt.DataDir, want)
+	}
+	if want := filepath.Join(dir, "custom-data", "db", "custom.db"); rt.DatabasePath != want {
+		t.Fatalf("database path = %q, want %q", rt.DatabasePath, want)
+	}
+	if cfg.Storage.DataDir != "custom-data" || cfg.Storage.DatabasePath != "db/custom.db" {
+		t.Fatalf("loaded values changed in memory: %+v", cfg.Storage)
+	}
+
+	// Environment and CLI values win for this run without touching the file.
+	envData := filepath.Join(dir, "env-data")
+	cliDB := filepath.Join(dir, "cli.db")
+	t.Setenv("LIVE_RECHAT_DATA_DIR", envData)
+	cfg, rt, err = Load(Overrides{ConfigPath: configPath, DatabasePath: cliDB})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rt.DataDir != envData {
+		t.Fatalf("environment should win over the file: %q", rt.DataDir)
+	}
+	if rt.DatabasePath != cliDB {
+		t.Fatalf("CLI should win over the file: %q", rt.DatabasePath)
+	}
+	if cfg.Storage.DataDir != "custom-data" || cfg.Storage.DatabasePath != "db/custom.db" {
+		t.Fatalf("overrides leaked into the config struct: %+v", cfg.Storage)
+	}
+	if err := Save(configPath, cfg); err != nil {
+		t.Fatal(err)
+	}
+	var persisted Config
+	if _, err := toml.DecodeFile(configPath, &persisted); err != nil {
+		t.Fatal(err)
+	}
+	if persisted.Storage.DataDir != "custom-data" || persisted.Storage.DatabasePath != "db/custom.db" {
+		t.Fatalf("overrides were written to the config file: %+v", persisted.Storage)
 	}
 }
 

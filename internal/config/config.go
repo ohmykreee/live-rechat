@@ -73,6 +73,11 @@ type ServerConfig struct {
 	TrustedProxies string `toml:"trusted_proxies" json:"trusted_proxies"`
 }
 
+// StorageConfig keeps the data locations exactly as written in the config file.
+// The program never writes resolved absolute paths or startup overrides back
+// into these fields, so a portable folder can be copied to another machine
+// without carrying old locations. Empty values mean the default next to
+// config.toml.
 type StorageConfig struct {
 	DataDir      string `toml:"data_dir" json:"data_dir"`
 	DatabasePath string `toml:"database_path" json:"database_path"`
@@ -400,6 +405,9 @@ func Load(overrides Overrides) (Config, Runtime, error) {
 	resolveTLSFilePaths(&cfg)
 	normalize(&cfg)
 
+	// Resolve the data locations for this run only. cfg.Storage keeps the values
+	// from the file so a later Save never pins resolved absolute paths or
+	// startup overrides into config.toml.
 	dataDir, err := resolveDataDir(cfg.Storage.DataDir, overrides.DataDir, rt.ConfigDir, &rt.Overrides)
 	if err != nil {
 		return Config{}, rt, err
@@ -408,7 +416,6 @@ func Load(overrides Overrides) (Config, Runtime, error) {
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return Config{}, rt, fmt.Errorf("cannot create data directory %s: %w", dataDir, err)
 	}
-	cfg.Storage.DataDir = dataDir
 
 	dbPath := cfg.Storage.DatabasePath
 	if envDB := strings.TrimSpace(os.Getenv("LIVE_RECHAT_DB_PATH")); envDB != "" {
@@ -429,7 +436,6 @@ func Load(overrides Overrides) (Config, Runtime, error) {
 		return Config{}, rt, fmt.Errorf("invalid database path: %w", err)
 	}
 	rt.DatabasePath = dbPath
-	cfg.Storage.DatabasePath = dbPath
 	if err := os.MkdirAll(filepath.Dir(dbPath), 0o755); err != nil {
 		return Config{}, rt, fmt.Errorf("cannot create database directory %s: %w", filepath.Dir(dbPath), err)
 	}
