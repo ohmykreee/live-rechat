@@ -26,6 +26,8 @@ import (
 	"github.com/ohmykreee/live-rechat/internal/source/twitch"
 	"github.com/ohmykreee/live-rechat/internal/source/youtube"
 	"github.com/ohmykreee/live-rechat/internal/store"
+	"github.com/ohmykreee/live-rechat/internal/update"
+	"github.com/ohmykreee/live-rechat/internal/version"
 )
 
 type App struct {
@@ -53,6 +55,11 @@ type App struct {
 	firewallMu     sync.Mutex
 	firewallActive bool
 	firewallPort   int
+
+	updateCheckMu sync.Mutex
+	updateMu      sync.RWMutex
+	updateChecker *update.Checker
+	updateStatus  *update.Status
 }
 
 func New(cfg config.Config, rt config.Runtime, logger *slog.Logger) (*App, error) {
@@ -77,6 +84,7 @@ func New(cfg config.Config, rt config.Runtime, logger *slog.Logger) (*App, error
 		cfg: cfg, runtime: rt, logger: logger,
 		repo: repo, engine: engine, web: web, osc: oscConsumer, webhook: webhookConsumer,
 		startAt: time.Now(), catalogRefresh: map[string]bool{},
+		updateChecker: update.NewChecker(),
 	}
 	a.sources = source.NewManager(engine.Emit, source.CatalogHooks{
 		Cached:       a.cachedGiftCatalog,
@@ -453,6 +461,55 @@ func (a *App) RuntimeInfo() config.Runtime {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	return a.runtime
+}
+
+// UpdateStatus returns the result of the last release check, or nil when no
+// check has finished yet.
+func (a *App) UpdateStatus() *update.Status {
+	a.updateMu.RLock()
+	defer a.updateMu.RUnlock()
+	if a.updateStatus == nil {
+		return nil
+	}
+	status := *a.updateStatus
+	return &status
+}
+
+// RefreshUpdate reads the newest GitHub release and compares it with this
+// build. A newer release and a failed request both log a warning; the returned
+// status is also what the console shows.
+func (a *App) RefreshUpdate(ctx context.Context) update.Status {
+	a.updateCheckMu.Lock()
+	defer a.updateCheckMu.Unlock()
+	a.updateMu.RLock()
+	checker := a.updateChecker
+	a.updateMu.RUnlock()
+	if checker == nil {
+		checker = update.NewChecker()
+	}
+	status := checker.Check(ctx, version.Version)
+	if ctx.Err() != nil {
+		// A check cancelled by shutdown or a closed request keeps the last known
+		// result instead of recording a failure.
+		return status
+	}
+	a.updateMu.Lock()
+	a.updateStatus = &status
+	a.updateMu.Unlock()
+	switch status.State {
+	case update.StateAvailable:
+		a.logger.Warn("newer version available", "current", status.Current, "latest", status.Latest, "release", status.ReleaseURL)
+	case update.StateFailed:
+		a.logger.Warn("update check failed", "error", status.Error)
+	}
+	return status
+}
+
+// SetUpdateChecker replaces the release client used by RefreshUpdate.
+func (a *App) SetUpdateChecker(checker *update.Checker) {
+	a.updateMu.Lock()
+	defer a.updateMu.Unlock()
+	a.updateChecker = checker
 }
 
 // SourceStatuses merges live manager state with configured disabled states.

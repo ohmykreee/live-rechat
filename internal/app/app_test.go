@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -13,6 +15,7 @@ import (
 	"github.com/ohmykreee/live-rechat/internal/config"
 	"github.com/ohmykreee/live-rechat/internal/domain"
 	"github.com/ohmykreee/live-rechat/internal/store"
+	"github.com/ohmykreee/live-rechat/internal/update"
 )
 
 func catalogTestConfig(bilibiliEnabled, kuaishouEnabled bool, kuaishouMethod string) config.Config {
@@ -145,5 +148,27 @@ func TestPrepareGiftCatalogRefresh(t *testing.T) {
 	app.prepareGiftCatalogRefresh([]string{domain.PlatformBilibili})
 	if !app.takeGiftCatalogRefresh(domain.PlatformBilibili) {
 		t.Fatal("a stale catalog should request a fetch")
+	}
+}
+
+func TestRefreshUpdateStoresStatus(t *testing.T) {
+	application, _ := newCatalogTestApp(t)
+	if application.UpdateStatus() != nil {
+		t.Fatal("the update status should be empty before the first check")
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"tag_name":"v1.0.1"}`))
+	}))
+	defer server.Close()
+	application.SetUpdateChecker(&update.Checker{Client: server.Client(), APIURL: server.URL})
+
+	status := application.RefreshUpdate(context.Background())
+	if status.State != update.StateAvailable || status.Latest != "1.0.1" {
+		t.Fatalf("unexpected refresh result: %+v", status)
+	}
+	stored := application.UpdateStatus()
+	if stored == nil || stored.State != update.StateAvailable || stored.Latest != "1.0.1" {
+		t.Fatalf("the refresh result was not stored: %+v", stored)
 	}
 }

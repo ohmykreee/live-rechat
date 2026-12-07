@@ -31,6 +31,7 @@ func (s *Server) handleState(w http.ResponseWriter, _ *http.Request) {
 		"web":             s.app.WebConsumer().Status(),
 		"osc":             s.app.OSC().Snapshot(),
 		"webhook":         s.app.Webhook().Snapshot(),
+		"update":          s.app.UpdateStatus(),
 		"server": map[string]any{
 			"host":           cfg.Server.Host,
 			"port":           cfg.Server.Port,
@@ -83,6 +84,11 @@ func (s *Server) handlePutConfig(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDiagnostics(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, s.app.Diagnostics())
+}
+
+// handleCheckUpdate refreshes the newest GitHub release status on demand.
+func (s *Server) handleCheckUpdate(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.app.RefreshUpdate(r.Context()))
 }
 
 func (s *Server) handleListMappings(w http.ResponseWriter, r *http.Request) {

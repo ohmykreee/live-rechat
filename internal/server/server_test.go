@@ -20,6 +20,7 @@ import (
 	"github.com/ohmykreee/live-rechat/internal/app"
 	"github.com/ohmykreee/live-rechat/internal/config"
 	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/update"
 )
 
 func newTestServer(t *testing.T) (*httptest.Server, *app.App) {
@@ -422,5 +423,57 @@ func TestWebhookTestEndpoint(t *testing.T) {
 	getJSON(t, ts.URL+"/api/state", &state)
 	if state.Webhook.Delivered != 1 {
 		t.Fatalf("unexpected webhook state: %+v", state.Webhook)
+	}
+}
+
+func TestCheckUpdateRefreshesState(t *testing.T) {
+	ts, application := newTestServer(t)
+	releaseServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"tag_name":"v1.0.1"}`))
+	}))
+	defer releaseServer.Close()
+	application.SetUpdateChecker(&update.Checker{Client: releaseServer.Client(), APIURL: releaseServer.URL})
+
+	var status struct {
+		State  string `json:"state"`
+		Latest string `json:"latest"`
+	}
+	postJSON(t, ts.URL+"/api/update/check", nil, &status)
+	if status.State != string(update.StateAvailable) || status.Latest != "1.0.1" {
+		t.Fatalf("unexpected update response: %+v", status)
+	}
+
+	var state struct {
+		Update *struct {
+			Latest string `json:"latest"`
+		} `json:"update"`
+	}
+	getJSON(t, ts.URL+"/api/state", &state)
+	if state.Update == nil || state.Update.Latest != "1.0.1" {
+		t.Fatalf("state does not expose the release check: %+v", state.Update)
+	}
+}
+
+func TestStartupUpdateCheckAppearsInState(t *testing.T) {
+	ts, application := newTestServer(t)
+	releaseServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"tag_name":"v1.0.1"}`))
+	}))
+	defer releaseServer.Close()
+	application.SetUpdateChecker(&update.Checker{Client: releaseServer.Client(), APIURL: releaseServer.URL})
+
+	// main starts the silent check right after the layers start; the console
+	// reads its result from /api/state on the next poll.
+	application.RefreshUpdate(context.Background())
+
+	var state struct {
+		Update *update.Status `json:"update"`
+	}
+	getJSON(t, ts.URL+"/api/state", &state)
+	if state.Update == nil {
+		t.Fatal("state does not contain the startup release check")
+	}
+	if state.Update.State != update.StateAvailable || state.Update.Latest != "1.0.1" {
+		t.Fatalf("unexpected startup check result: %+v", state.Update)
 	}
 }

@@ -18,6 +18,11 @@ export const messages = {
   "app.footerLicense": "MIT 许可证",
   "app.footerVersion": "版本 {version}",
 
+  "banner.updateAvailable": "发现新版本：v{version}。",
+  "banner.updateDownload": "点击此处前往下载页面",
+  "banner.kuaishouRiskControlTitle": "快手直连连不上",
+  "banner.kuaishouRiskControlHint": "可能是登录过期或网络被平台限制。请重新登录、切换网络，或改用直播伴侣、转发服务。",
+
   "api.requestFailed": "请求失败（{status}）",
 
   "tab.overview": "总览",
@@ -194,8 +199,6 @@ export const messages = {
   "input.twitch.clientSecretHint": "用于令牌过期后续期，只保存在本机。",
   "input.twitch.refreshToken": "刷新令牌",
   "input.twitch.refreshTokenHint": "可选，配合 Client ID 和 Client Secret 自动续期。",
-  "input.riskControlTitle": "快手直连连不上",
-  "input.riskControlHint": "可能是登录过期或网络被平台限制。请重新登录、切换网络，或改用直播伴侣、转发服务。",
 
   "middleware.title": "消息样式",
   "middleware.description": "礼物、身份和互动首次出现时会自动取名配色，随时都能改。",
@@ -542,6 +545,13 @@ export const messages = {
   "settings.diagnostics.pathsExecutable": "程序位置",
   "settings.diagnostics.pathsOverrideHint": "这些项目由环境变量或命令行指定：{items}。界面修改会在下次启动时生效。",
   "settings.diagnostics.pathsNoOverrides": "没有启动参数覆盖。",
+  "settings.update.checking": "正在检查更新…",
+  "settings.update.upToDate": "已是最新版",
+  "settings.update.available": "发现新版本：v{version}",
+  "settings.update.failed": "获取失败，请稍后再试",
+  "settings.update.refresh": "刷新",
+  "settings.update.download": "前往下载",
+  "settings.update.refreshFailed": "检查更新失败：{message}",
 
   "toast.saved": "配置已保存",
   "toast.saveFailed": "保存失败：{message}",

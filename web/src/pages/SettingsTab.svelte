@@ -1,6 +1,10 @@
 <script lang="ts">
   import Activity from '@lucide/svelte/icons/activity';
+  import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Cable from '@lucide/svelte/icons/cable';
+  import Check from '@lucide/svelte/icons/check';
+  import CircleAlert from '@lucide/svelte/icons/circle-alert';
+  import ExternalLink from '@lucide/svelte/icons/external-link';
   import FileKey from '@lucide/svelte/icons/file-key';
   import Gift from '@lucide/svelte/icons/gift';
   import Globe from '@lucide/svelte/icons/globe';
@@ -12,7 +16,8 @@
   import Upload from '@lucide/svelte/icons/upload';
   import { ApiError, api } from '$lib/api';
   import { formatDuration, t } from '$lib/i18n';
-  import type { AppConfig, Diagnostics, RuntimeInfo, StateResponse } from '$lib/types';
+  import { projectURL } from '$lib/project';
+  import type { AppConfig, Diagnostics, RuntimeInfo, StateResponse, UpdateStatus } from '$lib/types';
   import ThemeSelect from '$lib/components/ThemeSelect.svelte';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
@@ -29,9 +34,10 @@
     runtime: RuntimeInfo | null;
     liveState: StateResponse | null;
     notify: (kind: 'success' | 'error' | 'info', text: string) => void;
+    onUpdateChecked: (status: UpdateStatus) => void;
   };
 
-  let { config, runtime, liveState, notify }: Props = $props();
+  let { config, runtime, liveState, notify, onUpdateChecked }: Props = $props();
 
   let sectionTab = $state('general');
   let diagnostics = $state<Diagnostics | null>(null);
@@ -43,6 +49,8 @@
   let keyInput: HTMLInputElement | undefined = $state();
   let certFileName = $state('');
   let keyFileName = $state('');
+  let updateOverride = $state<UpdateStatus | null>(null);
+  let checkingUpdate = $state(false);
   const loginTimeoutSeconds = $derived(Math.max(10, Math.round(config.browser.login_timeout_ms / 1000)));
 
   const externalCert = $derived(Boolean(config.server.tls_cert_file || config.server.tls_key_file));
@@ -58,6 +66,8 @@
   const firewallFixAvailable = $derived(liveState?.server.firewall_fix ?? false);
   const firewallFixDisabled = $derived(isLoopbackHost(config.server.host));
   const visibleSources = $derived((diagnostics?.sources ?? []).filter((source) => source.id !== 'demo'));
+  const updateStatus = $derived(updateOverride ?? liveState?.update ?? null);
+  const updateReleaseURL = $derived(updateStatus?.release_url || `${projectURL}/releases/latest`);
 
   function isLoopbackHost(host: string): boolean {
     const value = host.trim().toLowerCase();
@@ -98,6 +108,21 @@
       notify('error', t('settings.giftsRefreshFailed', { message }));
     } finally {
       refreshingGifts = false;
+    }
+  }
+
+  async function checkUpdate(): Promise<void> {
+    if (checkingUpdate) return;
+    checkingUpdate = true;
+    try {
+      const status = await api.checkUpdate();
+      updateOverride = status;
+      onUpdateChecked(status);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      notify('error', t('settings.update.refreshFailed', { message }));
+    } finally {
+      checkingUpdate = false;
     }
   }
 
@@ -513,6 +538,57 @@
 
   <TabsContent value="diagnostics">
     <div class="space-y-4">
+      <Card size="sm">
+        <CardContent class="flex-row items-center gap-3">
+          {#if updateStatus === null}
+            <span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground" aria-hidden="true">
+              <LoaderCircle class="size-5 animate-spin" />
+            </span>
+            <p class="min-w-0 flex-1 text-sm text-muted-foreground">{t('settings.update.checking')}</p>
+            <Button variant="outline" size="sm" disabled>
+              <RefreshCw class="size-3.5" />
+              {t('settings.update.refresh')}
+            </Button>
+          {:else}
+            {@const update = updateStatus}
+            <span
+              class="flex size-9 shrink-0 items-center justify-center rounded-full text-black {update.state === 'up_to_date' ? 'bg-success' : 'bg-warning'}"
+              aria-hidden="true"
+            >
+              {#if update.state === 'available'}
+                <ArrowUp class="size-5" strokeWidth={2.5} />
+              {:else if update.state === 'failed'}
+                <CircleAlert class="size-5" strokeWidth={2.5} />
+              {:else}
+                <Check class="size-5" strokeWidth={2.5} />
+              {/if}
+            </span>
+            <p class="min-w-0 flex-1 text-sm">
+              {update.state === 'available'
+                ? t('settings.update.available', { version: update.latest })
+                : update.state === 'failed'
+                  ? t('settings.update.failed')
+                  : t('settings.update.upToDate')}
+            </p>
+            {#if update.state === 'available'}
+              <Button variant="outline" size="sm" href={updateReleaseURL} target="_blank" rel="noreferrer">
+                <ExternalLink class="size-3.5" />
+                {t('settings.update.download')}
+              </Button>
+            {:else}
+              <Button variant="outline" size="sm" disabled={checkingUpdate} onclick={() => void checkUpdate()}>
+                {#if checkingUpdate}
+                  <LoaderCircle class="size-3.5 animate-spin" />
+                {:else}
+                  <RefreshCw class="size-3.5" />
+                {/if}
+                {t('settings.update.refresh')}
+              </Button>
+            {/if}
+          {/if}
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader>
           <div>

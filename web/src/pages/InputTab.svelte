@@ -34,12 +34,6 @@
   let platformTab = $state('bilibili');
   let restarting = $state('');
 
-  const visibleSources = $derived(
-    (liveState?.sources ?? []).filter(
-      (source) => source.id === 'bilibili' || source.id === 'kuaishou' || source.id === 'youtube' || source.id === 'twitch'
-    )
-  );
-  const riskSources = $derived(visibleSources.filter((source) => source.risk_control));
   const bilibiliLoggedIn = $derived(config.sources.bilibili.cookie.trim() !== '');
   const kuaishouLoggedIn = $derived(config.sources.kuaishou.cookie.trim() !== '');
   const bilibiliStatus = $derived(platformStatus('bilibili'));
@@ -84,16 +78,6 @@
 </script>
 
 <div class="space-y-5">
-  {#if riskSources.length > 0}
-    <div class="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-destructive">
-      <TriangleAlert class="mt-0.5 size-4 shrink-0" />
-      <div>
-        <p class="text-sm font-medium">{t('input.riskControlTitle')}</p>
-        <p class="mt-0.5 text-xs">{t('input.riskControlHint')}</p>
-      </div>
-    </div>
-  {/if}
-
   <Tabs bind:value={platformTab} class="gap-4">
     <TabsList variant="line" class="w-full justify-start overflow-x-auto overflow-y-hidden border-b pb-[5px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <TabsTrigger value="bilibili" class="flex-none gap-2 px-3">

@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { flip } from 'svelte/animate';
   import { fade, fly } from 'svelte/transition';
+  import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import ExternalLink from '@lucide/svelte/icons/external-link';
@@ -13,16 +14,18 @@
   import RadioTower from '@lucide/svelte/icons/radio-tower';
   import Save from '@lucide/svelte/icons/save';
   import Settings2 from '@lucide/svelte/icons/settings-2';
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import X from '@lucide/svelte/icons/x';
   import { api, ApiError } from '$lib/api';
   import { hasUnsafeCSSOverride } from '$lib/css-override';
   import { t } from '$lib/i18n';
   import { licenseURL, projectURL } from '$lib/project';
-  import type { AppConfig, RuntimeInfo, StateResponse } from '$lib/types';
+  import type { AppConfig, RuntimeInfo, StateResponse, UpdateStatus } from '$lib/types';
   import { cn } from '$lib/utils';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import { Tabs, TabsContent, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
+  import BannerStack, { type BannerItem } from '$lib/components/BannerStack.svelte';
   import InputTab from './pages/InputTab.svelte';
   import MiddlewareTab from './pages/MiddlewareTab.svelte';
   import ConsumersTab from './pages/ConsumersTab.svelte';
@@ -59,6 +62,42 @@
   const onlineCount = $derived(
     liveState?.sources.filter((source) => source.id !== 'demo' && source.state === 'online').length ?? 0
   );
+  const kuaishouRiskSources = $derived(
+    (liveState?.sources ?? []).filter((source) => source.platform === 'kuaishou' && source.risk_control)
+  );
+  const updateInfo = $derived(liveState?.update ?? null);
+  const updateAvailable = $derived(updateInfo?.state === 'available' && updateInfo.latest !== '');
+  const updateReleaseURL = $derived(updateInfo?.release_url || `${projectURL}/releases/latest`);
+  const banners = $derived.by<BannerItem[]>(() => {
+    const items: BannerItem[] = [];
+    if (kuaishouRiskSources.length > 0) {
+      items.push({
+        id: 'risk-control',
+        tone: 'error',
+        icon: TriangleAlert,
+        title: t('banner.kuaishouRiskControlTitle'),
+        message: t('banner.kuaishouRiskControlHint')
+      });
+    }
+    if (updateAvailable && updateInfo) {
+      items.push({
+        id: 'update',
+        tone: 'warning',
+        icon: ArrowUp,
+        message: t('banner.updateAvailable', { version: updateInfo.latest }),
+        link: { label: t('banner.updateDownload'), href: updateReleaseURL }
+      });
+    }
+    if (restartRequired.length > 0) {
+      items.push({
+        id: 'restart',
+        tone: 'warning',
+        icon: CircleAlert,
+        message: t('app.restartRequired')
+      });
+    }
+    return items;
+  });
 
   const headings: Record<Tab, { title: string; description: string }> = {
     overview: { title: t('overview.title'), description: t('overview.description') },
@@ -108,6 +147,10 @@
     } catch {
       // Ignore transient status refresh errors while editing.
     }
+  }
+
+  function applyUpdate(status: UpdateStatus): void {
+    if (liveState) liveState = { ...liveState, update: status };
   }
 
   async function save(): Promise<void> {
@@ -262,12 +305,7 @@
         <p class="max-w-2xl text-sm text-muted-foreground">{headings[activeTab].description}</p>
       </div>
 
-      {#if restartRequired.length > 0}
-        <div class="mb-5 flex items-start gap-2 rounded-lg border bg-card px-3.5 py-3 text-sm">
-          <CircleAlert class="mt-0.5 size-4 shrink-0 text-[var(--warning)]" />
-          <span>{t('app.restartRequired')}</span>
-        </div>
-      {/if}
+      <BannerStack items={banners} />
 
       <Tabs bind:value={activeTab} onValueChange={selectTab} class="gap-5">
         <TabsList class="w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none] sm:w-fit [&::-webkit-scrollbar]:hidden">
@@ -306,7 +344,7 @@
           <ConsumersTab {config} {liveState} {notify} {dirty} />
         </TabsContent>
         <TabsContent value="settings">
-          <SettingsTab {config} {runtime} {liveState} {notify} />
+          <SettingsTab {config} {runtime} {liveState} {notify} onUpdateChecked={applyUpdate} />
         </TabsContent>
       </Tabs>
     {/if}

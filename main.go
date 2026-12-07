@@ -135,6 +135,9 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	application.Start(ctx)
+	// Check the newest GitHub release in the background so startup never waits
+	// for the network; the console reads the result from /api/state.
+	go application.RefreshUpdate(ctx)
 
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- httpServer.Serve() }()

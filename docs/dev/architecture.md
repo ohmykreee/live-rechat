@@ -44,6 +44,7 @@ source.Manager
 | `internal/logging` | 日志级别、控制台 / 文件输出与清理 |
 | `internal/matcher` | 网页醒目区、OSC、Webhook 共用的匹配语义 |
 | `internal/version` | 版本、渠道、提交与构建时间 |
+| `internal/update` | 读取 GitHub 最新 release、版本比较与检查结果 |
 
 ## 输入层
 
@@ -91,7 +92,7 @@ source.Manager
 2. 解析命令行，调用 `config.Load`：定位配置、读取或创建默认配置、应用环境变量和命令行覆盖、规范化、校验。
 3. 初始化日志，创建 `app.App`：打开 SQLite、写入内置样式、创建三个消费层、引擎和输入层管理器。
 4. 创建 HTTP 服务并监听。启用 HTTPS 时从内嵌 PEM 或启动参数 / 环境变量指定的证书文件加载证书；TLS 失败直接返回可操作的启动错误。
-5. 启动引擎与输入层；打印控制台地址、配置、数据库和日志位置；可选打开浏览器。控制台地址第一行是 `--open` 使用的地址：HTTPS 证书里有域名时用域名，否则用监听地址；本机与局域网地址随后列出，重复的地址只留一次。
+5. 启动引擎与输入层；打印控制台地址、配置、数据库和日志位置；可选打开浏览器。控制台地址第一行是 `--open` 使用的地址：HTTPS 证书里有域名时用域名，否则用监听地址；本机与局域网地址随后列出，重复的地址只留一次。启动后同时在后台检查 GitHub 最新 release，检查不阻塞启动；结果写入 `/api/state` 的 `update`，控制台轮询后显示横幅。
 6. 收到 Ctrl+C / SIGTERM 后先关闭 HTTP，再停止输入层、引擎与消费层，最后关闭数据库。
 7. Windows 上点击“修复连接设置”时才会启动一个提权助手；助手持有 WFP 动态会话并等待主进程退出。主进程结束时助手关闭会话，动态子层和过滤器由 Windows 自动删除。
 
@@ -122,6 +123,8 @@ source.Manager
 ## 版本
 
 `internal/version` 保存 `Version`、`Channel`、`Commit`、`BuildTime`。构建脚本通过 `-ldflags -X` 写入；`version.Display()` 输出 `v1.0.0` 或 `nightly v1.0.0`。带版本标签的提交构建为 release，否则为 nightly。构建与发布流程见 [`build-test.md`](build-test.md)。
+
+`internal/update` 请求 GitHub 的 `/repos/ohmykreee/live-rechat/releases/latest`，读取 `tag_name` 并与 `internal/version.Version` 比较。比较只使用版本号，忽略 `Channel`：nightly `v1.0.0` 与 release `v1.0.0` 相同，只有远端版本更高才算有更新；本地版本更高算已是最新，远端读取失败单独记为 `failed` 并在界面显示获取失败。启动检查和手动检查的结果只保存在内存里，不写配置或数据库。
 
 ## 相关文档
 

@@ -22,13 +22,14 @@
 | `web/src/pages/InputTab.svelte` | 直播平台：连接方式、直播间、登录 |
 | `web/src/pages/MiddlewareTab.svelte` | 消息样式列表与消息处理设置 |
 | `web/src/pages/ConsumersTab.svelte` | 网页弹幕、VRChat 互动、Webhook 推送 |
-| `web/src/pages/SettingsTab.svelte` | 运行、连接、浏览器自动化、诊断（含文件位置）；连接设置包含 Windows 临时防火墙入口 |
+| `web/src/pages/SettingsTab.svelte` | 运行、连接、浏览器自动化、诊断（含文件位置与版本检查）；连接设置包含 Windows 临时防火墙入口 |
 | `web/src/overlay/Overlay.svelte` | `/overlay` 弹幕层 |
 | `web/src/overlay/overlay.css` | 弹幕层全局样式与稳定类名 |
 | `web/src/lib/i18n/index.ts` | 全部用户可见文案 |
 | `web/src/lib/project.ts` | 项目地址、许可证地址与赞助名单地址 |
 | `web/src/lib/types.ts` | 配置与 API 类型 |
 | `web/src/lib/match-rule.ts` | 三处规则共用的匹配字段校验 |
+| `web/src/lib/components/BannerStack.svelte` | 页面级横幅容器：按错误、警告排序，统一图标、正文和下载链接 |
 
 `web/dist` 是 Vite 构建产物，只提交 `.gitkeep` 作为 `go:embed` 占位；Vite 构建结束时会自动补回。发布前必须构建前端，否则二进制没有可用界面。
 
@@ -51,6 +52,12 @@ Vite 以 `index.html` 和 `overlay.html` 两个 HTML 入口构建：控制台只
 页面顶栏包含应用名称、当前在线平台数、“打开弹幕层”、“保存”和未保存标记。配置从 `/api/config` 和 `/api/state` 读取，每 2.5 秒刷新一次状态；`dirty` 通过比较 JSON 快照得出。保存发送整份配置，成功后重新同步并显示需要重启的字段。
 
 状态圆点只读取 `/api/state` 中已经保存并应用的状态，未保存的修改不会改变圆点。
+
+### 版本提示
+
+- 设置 → 系统诊断的第一张卡片显示版本检查结果。纯色圆圈内只有一个图标：绿色对钩表示已是最新版，黄色向上箭头表示有更新，黄色感叹号表示获取失败。文字依次为「已是最新版」「发现更新版本：vx.x.x」「获取失败，请稍后再试」。已是最新版或获取失败时右侧按钮为「刷新」，有更新时为「前往下载」，打开 GitHub 的 `/releases/latest`。
+- 检查结果来自 `/api/state` 的 `update`；首次检查完成前显示「正在检查更新…」。卡片上的刷新调用 `POST /api/update/check`，返回后同时更新页面横幅，不必等待下一次状态轮询。
+- 页面横幅放在一级标签上方，由 `BannerStack.svelte` 统一渲染，所有一级标签都能看到。调用方只提供 `tone`、图标、标题、正文和可选链接；组件负责图标颜色、边框、正文排版，以及按 `error` 在 `warning` 之前排序，同级别的横幅保持传入顺序。快手直连风控为 `error`，版本更新和重启提示为 `warning`。`risk_control` 目前只对应快手；其他平台以后需要各自的文案 key 和横幅，不能复用 `banner.kuaishouRiskControl*`。
 
 ### 表单约定
 

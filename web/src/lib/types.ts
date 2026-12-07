@@ -290,6 +290,15 @@ export interface EngineStats {
   last_event_at?: string;
 }
 
+export interface UpdateStatus {
+  state: 'up_to_date' | 'available' | 'failed';
+  current: string;
+  latest: string;
+  release_url: string;
+  checked_at: string;
+  error?: string;
+}
+
 export interface StateResponse {
   time: string;
   version: string;
@@ -301,6 +310,7 @@ export interface StateResponse {
   web: WebStatus;
   osc: OSCStatus;
   webhook: WebhookStatus;
+  update?: UpdateStatus | null;
   server: {
     host: string;
     port: number;

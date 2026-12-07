@@ -8,6 +8,7 @@ import type {
   MappingStatsResponse,
   OSCRule,
   StateResponse,
+  UpdateStatus,
   WebhookRule
 } from './types';
 import { t } from './i18n';
@@ -63,6 +64,7 @@ export const api = {
       body: JSON.stringify({ config })
     }),
   diagnostics: () => request<Diagnostics>('/api/diagnostics'),
+  checkUpdate: () => request<UpdateStatus>('/api/update/check', { method: 'POST' }),
   mappings: (params: {
     platform?: string;
     kind?: string;

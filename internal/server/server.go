@@ -55,6 +55,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/config", s.handleGetConfig)
 	mux.HandleFunc("PUT /api/config", s.handlePutConfig)
 	mux.HandleFunc("GET /api/diagnostics", s.handleDiagnostics)
+	mux.HandleFunc("POST /api/update/check", s.handleCheckUpdate)
 	mux.HandleFunc("GET /api/mappings", s.handleListMappings)
 	mux.HandleFunc("GET /api/mappings/stats", s.handleMappingStats)
 	mux.HandleFunc("PATCH /api/mappings/{id}", s.handleUpdateMapping)
