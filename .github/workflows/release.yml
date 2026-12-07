@@ -8,7 +8,8 @@
 #
 # The matrix and the build step are identical to `build.yml`: every target is
 # cross-compiled on Ubuntu, macOS included (see the header there), and
-# `scripts/build-ci.sh` produces the same payload. The gate is the same
+# `scripts/build-ci.sh` produces the same payload. Each `portable` job signs a
+# build provenance attestation for its archive. The gate is the same
 # `checks.yml` file. After the archives are attached, the last job builds the
 # multi-arch container image from `Dockerfile` and pushes it to GHCR.
 name: Release
@@ -49,6 +50,12 @@ jobs:
             goarch: arm64
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      # Checkout reads the source; OIDC signs the attestation and
+      # `attestations: write` stores it with the repository.
+      contents: read
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout repo
         uses: actions/checkout@master
@@ -75,6 +82,15 @@ jobs:
 
       - name: Build (${{ matrix.goos }}-${{ matrix.goarch }})
         run: bash scripts/build-ci.sh "${{ matrix.goos }}" "${{ matrix.goarch }}"
+
+      # Sign the archive before it is uploaded, so the attestation describes
+      # the file that ends up on the release. The bundle stays in GitHub's
+      # attestation store; users verify the downloaded asset with
+      # `gh attestation verify <archive> --repo <owner>/<repo>`.
+      - name: Attest the release archive
+        uses: actions/attest@v4
+        with:
+          subject-path: dist/live-rechat-${{ matrix.goos }}-${{ matrix.goarch }}-*.*
 
       - name: Upload the build
         uses: actions/upload-artifact@v7
