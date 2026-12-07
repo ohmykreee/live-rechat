@@ -306,6 +306,7 @@ export interface StateResponse {
   time: string;
   version: string;
   version_display: string;
+  channel: string;
   commit: string;
   uptime_seconds: number;
   sources: SourceStatus[];
@@ -338,6 +339,32 @@ export interface MappingListResponse {
   total: number;
   limit: number;
   offset: number;
+}
+
+export interface MappingImportResponse {
+  ok: boolean;
+  created: number;
+  updated: number;
+}
+
+export type TransferScope = 'styles' | 'rule:highlight' | 'rule:osc' | 'rule:webhook';
+
+export interface TransferData {
+  format: string;
+  format_version: number;
+  scope: TransferScope;
+  version: string;
+  version_display: string;
+  channel?: string;
+  commit: string;
+  exported_at: string;
+  items: unknown[];
+}
+
+export interface ImportedSettings {
+  scope: TransferScope;
+  config: AppConfig | null;
+  restartRequired: string[];
 }
 
 export interface MappingStatsResponse {

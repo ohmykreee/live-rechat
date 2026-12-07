@@ -24,6 +24,7 @@ func (s *Server) handleState(w http.ResponseWriter, _ *http.Request) {
 		"time":            time.Now(),
 		"version":         version.Version,
 		"version_display": version.Display(),
+		"channel":         version.Channel,
 		"commit":          version.Commit,
 		"uptime_seconds":  int64(s.app.Uptime().Seconds()),
 		"sources":         s.app.SourceStatuses(),
@@ -218,6 +219,23 @@ func (s *Server) handleBatchDeleteMappings(w http.ResponseWriter, r *http.Reques
 	}
 	s.app.InvalidateMappings()
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "deleted": deleted})
+}
+
+func (s *Server) handleImportMappings(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Mappings []domain.Mapping `json:"mappings"`
+	}
+	if err := readJSON(w, r, &body, 16<<20); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_json", "invalid message style import body")
+		return
+	}
+	created, updated, err := s.app.Repo().ImportMappings(r.Context(), body.Mappings)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "mapping_import_failed", err.Error())
+		return
+	}
+	s.app.InvalidateMappings()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "created": created, "updated": updated})
 }
 
 func uniqueMappingIDs(raw []string) ([]string, error) {

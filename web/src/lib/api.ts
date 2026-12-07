@@ -4,6 +4,7 @@ import type {
   ConfigResponse,
   Diagnostics,
   Mapping,
+  MappingImportResponse,
   MappingListResponse,
   MappingStatsResponse,
   OSCRule,
@@ -99,6 +100,11 @@ export const api = {
     request<{ ok: boolean; deleted: number }>('/api/mappings', {
       method: 'DELETE',
       body: JSON.stringify({ ids })
+    }),
+  importMappings: (mappings: Mapping[]) =>
+    request<MappingImportResponse>('/api/mappings/import', {
+      method: 'POST',
+      body: JSON.stringify({ mappings })
     }),
   restartSource: (id: string) =>
     request<unknown>(`/api/sources/${encodeURIComponent(id)}/restart`, { method: 'POST' }),

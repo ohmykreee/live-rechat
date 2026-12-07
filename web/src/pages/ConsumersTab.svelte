@@ -17,10 +17,11 @@
   import { t } from '$lib/i18n';
   import type { MatchRuleFields } from '$lib/match-rule';
   import { contentRegexApplies, validateMatchFields } from '$lib/match-rule';
-  import type { AppConfig, Kind, Mapping, OSCRule, Platform, StateResponse, WebHighlightRule, WebhookRule } from '$lib/types';
+  import type { AppConfig, ImportedSettings, Kind, Mapping, OSCRule, Platform, StateResponse, WebHighlightRule, WebhookRule } from '$lib/types';
   import { KINDS, PLATFORMS } from '$lib/types';
   import { cn, moveItemToIndex, moveItemToPosition } from '$lib/utils';
   import HighlightRuleEditor from '$lib/components/HighlightRuleEditor.svelte';
+  import ImportExportDialog from '$lib/components/ImportExportDialog.svelte';
   import ThemeSelect from '$lib/components/ThemeSelect.svelte';
   import RuleEditor from '$lib/components/RuleEditor.svelte';
   import WebhookRuleEditor from '$lib/components/WebhookRuleEditor.svelte';
@@ -39,11 +40,12 @@
     liveState: StateResponse | null;
     notify: (kind: 'success' | 'error' | 'info', text: string) => void;
     dirty: boolean;
+    onImported: (outcome: ImportedSettings) => void;
   };
 
   type RuleScope = 'osc' | 'highlight' | 'webhook';
 
-  let { config, liveState, notify, dirty }: Props = $props();
+  let { config, liveState, notify, dirty, onImported }: Props = $props();
 
   let sectionTab = $state('web');
   let mappings = $state<Mapping[]>([]);
@@ -910,8 +912,9 @@
                 <p class="text-sm font-medium">{t('consumers.web.highlightTitle')}</p>
                 <p class="mt-1 max-w-2xl text-xs text-muted-foreground">{t('consumers.web.highlightDescription')}</p>
               </div>
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
                 <Badge variant="outline">{t('consumers.web.highlightCount', { count: highlightRules.length })}</Badge>
+                <ImportExportDialog scope="rule:highlight" {config} {liveState} {dirty} {notify} onImported={onImported} />
                 <Button size="sm" variant="outline" onclick={openNewHighlight}>
                   <Plus class="size-3.5" />
                   {t('consumers.web.highlightAdd')}
@@ -1136,8 +1139,9 @@
                 <p class="text-sm font-medium">{t('consumers.osc.rulesTitle')}</p>
                 <p class="mt-1 text-xs text-muted-foreground">{t('consumers.osc.rulesDescription')}</p>
               </div>
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
                 <Badge variant="outline">{t('consumers.osc.totalRules', { count: rules.length })}</Badge>
+                <ImportExportDialog scope="rule:osc" {config} {liveState} {dirty} {notify} onImported={onImported} />
                 <Button size="sm" variant="outline" onclick={openNewRule}>
                   <Plus class="size-3.5" />
                   {t('consumers.osc.addRule')}
@@ -1317,8 +1321,9 @@
                 <p class="text-sm font-medium">{t('consumers.webhook.rulesTitle')}</p>
                 <p class="mt-1 text-xs text-muted-foreground">{t('consumers.webhook.rulesDescription')}</p>
               </div>
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
                 <Badge variant="outline">{t('consumers.webhook.totalRules', { count: webhookRules.length })}</Badge>
+                <ImportExportDialog scope="rule:webhook" {config} {liveState} {dirty} {notify} onImported={onImported} />
                 <Button size="sm" variant="outline" onclick={openNewWebhook}>
                   <Plus class="size-3.5" />
                   {t('consumers.webhook.addRule')}

@@ -37,6 +37,7 @@ It can aggregate comments, gifts, likes, memberships, entries and presence infor
 
 - Comments, paid pins, gift donations, light interactions, memberships and identity, entries and presence each have their own style. Names can be duplicated; when a rule matches by name, all styles with that name match.
 - The style list supports per-row selection and a one-click select-all for the current search and filters. Selected styles can be renamed, recolored, or deleted together; deletion asks for confirmation first.
+- Message styles and each of the three rule lists can be exported separately as JSON and imported from a file exported in the same place. Importing never deletes existing items: styles are updated by ID or added, and rules are only appended. A version or update-channel mismatch is shown before importing.
 - The program fetches the gift list as needed and fills in names and colors automatically. Gifts with the same name but different IDs are kept separately; when a limited-time gift is delisted, its style is not deleted and its ID is not changed.
 - Edits only affect messages received afterwards. History is cleared on restart; styles are kept.
 

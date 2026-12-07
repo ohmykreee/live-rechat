@@ -9,8 +9,9 @@
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import { api } from '$lib/api';
   import { t } from '$lib/i18n';
-  import type { AppConfig, Mapping } from '$lib/types';
+  import type { AppConfig, ImportedSettings, Mapping, StateResponse } from '$lib/types';
   import { KINDS, PLATFORMS } from '$lib/types';
+  import ImportExportDialog from '$lib/components/ImportExportDialog.svelte';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
@@ -22,10 +23,13 @@
 
   type Props = {
     config: AppConfig;
+    liveState: StateResponse | null;
+    dirty: boolean;
     notify: (kind: 'success' | 'error' | 'info', text: string) => void;
+    onImported: (outcome: ImportedSettings) => void;
   };
 
-  let { config, notify }: Props = $props();
+  let { config, liveState, dirty, notify, onImported }: Props = $props();
 
   let mappings = $state<Mapping[]>([]);
   let total = $state(0);
@@ -261,6 +265,12 @@
     }
   }
 
+  async function handleImported(outcome: ImportedSettings): Promise<void> {
+    clearSelection();
+    await load();
+    onImported(outcome);
+  }
+
   function openEdit(mapping: Mapping): void {
     editing = mapping;
     editName = mapping.name;
@@ -408,6 +418,9 @@
             </Button>
           </div>
         {/if}
+        <div class="ml-auto">
+          <ImportExportDialog scope="styles" {config} {liveState} {dirty} {notify} onImported={handleImported} />
+        </div>
       </div>
     </CardHeader>
     <CardContent class="space-y-2">

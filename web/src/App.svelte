@@ -20,7 +20,7 @@
   import { hasUnsafeCSSOverride } from '$lib/css-override';
   import { setLanguage, t } from '$lib/i18n';
   import { licenseURL, projectURL } from '$lib/project';
-  import type { AppConfig, RuntimeInfo, StateResponse, UpdateStatus } from '$lib/types';
+  import type { AppConfig, ImportedSettings, RuntimeInfo, StateResponse, UpdateStatus } from '$lib/types';
   import { cn } from '$lib/utils';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
@@ -180,6 +180,14 @@
     } finally {
       saving = false;
     }
+  }
+
+  function applyImportedSettings(outcome: ImportedSettings): void {
+    if (!outcome.config) return;
+    config = outcome.config;
+    original = JSON.stringify(outcome.config);
+    restartRequired = outcome.restartRequired;
+    void pollState();
   }
 
   async function login(platform: 'bilibili' | 'kuaishou'): Promise<void> {
@@ -342,10 +350,10 @@
           <InputTab {config} {liveState} {loginPending} {companionPending} {dirty} onLogin={login} onOpenCompanion={openCompanion} {notify} />
         </TabsContent>
         <TabsContent value="styles">
-          <MiddlewareTab {config} {notify} />
+          <MiddlewareTab {config} {liveState} {dirty} {notify} onImported={applyImportedSettings} />
         </TabsContent>
         <TabsContent value="output">
-          <ConsumersTab {config} {liveState} {notify} {dirty} />
+          <ConsumersTab {config} {liveState} {notify} {dirty} onImported={applyImportedSettings} />
         </TabsContent>
         <TabsContent value="settings">
           <SettingsTab {config} {runtime} {liveState} {notify} onUpdateChecked={applyUpdate} />

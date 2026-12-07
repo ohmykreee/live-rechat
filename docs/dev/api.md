@@ -22,6 +22,7 @@
 | GET | `/api/mappings/stats` | 按消息类型统计样式数量；返回 `{kinds, total}`，不含 `demo` |
 | PATCH | `/api/mappings` | 批量修改选中样式的名称和/或颜色，单事务 |
 | DELETE | `/api/mappings` | 批量删除选中样式，单事务 |
+| POST | `/api/mappings/import` | 导入样式：按 ID 更新，缺失时新建，单事务 |
 | PATCH | `/api/mappings/{id}` | 修改名称、颜色和消息模板 |
 | DELETE | `/api/mappings/{id}` | 删除样式；之后收到同类事件会重新生成 |
 | POST | `/api/sources/{id}/restart` | 重启一个输入层（`bilibili`、`kuaishou`、`youtube`、`twitch`、`demo`） |
@@ -41,9 +42,11 @@
 
 `PATCH /api/mappings` 接受 `{ids, name?, color?}`；`name` 与 `color` 至少提供一个，只改给出的字段，消息模板保持不变，`ids` 按去重后的顺序处理。`DELETE /api/mappings` 接受 `{ids}`。两个接口都在一个事务里完成；任一样式不存在时整批回滚并返回 400。成功时分别返回 `{ok, updated}` 与 `{ok, deleted}`，计数为实际传入的去重 ID 数。
 
+`POST /api/mappings/import` 接受 `{mappings: [...]}`，用于导入界面导出的样式列表。每项按 `id` 匹配后更新名称、颜色和消息模板；ID 不存在时按 `(platform, kind, source_key)` 匹配，仍不存在则用文件里的 ID 新建。已有样式不会被删除；更新已有记录时保留其 ID、内置/自动标记和创建时间。整个列表在一个事务里完成，成功返回 `{ok, created, updated}`。
+
 ### 请求与响应
 
-- 带请求体的写接口使用 JSON。`PUT /api/config` 上限 2 MiB；单条样式编辑 64 KiB，批量样式接口 256 KiB；测试、登录和演示接口 16 KiB。配置、样式、测试和登录接口会拒绝未知字段；保存配置不会接受旧页面拼出的多余字段。
+- 带请求体的写接口使用 JSON。`PUT /api/config` 上限 2 MiB；单条样式编辑 64 KiB，批量样式接口 256 KiB，样式导入 16 MiB；测试、登录和演示接口 16 KiB。配置、样式、测试和登录接口会拒绝未知字段；保存配置不会接受旧页面拼出的多余字段。
 - 写接口检查 `Origin`：存在且与 `Host` 不同源时返回 403；没有 `Origin` 的请求放行。这是给非浏览器调用方的兼容口，不是完整的 CSRF 防护。
 - JSON 响应为 `{...}`；失败响应为 `{error: {code, message}}`，`message` 用英文，且必须能指导用户下一步操作。
 - API 和 `/ws` 响应带 `Cache-Control: no-store`。
@@ -52,6 +55,7 @@
 - `POST /api/browser/login` 是同步接口，默认最多等待 120 秒；浏览器窗口关闭或超时后返回失败。成功时只更新对应平台的登录字段，不覆盖页面中其他未保存修改。
 - `POST /api/gifts/refresh` 在没有可刷新平台时返回 400；成功时返回 `{ok, platforms}`，平台重连会中断当前连接。
 - `GET /api/state` 的 `update` 是程序启动时后台检查 GitHub 最新 release 的结果，首次检查完成前为 `null`。`POST /api/update/check` 同步重新检查，返回相同的结构；检查失败也返回 200，用 `state: "failed"` 和英文 `error` 表示。
+- `GET /api/state` 返回当前构建的 `version`、`version_display`、`channel` 和 `commit`；`channel` 为 `release` 或 `nightly`；其他构建按原值返回。界面用它判断导入文件是否来自同一版本与更新通道。
 - 版本检查结果的字段：`state` 为 `up_to_date`、`available` 或 `failed`；`current` 是当前版本，`latest` 是远端版本（都不带 `v` 前缀）；`release_url` 固定指向 `/releases/latest`；`checked_at` 是检查时间。比较只使用版本号，不区分 release 与 nightly：release `v1.0.1` 与 nightly `v1.0.1` 视为同一版本；本地版本相同或更高时都算已是最新，只有远端版本更高才返回 `available`。
 - 版本检查由后端请求 `https://api.github.com`，前端不直接访问，因此不需要修改页面 CSP。
 - `POST /api/server/firewall/fix` 使用监听器实际绑定的端口，而不是页面上尚未保存的端口。只接受本机发起的请求；远程调用返回 `firewall_local_only`，避免局域网设备让主机弹出授权窗口。只监听回环地址时返回 `loopback_only`，不会弹出授权；仅 Windows amd64 / arm64 返回 `{ok, port}`，其他系统返回 `firewall_unsupported`。用户取消授权返回 `firewall_cancelled`。规则在持有 WFP 动态会话的提权助手退出时自动删除，所以主进程退出或系统重启后不再放行。`GET /api/state` 的 `server.firewall_fix` 表示当前系统是否支持这个操作；界面据此显示按钮，监听地址为回环地址时只禁用按钮。
