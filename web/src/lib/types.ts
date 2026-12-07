@@ -1,5 +1,6 @@
 export type Kind = 'message' | 'paid_top' | 'gift' | 'interaction' | 'membership' | 'enter';
 export type ThemePreference = 'auto' | 'light' | 'dark';
+export type Language = 'zh-Hans' | 'zh-Hant' | 'ja' | 'en';
 export type Platform = 'bilibili' | 'kuaishou' | 'youtube' | 'twitch' | 'demo';
 export type OSCRuleValueType = 'bool' | 'int' | 'float';
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
@@ -8,6 +9,7 @@ export interface AppConfig {
   schema_version: number;
   app: {
     theme: ThemePreference;
+    language: Language;
     loglevel: LogLevel;
     log_output: 'stdout' | 'file';
     log_dir: string;
@@ -182,6 +184,7 @@ export interface SourceStatus {
 
 export interface OverlayConfig {
   enabled: boolean;
+  language: Language;
   theme: ThemePreference;
   show_present: boolean;
   font_size: number;

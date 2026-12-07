@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/i18n"
 	"github.com/ohmykreee/live-rechat/internal/store"
 )
 
@@ -37,6 +38,7 @@ func (e *Engine) resolveMapping(event domain.Event) (*domain.Mapping, bool) {
 		Item:       event.Item,
 		Action:     event.Action,
 		Role:       event.Role,
+		Language:   e.currentLanguage(),
 	}, nil)
 	if err != nil {
 		e.logger.Error("mapping upsert failed", "platform", event.Platform, "kind", event.Kind, "source", sourceID, "error", err)
@@ -53,8 +55,15 @@ func mappingCacheKey(platform string, kind domain.Kind, sourceID string) string 
 	return platform + "|" + string(kind) + "|" + sourceID
 }
 
+func (e *Engine) currentLanguage() string {
+	e.settingsMu.RLock()
+	defer e.settingsMu.RUnlock()
+	return e.language
+}
+
 func (e *Engine) ephemeralMapping(event domain.Event) *domain.Mapping {
-	name := platformDisplay(event.Platform) + " · " + kindDisplay(event.Kind) + " · "
+	language := e.currentLanguage()
+	name := i18n.PlatformLabel(language, event.Platform) + " · " + i18n.KindLabel(language, string(event.Kind)) + " · "
 	descriptor := event.Descriptor
 	if descriptor == "" {
 		descriptor = event.Item
@@ -66,7 +75,7 @@ func (e *Engine) ephemeralMapping(event domain.Event) *domain.Mapping {
 		descriptor = event.Role
 	}
 	if descriptor == "" {
-		descriptor = "未知 " + shortID(event.Platform+"|"+event.SourceID)
+		descriptor = i18n.UnknownDescriptor(language, string(event.Kind)) + " " + shortID(event.Platform+"|"+event.SourceID)
 	}
 	name += descriptor
 	return &domain.Mapping{
@@ -76,7 +85,7 @@ func (e *Engine) ephemeralMapping(event domain.Event) *domain.Mapping {
 		SourceKey:    event.SourceID,
 		Name:         name,
 		Color:        platformColor(event.Platform),
-		TextTemplate: domain.DefaultTemplate(event.Kind, event.Descriptor, event.Item, event.Action, event.Role),
+		TextTemplate: domain.DefaultTemplate(language, event.Kind, event.Descriptor, event.Item, event.Action, event.Role),
 	}
 }
 
@@ -178,7 +187,7 @@ func (e *Engine) SeedGiftCatalog(ctx context.Context, platform string, items []d
 			SourceKey:  sourceID,
 			Descriptor: name,
 			Item:       name,
-			Action:     "赠送礼物",
+			Language:   e.currentLanguage(),
 		}, nil)
 		if err != nil {
 			if firstErr == nil {
@@ -201,14 +210,18 @@ func (e *Engine) InvalidateMappingCache() {
 	e.cacheMu.Unlock()
 }
 
-// SetConfig updates ordering and history limits live.
-func (e *Engine) SetConfig(reorderWindow time.Duration, historySize int) {
+// SetConfig updates ordering, history limits and the language used for new
+// mappings. Existing mappings and the mapping cache are left untouched.
+func (e *Engine) SetConfig(reorderWindow time.Duration, historySize int, language string) {
 	e.settingsMu.Lock()
 	if reorderWindow >= 0 {
 		e.window = reorderWindow
 	}
 	if historySize > 0 {
 		e.historySize = historySize
+	}
+	if language != "" {
+		e.language = language
 	}
 	e.settingsMu.Unlock()
 	e.historyMu.Lock()
@@ -287,42 +300,6 @@ func platformColor(platform string) string {
 		return "#C4A7FF"
 	default:
 		return "#E5E7EB"
-	}
-}
-
-func platformDisplay(platform string) string {
-	switch platform {
-	case domain.PlatformBilibili:
-		return "哔哩哔哩"
-	case domain.PlatformKuaishou:
-		return "快手"
-	case domain.PlatformYouTube:
-		return "YouTube"
-	case domain.PlatformTwitch:
-		return "Twitch"
-	case domain.PlatformDemo:
-		return "演示"
-	default:
-		return platform
-	}
-}
-
-func kindDisplay(kind domain.Kind) string {
-	switch kind {
-	case domain.KindMessage:
-		return "弹幕"
-	case domain.KindPaidTop:
-		return "付费置顶"
-	case domain.KindGift:
-		return "礼物"
-	case domain.KindInteraction:
-		return "互动"
-	case domain.KindMembership:
-		return "身份"
-	case domain.KindEnter:
-		return "进场"
-	default:
-		return string(kind)
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/i18n"
 	"github.com/ohmykreee/live-rechat/internal/version"
 )
 
@@ -284,6 +285,9 @@ type MappingInput struct {
 	Item       string
 	Action     string
 	Role       string
+	// Language is the app language at creation time. Existing rows keep the
+	// language they were created with.
+	Language string
 }
 
 // EnsureMapping returns the persisted mapping for a unique source key, creating
@@ -308,7 +312,7 @@ func (s *Store) EnsureMapping(ctx context.Context, in MappingInput, seed func() 
 		id := mappingID(in.Platform, in.Kind, in.SourceKey, attempt)
 		name := generatedName(in)
 		color := PaletteColor(in.Platform, string(in.Kind), in.SourceKey)
-		template := domain.DefaultTemplate(in.Kind, in.Descriptor, in.Item, in.Action, in.Role)
+		template := domain.DefaultTemplate(in.Language, in.Kind, in.Descriptor, in.Item, in.Action, in.Role)
 		m := domain.Mapping{
 			ID:            id,
 			Platform:      in.Platform,
@@ -570,8 +574,8 @@ func mappingID(platform string, kind domain.Kind, sourceKey string, attempt int)
 }
 
 func generatedName(in MappingInput) string {
-	platform := PlatformName(in.Platform)
-	kind := KindName(in.Kind)
+	platform := i18n.PlatformLabel(in.Language, in.Platform)
+	kind := i18n.KindLabel(in.Language, string(in.Kind))
 	descriptor := strings.TrimSpace(in.Descriptor)
 	if descriptor == "" {
 		switch {
@@ -584,7 +588,7 @@ func generatedName(in MappingInput) string {
 		}
 	}
 	if descriptor == "" {
-		descriptor = "未知" + kind + " " + randomHex(3)
+		descriptor = i18n.UnknownDescriptor(in.Language, string(in.Kind)) + " " + randomHex(3)
 	}
 	return platform + " · " + kind + " · " + descriptor
 }
@@ -747,40 +751,6 @@ func (s *Store) InvalidateGiftCatalog(ctx context.Context, platform string) erro
 		return fmt.Errorf("mark gift catalog for refresh: %w", err)
 	}
 	return nil
-}
-
-// PlatformName is safe generated metadata, not UI copy.
-func PlatformName(platform string) string {
-	switch platform {
-	case domain.PlatformBilibili:
-		return "哔哩哔哩"
-	case domain.PlatformKuaishou:
-		return "快手"
-	case domain.PlatformDemo:
-		return "演示"
-	default:
-		return platform
-	}
-}
-
-// KindName is safe generated metadata, not UI copy.
-func KindName(kind domain.Kind) string {
-	switch kind {
-	case domain.KindMessage:
-		return "弹幕"
-	case domain.KindPaidTop:
-		return "付费置顶"
-	case domain.KindGift:
-		return "礼物"
-	case domain.KindInteraction:
-		return "互动"
-	case domain.KindMembership:
-		return "身份"
-	case domain.KindEnter:
-		return "进场"
-	default:
-		return string(kind)
-	}
 }
 
 func isUniqueSourceError(err error) bool {

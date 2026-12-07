@@ -4,8 +4,10 @@ package main
 import (
 	"context"
 	"embed"
+	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"os"
@@ -19,6 +21,7 @@ import (
 	"github.com/ohmykreee/live-rechat/internal/browser"
 	"github.com/ohmykreee/live-rechat/internal/config"
 	"github.com/ohmykreee/live-rechat/internal/firewall"
+	"github.com/ohmykreee/live-rechat/internal/i18n"
 	"github.com/ohmykreee/live-rechat/internal/logging"
 	"github.com/ohmykreee/live-rechat/internal/server"
 	"github.com/ohmykreee/live-rechat/internal/version"
@@ -36,48 +39,72 @@ func main() {
 		return
 	}
 	var (
-		configPath = flag.String("config", "", "配置文件路径")
-		dataDir    = flag.String("data-dir", "", "数据目录")
-		dbPath     = flag.String("db", "", "数据库文件路径")
-		host       = flag.String("host", "", "网页监听地址")
-		port       = flag.Int("port", 0, "网页监听端口")
-		https      = flag.Bool("https", false, "启用 HTTPS")
-		tlsCert    = flag.String("tls-cert", "", "HTTPS 证书文件路径（PEM）")
-		tlsKey     = flag.String("tls-key", "", "HTTPS 私钥文件路径（PEM）")
-		logLevel   = flag.String("loglevel", "", "日志级别：debug、info、warn、error")
-		debug      = flag.Bool("debug", false, "输出调试日志（等同 --loglevel debug）")
-		open       = flag.Bool("open", false, "启动后打开控制台")
-		logTarget  = flag.String("log", "", "日志输出：stdout 或文件夹路径")
-		logMaxMB   = flag.Int("log-max-mb", 0, "日志总大小上限（MB）")
-		browserExe = flag.String("browser", "", "浏览器可执行文件路径")
+		configPath = ""
+		dataDir    = ""
+		dbPath     = ""
+		host       = ""
+		port       = 0
+		https      = false
+		tlsCert    = ""
+		tlsKey     = ""
+		logLevel   = ""
+		debug      = false
+		open       = false
+		logTarget  = ""
+		logMaxMB   = 0
+		browserExe = ""
 	)
-	flag.Usage = usage
-	flag.Parse()
+	flags := flag.NewFlagSet("live-rechat", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	flags.Usage = func() {}
+	flags.StringVar(&configPath, "config", "", "config file path")
+	flags.StringVar(&dataDir, "data-dir", "", "data directory")
+	flags.StringVar(&dbPath, "db", "", "database file path")
+	flags.StringVar(&host, "host", "", "console listen address")
+	flags.IntVar(&port, "port", 0, "console listen port")
+	flags.BoolVar(&https, "https", false, "enable HTTPS")
+	flags.StringVar(&tlsCert, "tls-cert", "", "HTTPS certificate file path (PEM)")
+	flags.StringVar(&tlsKey, "tls-key", "", "HTTPS private key file path (PEM)")
+	flags.StringVar(&logLevel, "loglevel", "", "log level: debug, info, warn, error")
+	flags.BoolVar(&debug, "debug", false, "write debug logs (same as --loglevel debug)")
+	flags.BoolVar(&open, "open", false, "open the console after startup")
+	flags.StringVar(&logTarget, "log", "", "log output: stdout or a folder path")
+	flags.IntVar(&logMaxMB, "log-max-mb", 0, "total log size limit (MB)")
+	flags.StringVar(&browserExe, "browser", "", "browser executable path")
+	if err := flags.Parse(os.Args[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			printUsage(flags, config.PreviewLanguage(config.Overrides{ConfigPath: configPath}))
+			return
+		}
+		fmt.Fprintln(os.Stderr, err)
+		printUsage(flags, i18n.DetectLanguage())
+		os.Exit(2)
+	}
 
 	overrides := config.Overrides{
-		ConfigPath:   *configPath,
-		DataDir:      *dataDir,
-		DatabasePath: *dbPath,
-		Host:         *host,
-		Port:         *port,
+		ConfigPath:   configPath,
+		DataDir:      dataDir,
+		DatabasePath: dbPath,
+		Host:         host,
+		Port:         port,
 		PortSet:      false,
 		HTTPS:        nil,
-		TLSCertFile:  *tlsCert,
-		TLSKeyFile:   *tlsKey,
-		LogLevel:     *logLevel,
-		Browser:      *browserExe,
-		Log:          *logTarget,
-		LogMaxMB:     *logMaxMB,
+		TLSCertFile:  tlsCert,
+		TLSKeyFile:   tlsKey,
+		LogLevel:     logLevel,
+		Browser:      browserExe,
+		Log:          logTarget,
+		LogMaxMB:     logMaxMB,
 	}
-	flag.Visit(func(f *flag.Flag) {
+	flags.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case "port":
 			overrides.PortSet = true
 		case "debug":
-			value := *debug
+			value := debug
 			overrides.Debug = &value
 		case "https":
-			value := *https
+			value := https
 			overrides.HTTPS = &value
 		case "log-max-mb":
 			overrides.LogMaxMBSet = true
@@ -142,7 +169,7 @@ func main() {
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- httpServer.Serve() }()
 
-	if *open {
+	if open {
 		controller := browser.New(logger)
 		if err := controller.OpenURL(consoleURL, cfg.Browser.Executable, ""); err != nil {
 			logger.Warn("browser launch failed, open the console URL manually", "error", err)
@@ -182,34 +209,73 @@ func printBanner(cfg config.Config, rt config.Runtime, addresses []string, logPa
 const bannerDivider = "  ─────────────────────────────────"
 
 func bannerLines(cfg config.Config, rt config.Runtime, addresses []string, logPath string) []string {
+	lang := cfg.App.Language
+	consoleLabel := i18n.Text(lang, "banner.console")
+	configLabel := i18n.Text(lang, "banner.configFile")
+	databaseLabel := i18n.Text(lang, "banner.database")
+	logLabel := i18n.Text(lang, "banner.log")
+	noteLabel := i18n.Text(lang, "banner.note")
+	width := 0
+	for _, label := range []string{consoleLabel, configLabel, databaseLabel, logLabel, noteLabel} {
+		if current := displayWidth(label); current > width {
+			width = current
+		}
+	}
+	pad := func(label string) string {
+		return label + strings.Repeat(" ", width-displayWidth(label)+1)
+	}
 	lines := []string{
 		"",
-		"  live-rechat · 直播消息汇流",
+		"  " + i18n.Text(lang, "banner.tagline"),
 		bannerDivider,
 	}
 	for i, address := range addresses {
 		if i == 0 {
-			lines = append(lines, fmt.Sprintf("  控制台   %s", address))
+			lines = append(lines, "  "+pad(consoleLabel)+address)
 			continue
 		}
-		lines = append(lines, fmt.Sprintf("           %s", address))
+		lines = append(lines, "  "+strings.Repeat(" ", width+1)+address)
 	}
-	logLabel := logPath
-	if logLabel == "" {
-		logLabel = "仅控制台"
+	logPathLabel := logPath
+	if logPathLabel == "" {
+		logPathLabel = i18n.Text(lang, "banner.logConsoleOnly")
 	}
 	lines = append(lines,
-		fmt.Sprintf("  配置文件 %s", rt.ConfigPath),
-		fmt.Sprintf("  数据库   %s", rt.DatabasePath),
-		fmt.Sprintf("  日志     %s", logLabel),
+		"  "+pad(configLabel)+rt.ConfigPath,
+		"  "+pad(databaseLabel)+rt.DatabasePath,
+		"  "+pad(logLabel)+logPathLabel,
 	)
 	if config.HostIsLoopback(cfg.Server.Host) {
 		lines = append(lines, bannerDivider)
 	} else {
-		lines = append(lines, bannerDivider, "  提示     当前监听地址可被其他设备访问，请确认网络环境安全。")
+		lines = append(lines, bannerDivider, "  "+pad(noteLabel)+i18n.Text(lang, "banner.exposedWarning"))
 	}
-	lines = append(lines, "  按 Ctrl+C 退出", "")
+	lines = append(lines, "  "+i18n.Text(lang, "banner.exitHint"), "")
 	return lines
+}
+
+// displayWidth counts terminal columns, treating CJK and full-width runes as
+// two columns so banner labels line up in every language.
+func displayWidth(text string) int {
+	width := 0
+	for _, r := range text {
+		width += runeWidth(r)
+	}
+	return width
+}
+
+func runeWidth(r rune) int {
+	switch {
+	case r >= 0x1100 && r <= 0x115f,
+		r >= 0x2e80 && r <= 0xa4cf,
+		r >= 0xac00 && r <= 0xd7a3,
+		r >= 0xf900 && r <= 0xfaff,
+		r >= 0xfe30 && r <= 0xfe4f,
+		r >= 0xff00 && r <= 0xff60,
+		r >= 0xffe0 && r <= 0xffe6:
+		return 2
+	}
+	return 1
 }
 
 // consoleURLs returns the console addresses in display order. The first entry
@@ -325,26 +391,63 @@ func externalInterfaceIPs() []net.IP {
 	return append(ipv4, ipv6...)
 }
 
-func usage() {
-	fmt.Fprintln(os.Stderr, "live-rechat — 聚合直播弹幕、礼物与在场状态")
+func printUsage(flags *flag.FlagSet, lang string) {
+	fmt.Fprintln(os.Stderr, i18n.Text(lang, "help.title"))
 	fmt.Fprintln(os.Stderr)
-	fmt.Fprintln(os.Stderr, "用法：live-rechat [选项]")
-	fmt.Fprintln(os.Stderr, "      live-rechat version")
+	fmt.Fprintln(os.Stderr, i18n.Text(lang, "help.usage"))
+	fmt.Fprintln(os.Stderr, i18n.Text(lang, "help.versionCommand"))
 	fmt.Fprintln(os.Stderr)
-	fmt.Fprintln(os.Stderr, "选项：")
-	flag.PrintDefaults()
+	fmt.Fprintln(os.Stderr, i18n.Text(lang, "help.options"))
+	flags.SetOutput(os.Stderr)
+	flags.VisitAll(func(f *flag.Flag) {
+		if key := flagMessageKeys[f.Name]; key != "" {
+			f.Usage = i18n.Text(lang, key)
+		}
+	})
+	flags.PrintDefaults()
 	fmt.Fprintln(os.Stderr)
-	fmt.Fprintln(os.Stderr, "环境变量：LIVE_RECHAT_CONFIG、LIVE_RECHAT_DATA_DIR、LIVE_RECHAT_DB_PATH、")
-	fmt.Fprintln(os.Stderr, "          LIVE_RECHAT_HOST、LIVE_RECHAT_PORT、LIVE_RECHAT_HTTPS、")
-	fmt.Fprintln(os.Stderr, "          LIVE_RECHAT_TLS_CERT、LIVE_RECHAT_TLS_KEY、LIVE_RECHAT_LOGLEVEL、")
-	fmt.Fprintln(os.Stderr, "          LIVE_RECHAT_DEBUG、LIVE_RECHAT_LOG、LIVE_RECHAT_LOG_MAX_MB、")
-	fmt.Fprintln(os.Stderr, "          LIVE_RECHAT_BROWSER")
+	fmt.Fprintln(os.Stderr, i18n.Text(lang, "help.environment")+strings.Join(environmentNames, i18n.Text(lang, "list.separator")))
 	fmt.Fprintln(os.Stderr)
-	fmt.Fprintln(os.Stderr, "示例：")
+	fmt.Fprintln(os.Stderr, i18n.Text(lang, "help.examples"))
 	fmt.Fprintln(os.Stderr, "  live-rechat --port 8420")
 	fmt.Fprintln(os.Stderr, "  live-rechat --config config.toml --data-dir data --open")
 	fmt.Fprintln(os.Stderr, "  live-rechat --https --tls-cert cert.pem --tls-key key.pem")
 	fmt.Fprintln(os.Stderr, "  live-rechat --log logs --log-max-mb 50")
+}
+
+// flagMessageKeys maps flag names to camelCase dictionary keys, matching the
+// frontend dictionary style instead of the kebab-case flag names.
+var flagMessageKeys = map[string]string{
+	"config":     "flag.config",
+	"data-dir":   "flag.dataDir",
+	"db":         "flag.db",
+	"host":       "flag.host",
+	"port":       "flag.port",
+	"https":      "flag.https",
+	"tls-cert":   "flag.tlsCert",
+	"tls-key":    "flag.tlsKey",
+	"loglevel":   "flag.logLevel",
+	"debug":      "flag.debug",
+	"open":       "flag.open",
+	"log":        "flag.log",
+	"log-max-mb": "flag.logMaxMB",
+	"browser":    "flag.browser",
+}
+
+var environmentNames = []string{
+	"LIVE_RECHAT_CONFIG",
+	"LIVE_RECHAT_DATA_DIR",
+	"LIVE_RECHAT_DB_PATH",
+	"LIVE_RECHAT_HOST",
+	"LIVE_RECHAT_PORT",
+	"LIVE_RECHAT_HTTPS",
+	"LIVE_RECHAT_TLS_CERT",
+	"LIVE_RECHAT_TLS_KEY",
+	"LIVE_RECHAT_LOGLEVEL",
+	"LIVE_RECHAT_DEBUG",
+	"LIVE_RECHAT_LOG",
+	"LIVE_RECHAT_LOG_MAX_MB",
+	"LIVE_RECHAT_BROWSER",
 }
 
 func waitForKey() {

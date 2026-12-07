@@ -106,6 +106,8 @@ source.Manager
 - 默认数据目录是配置目录下的 `data`；数据库默认是数据目录下的 `live-rechat.db`。解析优先级：`--data-dir` / `LIVE_RECHAT_DATA_DIR` > `[storage] data_dir` > 默认数据目录；`--db` / `LIVE_RECHAT_DB_PATH` > `[storage] database_path` > 数据目录下的 `live-rechat.db`。`data_dir` 的相对路径按配置目录解析，`database_path` 的相对路径按数据目录解析。
 - 解析结果只保存在 `Runtime.DataDir` / `Runtime.DatabasePath`。`[storage]` 的两个字段只保留用户写在文件里的内容（默认空），程序和设置页保存都不会把绝对路径或参数、环境变量的值写回 `config.toml`。参数和环境变量只对当次运行生效。
 - 配置文件使用临时文件 + rename 原子写入，权限为 `0600`。首次启动生成默认文件。
+- `app.language` 保存界面语言：`zh-Hans`、`zh-Hant`、`ja`、`en`。文件里的语言优先；为空时，启动时按系统语言初始化并写回，没有明确对应语言的系统区域使用英文。语言影响控制台、弹幕层、启动 banner、`--help` 和之后新建的消息样式；日志、错误和接口状态仍是英文。已有消息样式保留创建时的语言，切换语言不会重写。
+- 后端语言文案全部放在 `internal/i18n/i18n.go`，以扁平 key 组织；新增文案时四种语言一起补齐，缺少 key 由测试发现。
 - 配置文件出现程序不认识的配置项时启动失败并列出键名，不静默忽略；读取不会改写用户文件。
 - `config.Config` 是配置、API 和 TOML 的唯一结构，JSON 标签与 TOML 标签同时维护；前端类型在 `web/src/lib/types.ts`。不要为接口另建结构。
 - HTTPS 证书与私钥默认以 PEM 原文保存在 `server.tls_cert_pem` / `server.tls_key_pem`，由设置页导入。启动参数 `--tls-cert` / `--tls-key` 或环境变量 `LIVE_RECHAT_TLS_CERT` / `LIVE_RECHAT_TLS_KEY` 可以改为读取证书文件；对应的 `ServerConfig.TLSCertFile` / `TLSKeyFile` 只存在于运行时（TOML 标签为 `-`），文件优先于内嵌 PEM，且路径不会被写入 `config.toml`。`Config.TLSMaterial` 统一返回最终证书内容，启动时校验配对；诊断接口使用 `Config.Redacted` 隐藏证书、登录信息、代理令牌、YouTube API 密钥、Twitch 令牌和 Webhook 地址。
@@ -115,7 +117,7 @@ source.Manager
 ## 日志
 
 - 使用 `log/slog` 文本格式。级别为 `debug / info / warn / error`，保存在 `app.loglevel`；修改后立即生效。
-- 日志消息、错误、平台状态与 `version` 输出用英文；日志保持精简（全小写、不加句号，细节放字段）。只有启动 banner 和 `--help` 帮助文本是中文。接口返回给界面的错误与状态同样是英文；界面自身的文案仍来自前端 `web/src/lib/i18n`。新增日志、错误和注释都按英文写，别把界面文案搬进后端；测试里的中文只作为中文直播内容样例或中文界面选择器出现，不写进测试名、失败信息和注释。
+- 日志消息、错误、平台状态与 `version` 输出用英文；日志保持精简（全小写、不加句号，细节放字段）。启动 banner 和 `--help` 帮助文本跟随 `app.language`，文本键在 `internal/i18n`；接口返回给界面的错误与状态仍是英文，界面自身文案来自前端 `web/src/lib/i18n`。新增日志、错误和注释都按英文写，别把界面文案搬进后端；测试里的中文只作为中文直播内容样例或中文界面选择器出现，不写进测试名、失败信息和注释。
 - 文件模式每次启动创建一个 `live-rechat-<时间>.log`，同时镜像到控制台；超过 `app.log_max_mb` 时删除最早的 `.log`，当前文件不删除。`stdout` 模式不生成文件。
 - 日志输出方式、目录和大小上限修改后需要重启。
 - `info` 级别记录每次 HTTP 访问：方法、路径、状态、字节数、耗时、`Host`、直接连接地址、访客地址；只有直接连接地址命中可信代理时才读取转发头并记录 `via`。

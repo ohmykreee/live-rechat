@@ -17,6 +17,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/i18n"
 )
 
 func TestDefaultConfigIsValid(t *testing.T) {
@@ -733,5 +734,54 @@ func TestYouTubeAndTwitchRedacted(t *testing.T) {
 	}
 	if redacted.Sources.Twitch.ClientSecret != "configured" || redacted.Sources.Twitch.AccessToken != "configured" || redacted.Sources.Twitch.RefreshToken != "configured" {
 		t.Fatal("twitch credentials were not redacted")
+	}
+}
+
+func TestLanguageDefaultsAndPersistence(t *testing.T) {
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "config.toml")
+	if err := os.WriteFile(configPath, []byte("schema_version = 1\n\n[app]\n  language = \"\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _, err := Load(Overrides{ConfigPath: configPath, DataDir: filepath.Join(dir, "data")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !i18n.Supported(cfg.App.Language) {
+		t.Fatalf("empty language should resolve to a supported language, got %q", cfg.App.Language)
+	}
+	var persisted Config
+	if _, err := toml.DecodeFile(configPath, &persisted); err != nil {
+		t.Fatal(err)
+	}
+	if persisted.App.Language != cfg.App.Language {
+		t.Fatalf("resolved language must be written back: file %q, runtime %q", persisted.App.Language, cfg.App.Language)
+	}
+}
+
+func TestLanguageAliases(t *testing.T) {
+	tests := map[string]string{
+		"zh-Hans": "zh-Hans",
+		"zh_CN":   "zh-Hans",
+		"zh-TW":   "zh-Hant",
+		"ja-JP":   "ja",
+		"en-US":   "en",
+	}
+	for input, want := range tests {
+		cfg := Default()
+		cfg.App.Language = input
+		cfg.ResolveLanguage()
+		if cfg.App.Language != want {
+			t.Errorf("ResolveLanguage(%q) = %q; want %q", input, cfg.App.Language, want)
+		}
+		if err := cfg.Validate(); err != nil {
+			t.Errorf("ResolveLanguage(%q) should validate: %v", input, err)
+		}
+	}
+	cfg := Default()
+	cfg.App.Language = "fr"
+	cfg.ResolveLanguage()
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "app language") {
+		t.Fatalf("unsupported language should be reported, got %v", err)
 	}
 }

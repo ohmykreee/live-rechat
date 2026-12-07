@@ -95,6 +95,7 @@
 | 字段 | 说明 |
 |---|---|
 | `enabled` | 网页消费层开关 |
+| `language` | 当前界面语言：`zh-Hans` / `zh-Hant` / `ja` / `en` |
 | `theme` | `auto` / `light` / `dark` |
 | `show_present` | 是否显示在场栏 |
 | `font_size` | 弹幕文字大小（px） |

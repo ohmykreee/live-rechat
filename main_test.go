@@ -20,6 +20,7 @@ import (
 func TestCertificateConsoleURLsRequireHTTPS(t *testing.T) {
 	certPEM, _ := bannerTestCertificate(t)
 	cfg := config.Default()
+	cfg.App.Language = "zh-Hans"
 	cfg.Server.Port = 8420
 	cfg.Server.TLSCertPEM = certPEM
 
@@ -47,6 +48,7 @@ func TestCertificateConsoleURLsFromFiles(t *testing.T) {
 	}
 
 	cfg := config.Default()
+	cfg.App.Language = "zh-Hans"
 	cfg.Server.Port = 8420
 	cfg.Server.HTTPS = true
 	cfg.Server.TLSCertFile = certPath
@@ -60,6 +62,7 @@ func TestCertificateConsoleURLsFromFiles(t *testing.T) {
 func TestConsoleURLs(t *testing.T) {
 	certPEM, _ := bannerTestCertificate(t)
 	cfg := config.Default()
+	cfg.App.Language = "zh-Hans"
 	cfg.Server.Port = 8420
 	cfg.Server.Host = "0.0.0.0"
 	cfg.Server.TLSCertPEM = certPEM
@@ -90,6 +93,7 @@ func TestConsoleURLs(t *testing.T) {
 func TestBannerLines(t *testing.T) {
 	certPEM, _ := bannerTestCertificate(t)
 	cfg := config.Default()
+	cfg.App.Language = "zh-Hans"
 	cfg.Server.Port = 8420
 	cfg.Server.Host = "0.0.0.0"
 	cfg.Server.TLSCertPEM = certPEM
@@ -123,10 +127,17 @@ func TestBannerLines(t *testing.T) {
 	if !strings.Contains(lines, bannerDivider+"\n  按 Ctrl+C 退出") {
 		t.Fatalf("banner must keep the bottom divider without a warning:\n%s", lines)
 	}
+
+	cfg.App.Language = "en"
+	lines = strings.Join(bannerLines(cfg, rt, consoleURLs(cfg, "https://127.0.0.1:8420"), ""), "\n")
+	if !strings.Contains(lines, "Console") || !strings.Contains(lines, "Press Ctrl+C to exit") {
+		t.Fatalf("banner should follow the English language:\n%s", lines)
+	}
 }
 
 func TestExternalConsoleURLs(t *testing.T) {
 	cfg := config.Default()
+	cfg.App.Language = "zh-Hans"
 	cfg.Server.Port = 8420
 	for _, host := range []string{"127.0.0.1", "localhost", "192.168.1.5", "::1"} {
 		cfg.Server.Host = host

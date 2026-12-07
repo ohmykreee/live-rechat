@@ -257,3 +257,10 @@ func TestHeartbeatIsAnsweredWithPong(t *testing.T) {
 		t.Fatalf("heartbeat must keep the client connected, got %d clients", status.Clients)
 	}
 }
+
+func TestOverlayConfigCarriesLanguage(t *testing.T) {
+	cfg := overlayConfig(config.WebConfig{Enabled: true}, "ja")
+	if cfg.Language != "ja" {
+		t.Fatalf("overlay config language = %q; want ja", cfg.Language)
+	}
+}

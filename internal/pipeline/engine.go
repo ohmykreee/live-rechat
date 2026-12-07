@@ -52,6 +52,7 @@ type Engine struct {
 	settingsMu  sync.RWMutex
 	window      time.Duration
 	historySize int
+	language    string
 
 	cacheMu      sync.Mutex
 	mappingCache map[string]domain.Mapping
@@ -74,7 +75,7 @@ type Engine struct {
 }
 
 // NewEngine creates a middle layer. Call Start once before emitting events.
-func NewEngine(repo *store.Store, historySize int, window time.Duration, presence Presence, logger *slog.Logger) *Engine {
+func NewEngine(repo *store.Store, language string, historySize int, window time.Duration, presence Presence, logger *slog.Logger) *Engine {
 	if historySize <= 0 {
 		historySize = 200
 	}
@@ -90,6 +91,7 @@ func NewEngine(repo *store.Store, historySize int, window time.Duration, presenc
 		input:          make(chan inbound, 4096),
 		window:         window,
 		historySize:    historySize,
+		language:       language,
 		mappingCache:   map[string]domain.Mapping{},
 		sinks:          map[string]Sink{},
 		history:        make([]domain.Message, 0, historySize),

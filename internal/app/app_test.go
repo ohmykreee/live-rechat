@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/ohmykreee/live-rechat/internal/config"
 	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/i18n"
 	"github.com/ohmykreee/live-rechat/internal/store"
 	"github.com/ohmykreee/live-rechat/internal/update"
 	"github.com/ohmykreee/live-rechat/internal/version"
@@ -195,6 +197,41 @@ func newerRelease(t *testing.T) (tag, latest string) {
 	}
 	latest = fmt.Sprintf("%d.%s", major+100, rest)
 	return "v" + latest, latest
+}
+
+// A fresh database is seeded with app.language. The configured language wins
+// over the detected system language, even when the two differ.
+func TestNewSeedsMappingsInConfiguredLanguageRegardlessOfSystem(t *testing.T) {
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "config.toml")
+	body := `schema_version = 1
+
+[app]
+  language = "ja"
+`
+	if err := os.WriteFile(configPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, rt, err := config.Load(config.Overrides{ConfigPath: configPath, DataDir: filepath.Join(dir, "data")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.App.Language != i18n.LangJapanese {
+		t.Fatalf("config language was not loaded: %q", cfg.App.Language)
+	}
+	application, err := New(cfg, rt, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = application.repo.Close() })
+	mapping, err := application.repo.GetByID(context.Background(), "seed_bili_message")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantName, wantTemplate := i18n.Builtin(i18n.LangJapanese, domain.PlatformBilibili, string(domain.KindMessage), "chat")
+	if mapping.Name != wantName || mapping.TextTemplate != wantTemplate {
+		t.Fatalf("fresh database should seed in the configured language: got %q / %q", mapping.Name, mapping.TextTemplate)
+	}
 }
 
 func TestUpdateConfigKeepsStorageFieldsEmpty(t *testing.T) {

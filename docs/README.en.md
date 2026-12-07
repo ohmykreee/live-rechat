@@ -1,0 +1,289 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ohmykreee/live-rechat/main/assets/icon-readme.webp" alt="ReChat" width="112" height="112">
+</p>
+
+<h1 align="center">live-rechat</h1>
+
+<div align="center">
+  <p><strong>Live interaction aggregation and redistribution</strong></p>
+  <p><em>ReChat · local live interaction aggregation for Bilibili, Kuaishou, YouTube and Twitch</em></p>
+
+  <p>
+    <a href="https://github.com/ohmykreee/live-rechat/actions/workflows/build.yml"><img src="https://github.com/ohmykreee/live-rechat/actions/workflows/build.yml/badge.svg" alt="Build"></a>
+    <a href="https://github.com/ohmykreee/live-rechat/releases"><img src="https://img.shields.io/github/v/release/ohmykreee/live-rechat?style=flat&color=34D399" alt="Release"></a>
+    <img src="https://img.shields.io/badge/Go-1.26%2B-00ADD8?style=flat&logo=go&logoColor=white" alt="Go 1.26+">
+    <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-34D399?style=flat" alt="Windows / Linux / macOS">
+    <a href="../LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg?style=flat" alt="MIT license"></a>
+  </p>
+</div>
+
+---
+
+ReChat is for **aggregating and redistributing live interactions across platforms**: it gathers messages from Bilibili, Kuaishou, YouTube and Twitch, then delivers them to OBS, VRChat, or your own service.
+
+The program runs on your computer, and its settings stay there too. After you double-click to start it, open the console at the address shown in the window.
+
+## Main features: aggregation and redistribution across platforms
+
+ReChat first receives live interactions from different platforms, unifies their message styles and matching rules, then sends the same message wherever it is needed.
+
+| Aggregation | Unified processing | Redistribution |
+|---|---|---|
+| Bilibili, Kuaishou, YouTube, Twitch | Message types, names, colors, templates and rules | Web overlay, VRChat, Webhook |
+
+It can aggregate comments, gifts, likes, memberships, entries and presence information; what you actually get depends on the platform and the connection method. The three redistribution methods are independent and can be enabled at the same time.
+
+### Unified message styles and rules
+
+- Comments, paid pins, gift donations, light interactions, memberships and identity, entries and presence each have their own style. Names can be duplicated; when a rule matches by name, all styles with that name match.
+- The program fetches the gift list as needed and fills in names and colors automatically. Gifts with the same name but different IDs are kept separately; when a limited-time gift is delisted, its style is not deleted and its ID is not changed.
+- Edits only affect messages received afterwards. History is cleared on restart; styles are kept.
+
+Rules for all three outputs share the same amount handling: Bilibili gold seeds and Kuaishou Kuaibi coins are converted to yuan, paid pins use their original price, and YouTube Super Chat uses the currency amount returned by the platform; Twitch Bits are not converted to money. Enter 0 for no limit.
+
+### Three ways to redistribute
+
+**Web overlay: put it in OBS or on a web page**
+
+- Transparent background with messages stacked from bottom to top, and present viewers plus platform online information shown at the top. Use the overlay address in an OBS browser source, or embed it in a web page iframe.
+- You can adjust the theme, message limit, text size, presence list, animations and compact layout; when the content exceeds the height, it follows the latest messages by default.
+- If the connection drops or stops responding for a long time, it reconnects automatically and then redraws with the current settings and the latest messages.
+- The comment stream on the left can be filtered by platform and type; the highlight area on the right keeps recent messages that match rules, independent of the left-side filter.
+- Custom CSS can change the appearance of the overlay only; class names start with `lr-`. See [Overlay CSS overrides](https://github.com/ohmykreee/live-rechat/blob/main/docs/dev/overlay-css.md).
+
+**VRChat interactions: let live messages trigger avatar parameters**
+
+- Filter messages by platform, message type, style, amount, and a regular expression the comment text must match.
+- Trigger values can be on/off, integers or decimals, with an optional delay in milliseconds before the value reverts. Rules can be reordered by dragging or by clicking the index number; matching stops at the first hit.
+- After saving, you can send a test to confirm that VRChat receives it.
+
+**Webhook: push messages to your own service**
+
+- When a message matches, the full message is POSTed as JSON to the address you specify; a 2xx response from the receiver counts as delivered.
+- You can set a request timeout. Failures are not retried automatically, and new messages are skipped when too many are pending; the page shows the failed, queued and skipped counts.
+- After saving, you can send test data with `test: true`. See [Webhook push](https://github.com/ohmykreee/live-rechat/blob/main/docs/dev/webhook.md) for the payload format and examples.
+
+## Download and start
+
+1. Download the package for your system from [GitHub Releases](https://github.com/ohmykreee/live-rechat/releases) and extract it: `.zip` for Windows, `.tar.gz` for Linux and macOS. `amd64` is for Intel or AMD processors, `arm64` for ARM processors.
+2. Run `live-rechat` (`live-rechat.exe` on Windows). The window shows the console address, `http://127.0.0.1:8420` by default; start with `--open` to open the browser automatically.
+3. On the "Platforms" page, enable the platforms you need, fill in the connection details, and click "Save" in the top right.
+4. Click "Open overlay" and use the address as an OBS browser source, or open it directly in a browser.
+
+The prebuilt release needs no Go, Node.js or other runtime. Put the program in a directory you can write to; otherwise settings and the database cannot be saved.
+
+If startup fails, the window stays on the error message; press Enter to exit (terminal runs only). If the window flashes and closes, start the program from a terminal to read the full error.
+
+### Build from source
+
+Requires Go 1.26 or later, Node.js 26.14.0 and pnpm 12.8.1.
+
+```powershell
+.\scripts\build.ps1
+```
+
+On Linux / macOS run `bash scripts/build.sh`. The result is in `dist/`; every build resets `dist/config.toml` and `dist/data`. Pushing a commit with a version tag builds a release whose version comes from the tag (for example `v1.0.1`); without a tag the build is a nightly shown as `nightly v1.0.1`. See [Build, test and release](https://github.com/ohmykreee/live-rechat/blob/main/docs/dev/build-test.md).
+
+### Run with Docker
+
+Releases are also pushed to GitHub Container Registry as `linux/amd64` and `linux/arm64` images:
+
+```bash
+docker run -d --name live-rechat \
+  -p 127.0.0.1:8420:8420 \
+  -v live-rechat-data:/data \
+  ghcr.io/ohmykreee/live-rechat:latest
+```
+
+Open `http://127.0.0.1:8420`. Replace `latest` with a version tag (for example `v1.0.1`) to pin the version.
+
+The image runs as a non-root user and keeps settings and the database in `/data`; to upgrade, run `docker rm -f live-rechat` first, then pull the new image and start it with the same command — the `/data` volume keeps your settings and database. The image listens on `0.0.0.0` and logs to standard output by default; override either with environment variables or extra arguments, for example `-e LIVE_RECHAT_PORT=9000`. The first start creates a default configuration in the volume.
+
+To let devices on your LAN connect, change the port mapping to `-p 8420:8420` and make sure the network is trusted; the console and overlay have no login protection. The container has no browser, so "Log in" on the page is unavailable; for platforms that need a login, use a connection method that needs no browser, such as the official identity code or the relay service. Kuaishou Live Companion is Windows-only and not available in the container. If OSC or Webhook needs to reach a program on the host, point the target address at `host.docker.internal`; on Linux, also add `--add-host=host.docker.internal:host-gateway` when starting the container.
+
+## Connect platforms
+
+Choose one connection method per platform; turn a platform off when you do not need it. The dot after the platform name shows the saved and applied state: green connected, red enabled but not connected, gray not enabled.
+
+### Bilibili
+
+- **Direct room connection**: enter the room ID or link to receive comments, paid pins, gifts, interactions and entry messages, and show presence and online information.
+- **Official identity code**: enter the streamer identity code to connect through the official open platform. Receives comments, paid pins, gifts, interactions and entry messages, but no viewer count. The identity code is sent to the signing service you enter, so use only an address you trust.
+- When a login is needed, click "Log in" under "Direct room connection" and finish signing in in the dedicated window that opens. The button then changes to "Log in again".
+
+### Kuaishou
+
+- **Live Companion**: click "Open Live Companion", sign in and go to the live page, and keep the window open. Reads comment, gift, like, follow and entry messages, limited to interactions that happen after it connects. By default it reads the messages shown in the companion; with "Use injection" enabled, fully quit and reopen the companion. Gift names and prices are filled in automatically where possible. Windows only; leave the path empty to find it automatically, or enter the full path to `kwailive.exe`.
+- **Relay service**: receives messages forwarded by other comment tools; enter a `ws://` or `wss://` address, and an access token if the service requires authentication. Supports the BarrageGrab-compatible format; what you get depends on the forwarding program.
+- **Direct room connection**: enter the live room link, share link or Kuaishou ID to receive comments, gifts, likes and shares, and show presence and viewer information. When the usual connection is unavailable, it tries a fallback method automatically.
+- If the direct connection runs into access restrictions, log in again or switch networks; if the platform reports risk control, you can also switch to Live Companion or the relay service.
+
+### YouTube
+
+Both methods show comments, Super Chat, Super Sticker, memberships and membership milestones; the official method also shows the viewer count.
+
+- **Official method**: enter the video address and an API key; create the key for YouTube Data API v3 in Google Cloud. You can also enter a channel address or `@name` and let the program find the live video; channel lookup uses more of the daily search quota. The more often it reads, the faster the quota is used; adjust it under "Poll interval".
+- **Web method**: enter the address of the current live video. No API key and no quota usage. YouTube web changes may break this method.
+- Google does not provide a remaining-quota query. When the quota runs out, wait for the reset at midnight Pacific Time or raise the quota.
+
+### Twitch
+
+- **EventSub**: enter the channel, the application Client ID and a user access token. Receives comments, announcements, subscriptions, gifted subscriptions, Bits, follows, raids and channel point redemptions. The token needs the `user:read:chat` scope, and other events need their own scopes; missing scopes are reported in the connection status.
+- **IRC**: enter the channel and a user access token, which needs at least the `chat:read` scope. Receives comments, announcements, subscriptions, gifted subscriptions, raids and Bits, but no follows, channel points or viewer count.
+- If you enter the Client Secret and refresh token, the access token renews automatically when it expires; tokens are stored only in the local configuration.
+
+The program does not fabricate messages a platform does not provide. Limits for each method are listed below.
+
+## Settings and files
+
+| File | Default location |
+|---|---|
+| Settings | `config.toml` in the program folder |
+| Data | `data/` in the program folder |
+| Database | `live-rechat.db` in the data folder |
+| Logs | `logs/` in the program folder |
+
+The program looks for `config.toml` next to the executable, then in the current directory; if neither exists, it creates one next to the executable. The Settings page shows the actual paths.
+
+If a configuration key is misspelled or left over from an older version, the program lists the keys and exits. Delete or fix them and restart.
+
+Changing the listen address, port, HTTPS, certificate, trusted reverse proxy or log output requires a restart; all other settings apply as soon as you save. Items that need a restart are marked "Restart required".
+
+### Common settings
+
+- Theme: Auto, Light or Dark; Auto follows the browser.
+- Interface language: the console and overlay are available in Simplified Chinese, Traditional Chinese, Japanese or English; switch under "Settings → Runtime settings", below "App theme". A language already written in the configuration file is used as-is; otherwise the first start follows the system language and falls back to English when the system language is not supported; the interface switches immediately, and the startup banner and `--help` use the new language from the next start.
+- Message styles keep the language they were created in: changing the language affects only styles created afterwards, and the names and templates of existing styles are not rewritten.
+- The gift list updates as needed at startup and when a platform is enabled; a catalog older than 24 hours is fetched again, and a manual refresh reconnects enabled platforms that support a gift catalog.
+- The log level applies as soon as you save; the output mode, log folder and size limit need a restart.
+- Under "Browser automation" you can choose the browser used to sign in and the wait time; when the path is empty, the default browser, Chrome and Edge are tried in order.
+- The "System diagnostics" page shows runtime status, actual paths and troubleshooting information.
+
+### Let LAN devices connect
+
+Under "Settings → Connection settings", change the listen address to `0.0.0.0`, save and restart. The window then lists the LAN addresses you can use.
+
+A non-loopback listener has no login protection: anyone on the same network can open the console, the overlay and the configuration API. Enable it only on a trusted network, and switch back to `127.0.0.1` when you are done.
+
+The first time Windows asks about the firewall, allow the program to accept connections. If you accidentally deny it, or other devices still cannot connect after a port change, click "Fix connection settings" under "Settings → Connection settings": it requests administrator approval to temporarily allow the current port, and the rule expires when the program exits or the system restarts. This button is available only on Windows; on other systems, or when listening only on this machine, allow the port in the system firewall yourself.
+
+### Enable HTTPS
+
+There are two ways:
+
+- Under "Settings → Connection settings", import an unencrypted PEM certificate and private key, enable HTTPS, save and restart. The certificate contents are stored in the local `config.toml`, so you do not need separate certificate files.
+- If you already have certificate files, start with `--https --tls-cert <certificate> --tls-key <private key>`; you can also set `LIVE_RECHAT_HTTPS=true`, `LIVE_RECHAT_TLS_CERT` and `LIVE_RECHAT_TLS_KEY`. The program reads the files directly and does not write the certificate contents into the configuration.
+
+Once enabled, the console and overlay use `https://` addresses, so update OBS or the iframe as well. Self-signed certificates must be trusted separately by the browser or OBS; otherwise you get an insecure connection warning.
+
+## Startup options
+
+| Option | Purpose |
+|---|---|
+| `--config <path>` | Use the given configuration file |
+| `--data-dir <directory>` | Use the given data directory |
+| `--db <path>` | Use the given database file |
+| `--host <address>` | Web listen address |
+| `--port <port>` | Web port |
+| `--https` | Enable HTTPS |
+| `--tls-cert <path>` | HTTPS certificate file (PEM) |
+| `--tls-key <path>` | HTTPS private key file (PEM) |
+| `--loglevel <level>` | Log level: `debug`, `info`, `warn`, `error` |
+| `--debug` | Write debug logs; same as `--loglevel debug` |
+| `--open` | Open the console after starting; off by default |
+| `--log <stdout\|directory>` | Console only, or write to the given folder |
+| `--log-max-mb <MB>` | Total size limit for log files |
+| `--browser <path>` | Browser used to sign in |
+| `--version` | Show the version |
+| `version` | Show the version |
+
+Environment variables:
+
+| Environment variable | Purpose |
+|---|---|
+| `LIVE_RECHAT_CONFIG` | Configuration file |
+| `LIVE_RECHAT_DATA_DIR` | Data directory |
+| `LIVE_RECHAT_DB_PATH` | Database file |
+| `LIVE_RECHAT_HOST` | Web listen address |
+| `LIVE_RECHAT_PORT` | Web port |
+| `LIVE_RECHAT_HTTPS` | Enable HTTPS when `true` |
+| `LIVE_RECHAT_TLS_CERT` | HTTPS certificate file |
+| `LIVE_RECHAT_TLS_KEY` | HTTPS private key file |
+| `LIVE_RECHAT_LOGLEVEL` | Log level |
+| `LIVE_RECHAT_DEBUG` | Write debug logs when `true` |
+| `LIVE_RECHAT_LOG` | `stdout` or a log folder |
+| `LIVE_RECHAT_LOG_MAX_MB` | Total size limit for logs (MB) |
+| `LIVE_RECHAT_BROWSER` | Browser path for signing in |
+
+When both are set, command-line options take precedence over environment variables, and environment variables take precedence over the configuration file.
+
+## Logs
+
+Each start writes its log to `logs/` and shows it in the console at the same time. The file name contains the start time and ends in `.log`; when the total size exceeds the limit, the oldest logs are deleted. Logs, error messages and connection status are in English; the startup banner and `--help` follow the interface language.
+
+```powershell
+# Console only, no log file
+live-rechat --log stdout
+
+# Write to the given folder and limit the total size to 50 MB
+live-rechat --log D:\ReChat\logs --log-max-mb 50
+```
+
+Access logs record the request method, path, status, duration, direct connection address and visitor address. The visitor address is read from forwarding headers only when the direct connection address belongs to a trusted reverse proxy; it is used for logs only and does not affect access.
+
+## Connection and privacy
+
+- By default it listens only on this machine and requires no login. After you change it to `0.0.0.0`, devices on the LAN can open the console and overlay, still without a login.
+- Login information, the HTTPS certificate and private key, and Webhook addresses (which may contain tokens) are stored in the local configuration; certificate files given by startup options or environment variables are not copied into the configuration. Do not use the program on a shared or untrusted computer, and keep the configuration and certificate files safe.
+- Login uses a separate temporary window and does not read your everyday browser's profile or extensions. When the path is empty, the default browser, Chrome and Edge are tried in order; Firefox and browsers derived from it cannot read login information automatically.
+- The trusted reverse proxy only affects the visitor address in logs; it does not restrict connections or provide access control.
+- The program collects no telemetry. It contacts a platform when you connect to it and when it fetches the gift list; it contacts GitHub Releases to check for a new version; the official identity code is sent to the signing service you enter; and Webhook sends only matching messages to the rule addresses.
+
+## Known limitations
+
+- Kuaishou direct connection may be temporarily unavailable because of platform risk control or web changes. You can log in again, switch networks, or use Live Companion or the relay service.
+- Kuaishou Live Companion reads only interactions added after connecting; if the companion is not open, not signed in, or its data is unreadable, there are no messages. Injection depends on the companion version and may be detected by the platform; if it cannot connect after an update, turn injection off and try again.
+- The Bilibili official identity code has no viewer count, and entry messages are rate-limited by the platform; the identity code is sent to the signing service you enter.
+- The YouTube official method uses 5 quota units per read, 10,000 per day by default, which may run out during a long stream; Google does not provide a remaining-quota query. The API key can read public chat only; members-only chat is not supported yet. The web method needs no key but depends on the YouTube web page; when the channel is not live there are no messages, and it provides no viewer count.
+- Both Twitch methods need a user access token; some EventSub events also need extra scopes, and the related content is not shown when they are missing. Neither method provides a viewer count, and IRC does not have channel points or follows yet.
+- History is cleared on restart; message styles and the gift list are stored in the local database.
+- The overlay page still opens after the web overlay is turned off, but it has no new messages; custom CSS changes appearance only, and content such as tags, scripts or `@import` is rejected.
+- Webhook failures are not retried; new messages are skipped when the receiver responds slowly or too many are pending.
+- Version checks depend on GitHub. If GitHub is unreachable or the repository has no release yet, the Settings page reports a fetch failure; using the program and other features is unaffected.
+
+## Updates and recovery
+
+The program checks GitHub Releases for the latest version at startup. When an update is found, a yellow notice with a download link appears at the top of the console; Settings → System diagnostics also shows the result and lets you refresh it manually.
+
+To update, quit the program and replace the executable with the new version, keeping `config.toml`, `data/` and `logs/`. To uninstall, quit the program and delete the program folder; the program writes no registry entries, system services or other user directories.
+
+| Situation | What you can do |
+|---|---|
+| The database schema does not match this version | The database was created by another version. Quit the program, delete `live-rechat.db` in the data folder, and restart |
+| The port is already in use | Close the program using the port, or use another port; you can also start with `--port <port>` |
+| The browser cannot open the console | Make sure the program is still running and use the full address from the window; if you changed the listen address, restart first and try again |
+| LAN devices time out | Check the listen address, port and firewall inbound rules, and make sure the device is on the same network as the computer |
+| No login window appears, or login information cannot be read | Set the path to Chrome or Edge, then click Log in and finish the sign-in; Firefox and browsers derived from it are not supported |
+| Kuaishou direct connection reports risk control or not live | Log in again, switch networks, or use Live Companion or the relay service; it retries automatically when the streamer is not live |
+| Kuaishou Live Companion has no messages | Make sure you are signed in and on the live page, and keep the window open; click "Open Live Companion" again and wait for the connection status to show "Connected" |
+| Bilibili official identity code fails to connect | Make sure the identity code is valid and the stream has started, and check that the signing service is reachable |
+| YouTube reports the quota is used up | Try again after midnight Pacific Time, raise the quota in Google Cloud, or switch to the web method |
+| A YouTube channel has no messages | Make sure the channel is live, or enter the address of the current live video; the web method supports video addresses only |
+| Twitch reports missing permissions | Generate a new access token and select `user:read:chat` plus the subscription, Bits, follow or channel point scopes you need |
+| The Twitch token has expired | Enter the Client Secret and refresh token to renew it automatically, or enter the access token again |
+| HTTPS cannot be enabled | Make sure the certificate and private key are both PEM, unencrypted and match each other, and provide both; when using files, check the paths and read permissions |
+| The overlay is blank in OBS | Make sure the web overlay is enabled, that the address uses the current protocol (HTTP or HTTPS), and that the browser source can reach it |
+| Webhook receives no pushes | Send a test first and check the address, port, receiving process and firewall; the receiver must return 2xx within the timeout |
+
+When reporting a problem, include the system diagnostics from the Settings page and the relevant log excerpt; do not submit full login information, certificate private keys or Webhook addresses that contain tokens.
+
+## Acknowledgements
+
+- [copyliu/bililive_dm](https://github.com/copyliu/bililive_dm): reference for the official identity code integration, and the source of the default application ID and signing service.
+- [BanqiJane/Bilibili_Danmuji](https://github.com/BanqiJane/Bilibili_Danmuji): reference for Bilibili web chat integration.
+- [wushuaihua520/BarrageGrab](https://github.com/wushuaihua520/BarrageGrab): reference for the Kuaishou message relay format.
+- [ThemeMasterOS/ThemeMasterChat](https://github.com/ThemeMasterOS/ThemeMasterChat): reference for YouTube web chat integration.
+
+## License
+
+[MIT](../LICENSE).

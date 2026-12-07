@@ -18,7 +18,7 @@
   import X from '@lucide/svelte/icons/x';
   import { api, ApiError } from '$lib/api';
   import { hasUnsafeCSSOverride } from '$lib/css-override';
-  import { t } from '$lib/i18n';
+  import { setLanguage, t } from '$lib/i18n';
   import { licenseURL, projectURL } from '$lib/project';
   import type { AppConfig, RuntimeInfo, StateResponse, UpdateStatus } from '$lib/types';
   import { cn } from '$lib/utils';
@@ -99,13 +99,13 @@
     return items;
   });
 
-  const headings: Record<Tab, { title: string; description: string }> = {
+  const headings = $derived<Record<Tab, { title: string; description: string }>>({
     overview: { title: t('overview.title'), description: t('overview.description') },
     platforms: { title: t('input.title'), description: t('input.description') },
     styles: { title: t('middleware.title'), description: t('middleware.description') },
     output: { title: t('consumers.title'), description: t('consumers.description') },
     settings: { title: t('settings.title'), description: t('settings.description') }
-  };
+  });
 
   function notify(kind: ToastKind, text: string): void {
     const id = ++toastSeq;
@@ -228,6 +228,10 @@
   function openOverlay(): void {
     window.open('/overlay', '_blank', 'noopener');
   }
+
+  $effect(() => {
+    if (config) setLanguage(config.app.language);
+  });
 
   $effect(() => {
     const preference = config?.app.theme ?? 'auto';

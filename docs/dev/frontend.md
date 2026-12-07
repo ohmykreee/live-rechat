@@ -25,12 +25,13 @@
 | `web/src/pages/SettingsTab.svelte` | 运行、连接、浏览器自动化、诊断（含文件位置与版本检查）；连接设置包含 Windows 临时防火墙入口 |
 | `web/src/overlay/Overlay.svelte` | `/overlay` 弹幕层 |
 | `web/src/overlay/overlay.css` | 弹幕层全局样式与稳定类名 |
-| `web/src/lib/i18n/index.ts` | 全部用户可见文案 |
+| `web/src/lib/i18n/` | 四种语言的文案字典、`t()` 与当前语言状态 |
 | `web/src/lib/project.ts` | 项目地址、许可证地址与赞助名单地址 |
 | `web/src/lib/types.ts` | 配置与 API 类型 |
 | `web/src/lib/match-rule.ts` | 三处规则共用的匹配字段校验 |
 | `web/src/lib/name-sort.ts` | 赞助名单等名称的首字母排序（拉丁字母、拼音、假名混排） |
 | `web/src/lib/components/BannerStack.svelte` | 页面级横幅容器：按错误、警告排序，统一图标、正文和下载链接 |
+| `web/src/lib/components/LanguageSelect.svelte` | 语言单选胶囊，固定显示各语言自己的名称 |
 
 `web/dist` 是 Vite 构建产物，只提交 `.gitkeep` 作为 `go:embed` 占位；Vite 构建结束时会自动补回。发布前必须构建前端，否则二进制没有可用界面。
 
@@ -87,7 +88,11 @@ VRChat 互动、Webhook 推送和网页醒目区共用 `web/src/lib/match-rule.t
 
 控制台主题取 `app.theme`，弹幕层主题取 `consumers.web.theme`；`auto` 跟随浏览器 `prefers-color-scheme`，切换立即预览，保存后持久化。
 
-所有用户可见文字（包括按钮、标题、提示、空状态、错误辅助文字和无障碍标签）必须放在 `web/src/lib/i18n/index.ts`。后端返回的错误与平台状态是英文，直接展示，不进字典。当前只有中文，但结构应能加入英文。使用稳定的扁平 key（例如 `input.bilibili.roomId`），参数用 `{name}` 占位，统一通过 `t(key, params)` 取用。组件中不得出现中文字符串。
+界面语言取 `app.language`，支持 `zh-Hans`、`zh-Hant`、`ja`、`en`，在设置页“应用主题”下方用单选胶囊切换。胶囊固定显示各语言自己的名称，不随界面语言翻译。`locale.svelte.ts` 用 `$state` 保存当前语言，初始值取浏览器语言；控制台读到配置后由 `App.svelte` 覆盖，弹幕层从 `/ws` 快照或 `config` 帧的 `language` 更新。语言匹配只认明确对应的标签，简体中文、繁体中文、日文之外的系统语言一律使用英文。
+
+所有用户可见文字（包括按钮、标题、提示、空状态、错误辅助文字和无障碍标签）必须放在 `web/src/lib/i18n/messages.<语言>.ts`。四种字典的 key 集合必须完全一致，新增 key 时同步四份；使用稳定的扁平 key（例如 `input.bilibili.roomId`），参数用 `{name}` 占位，统一通过 `t(key, params)` 取用。`index.ts` 只负责组装字典、回退和时长格式化。组件中不得出现中文字符串；`LanguageSelect.svelte` 里的语言名称是唯一例外。后端返回的错误与平台状态是英文，直接展示，不进字典。
+
+消息样式的名称和模板由后端在创建时按当时的界面语言生成。前端不根据当前语言重写已有记录；切换语言后，旧样式保持原语言，只有之后新建的样式使用新语言。
 
 ## 弹幕层
 

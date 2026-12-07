@@ -18,6 +18,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/i18n"
 )
 
 const (
@@ -45,7 +46,10 @@ type Config struct {
 }
 
 type AppConfig struct {
-	Theme     string `toml:"theme" json:"theme"` // auto | light | dark
+	Theme string `toml:"theme" json:"theme"` // auto | light | dark
+	// Language is the console and mapping language: zh-Hans | zh-Hant | ja | en.
+	// An empty value is replaced at startup with the detected system language.
+	Language  string `toml:"language" json:"language"`
 	LogLevel  string `toml:"loglevel" json:"loglevel"`
 	LogOutput string `toml:"log_output" json:"log_output"` // stdout | file
 	LogDir    string `toml:"log_dir" json:"log_dir"`
@@ -387,8 +391,17 @@ func Load(overrides Overrides) (Config, Runtime, error) {
 		} else if err := unknownKeysError(configPath, meta); err != nil {
 			return Config{}, rt, err
 		}
+		// Persist the detected or canonical language once, before env and CLI
+		// overrides are applied, so those values are never pinned to the file.
+		// A read-only config keeps the resolved language in memory for this run.
+		previousLanguage := cfg.App.Language
+		cfg.ResolveLanguage()
+		if cfg.App.Language != previousLanguage {
+			_ = Save(configPath, cfg)
+		}
 	} else if errors.Is(statErr, os.ErrNotExist) {
 		created = true
+		cfg.ResolveLanguage()
 		if err := os.MkdirAll(rt.ConfigDir, 0o755); err != nil {
 			return Config{}, rt, fmt.Errorf("cannot create config directory %s: %w", rt.ConfigDir, err)
 		}
@@ -444,6 +457,33 @@ func Load(overrides Overrides) (Config, Runtime, error) {
 		return Config{}, rt, err
 	}
 	return cfg, rt, nil
+}
+
+// PreviewLanguage returns the language configured for --help without creating
+// or modifying any file. Missing, empty or unreadable configurations fall back
+// to the detected system language.
+func PreviewLanguage(overrides Overrides) string {
+	exePath, err := os.Executable()
+	if err != nil {
+		return i18n.DetectLanguage()
+	}
+	if resolved, err := filepath.EvalSymlinks(exePath); err == nil {
+		exePath = resolved
+	}
+	cwd, _ := os.Getwd()
+	var ignored []string
+	path := resolveConfigPath(overrides.ConfigPath, os.Getenv("LIVE_RECHAT_CONFIG"), filepath.Dir(exePath), cwd, &ignored)
+	var probe struct {
+		App struct {
+			Language string `toml:"language"`
+		} `toml:"app"`
+	}
+	if _, err := toml.DecodeFile(path, &probe); err == nil {
+		if language, ok := i18n.Parse(probe.App.Language); ok {
+			return language
+		}
+	}
+	return i18n.DetectLanguage()
 }
 
 // unknownKeysError reports keys that no longer exist instead of ignoring them.
@@ -640,6 +680,20 @@ func normalizePlatforms(values []string) []string {
 	return out
 }
 
+// ResolveLanguage replaces an empty language with the detected system language
+// and maps locale aliases (for example zh_CN or en-US) to a supported tag.
+// Unsupported values are left unchanged so Validate can report them.
+func (c *Config) ResolveLanguage() {
+	value := strings.TrimSpace(c.App.Language)
+	if value == "" {
+		c.App.Language = i18n.DetectLanguage()
+		return
+	}
+	if language, ok := i18n.Parse(value); ok {
+		c.App.Language = language
+	}
+}
+
 func normalize(cfg *Config) {
 	if cfg.SchemaVersion <= 0 {
 		cfg.SchemaVersion = 1
@@ -647,6 +701,7 @@ func normalize(cfg *Config) {
 	if cfg.App.Theme == "" {
 		cfg.App.Theme = "auto"
 	}
+	cfg.ResolveLanguage()
 	if cfg.Consumers.Web.Theme == "" {
 		cfg.Consumers.Web.Theme = "auto"
 	}
@@ -895,6 +950,11 @@ func (c Config) Validate() error {
 	}
 	if c.App.Theme != "auto" && c.App.Theme != "light" && c.App.Theme != "dark" {
 		problems = append(problems, "app theme must be auto, light or dark")
+	}
+	// An empty language means "detect at startup"; other unsupported values are
+	// configuration mistakes.
+	if c.App.Language != "" && !i18n.Supported(c.App.Language) {
+		problems = append(problems, "app language must be zh-Hans, zh-Hant, ja or en")
 	}
 	if c.Consumers.Web.Theme != "auto" && c.Consumers.Web.Theme != "light" && c.Consumers.Web.Theme != "dark" {
 		problems = append(problems, "overlay theme must be auto, light or dark")

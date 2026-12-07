@@ -28,7 +28,7 @@ func TestEnsureMappingCreatesAndReuses(t *testing.T) {
 	ctx := context.Background()
 	in := MappingInput{
 		Platform: domain.PlatformBilibili, Kind: domain.KindGift,
-		SourceKey: "gift-1", Descriptor: "辣条", Item: "辣条",
+		SourceKey: "gift-1", Descriptor: "辣条", Item: "辣条", Language: "zh-Hans",
 	}
 	a, created, err := s.EnsureMapping(ctx, in, nil)
 	if err != nil {
@@ -55,7 +55,7 @@ func TestEnsureMappingCreatesAndReuses(t *testing.T) {
 func TestEnsureMappingUnknownIsPersisted(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	in := MappingInput{Platform: domain.PlatformKuaishou, Kind: domain.KindMembership, SourceKey: "fans-3"}
+	in := MappingInput{Platform: domain.PlatformKuaishou, Kind: domain.KindMembership, SourceKey: "fans-3", Language: "zh-Hans"}
 	a, _, err := s.EnsureMapping(ctx, in, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -317,5 +317,35 @@ func TestOpenRejectsOtherSchemaVersion(t *testing.T) {
 	_, err = Open(path)
 	if err == nil || !strings.Contains(err.Error(), "has schema version") {
 		t.Fatalf("expected a version mismatch to be refused, got %v", err)
+	}
+}
+
+func TestEnsureMappingUsesLanguageAtCreation(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	in := MappingInput{
+		Platform: domain.PlatformBilibili, Kind: domain.KindGift,
+		SourceKey: "gift-language", Descriptor: "Rose", Item: "Rose", Language: "en",
+	}
+	m, created, err := s.EnsureMapping(ctx, in, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !created {
+		t.Fatal("first mapping should be created")
+	}
+	if m.Name != "Bilibili · Gift · Rose" {
+		t.Fatalf("name should follow the creation language, got %q", m.Name)
+	}
+	if m.TextTemplate != "{user} sent Rose ×{count}" {
+		t.Fatalf("template should follow the creation language, got %q", m.TextTemplate)
+	}
+	in.Language = "ja"
+	again, created, err := s.EnsureMapping(ctx, in, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created || again.Name != m.Name || again.TextTemplate != m.TextTemplate {
+		t.Fatalf("existing mapping must keep its language: %+v -> %+v", m, again)
 	}
 }

@@ -19,6 +19,7 @@ import (
 type Consumer struct {
 	mu             sync.RWMutex
 	cfg            config.WebConfig
+	language       string
 	logger         *slog.Logger
 	history        []domain.Message
 	highlights     []domain.Message
@@ -50,6 +51,7 @@ var pongPayload = []byte(`{"type":"pong"}`)
 
 type OverlayConfig struct {
 	Enabled          bool   `json:"enabled"`
+	Language         string `json:"language"`
 	Theme            string `json:"theme"`
 	ShowPresent      bool   `json:"show_present"`
 	FontSize         int    `json:"font_size"`
@@ -93,6 +95,14 @@ func New(cfg config.WebConfig, logger *slog.Logger) *Consumer {
 		stats:          []domain.RoomStats{},
 		clients:        map[*client]struct{}{},
 	}
+}
+
+// SetLanguage changes the language sent to overlays. Existing mappings keep the
+// names they were created with.
+func (c *Consumer) SetLanguage(language string) {
+	c.mu.Lock()
+	c.language = language
+	c.mu.Unlock()
 }
 
 // Presence returns the present-list tracker owned by the web consumer.
@@ -161,7 +171,7 @@ func (c *Consumer) Apply(cfg config.WebConfig) {
 	}
 	c.history = trimMessages(c.history, cfg.MaxMessages)
 	c.highlights = trimMessages(c.highlights, cfg.Highlight.History)
-	overlayConfig := overlayConfig(cfg)
+	overlayConfig := overlayConfig(cfg, c.language)
 	var payload []byte
 	if cfg.Enabled {
 		payload, _ = json.Marshal(map[string]any{
@@ -239,7 +249,7 @@ func (c *Consumer) snapshotLocked() Snapshot {
 	copy(stats, c.stats)
 	return Snapshot{
 		Type:       "snapshot",
-		Config:     overlayConfig(c.cfg),
+		Config:     overlayConfig(c.cfg, c.language),
 		Messages:   messages,
 		Highlights: highlights,
 		Present:    present,
@@ -343,9 +353,10 @@ func (c *Consumer) removeClientLocked(client *client) {
 	_ = client.conn.Close()
 }
 
-func overlayConfig(cfg config.WebConfig) OverlayConfig {
+func overlayConfig(cfg config.WebConfig, language string) OverlayConfig {
 	return OverlayConfig{
 		Enabled:          cfg.Enabled,
+		Language:         language,
 		Theme:            cfg.Theme,
 		ShowPresent:      cfg.ShowPresent,
 		FontSize:         cfg.FontSize,

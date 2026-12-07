@@ -15,6 +15,10 @@
     <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-34D399?style=flat" alt="Windows / Linux / macOS">
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg?style=flat" alt="MIT 许可证"></a>
   </p>
+
+  <p>
+    <a href="https://github.com/ohmykreee/live-rechat/blob/main/docs/README.en.md">English</a>
+  </p>
 </div>
 
 ---
@@ -152,6 +156,8 @@ docker run -d --name live-rechat \
 ### 常用设置
 
 - 主题可选自动、浅色或深色；自动会跟随浏览器。
+- 界面语言可选简体中文、繁体中文、日文或英文，在“设置 → 运行设置”的主题下方切换。配置文件已写入语言时直接使用；首次启动未写入时按系统语言选择，没有对应语言时使用英文；改变后界面立即切换，启动 banner 和 `--help` 在下次启动时使用新语言。
+- 消息样式保留创建时的语言：切换语言只影响之后新建的样式，已有样式的名称和模板不会改写。
 - 礼物列表在启动和开启平台时按需更新，目录超过 24 小时会重新获取；手动刷新会重连已开启且支持礼物目录的平台。
 - 日志级别保存后立即生效；输出方式、日志文件夹和大小上限需要重启。
 - 在“浏览器自动化”里可指定登录程序和等待时间；路径留空时，会依次尝试默认浏览器、Chrome、Edge。
@@ -217,7 +223,7 @@ Windows 首次弹出防火墙询问时，要允许程序接收连接。若误选
 
 ## 日志
 
-默认把每次启动的日志写入 `logs/`，同时显示在控制台。文件名包含启动时间，后缀为 `.log`；总大小超过上限后，会删除最早的日志。日志、错误提示和连接状态使用英文；启动 banner 和 `--help` 使用中文。
+默认把每次启动的日志写入 `logs/`，同时显示在控制台。文件名包含启动时间，后缀为 `.log`；总大小超过上限后，会删除最早的日志。日志、错误提示和连接状态使用英文；启动 banner 和 `--help` 跟随界面语言。
 
 ```powershell
 # 只输出到控制台，不生成日志文件

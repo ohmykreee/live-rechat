@@ -125,6 +125,12 @@ async function main() {
     await waitForHealth(baseURL, child, logs);
     log(`process started: ${baseURL}`);
 
+    // The console follows the saved language; pin it so selectors stay stable
+    // regardless of the system locale of the test machine.
+    await putConfig(baseURL, (current) => {
+      current.app.language = 'zh-Hans';
+    });
+
     browser = await chromium.launch({ headless: !headed });
     context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
     const page = await context.newPage();
@@ -362,6 +368,15 @@ async function main() {
     await page.getByText('可信反向代理', { exact: true }).first().waitFor();
     await page.getByRole('tab', { name: '系统诊断' }).click();
     await page.getByText('系统诊断').last().waitFor();
+
+    // The language pills show each language in its own name and switch the
+    // console immediately without saving.
+    await page.getByRole('tab', { name: '运行设置' }).click();
+    await page.getByRole('tablist', { name: '界面语言' }).getByRole('tab', { name: 'English' }).click();
+    await page.getByRole('heading', { name: 'Settings', level: 1 }).waitFor();
+    await page.getByRole('tablist', { name: 'Interface language' }).getByRole('tab', { name: '简体中文' }).click();
+    await page.getByRole('heading', { name: '设置', level: 1 }).waitFor();
+
     if (screenshots) await page.screenshot({ path: path.join(screenshotDir, 'config-settings.png'), fullPage: true });
 
     if (browserErrors.length > 0) {

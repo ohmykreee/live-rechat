@@ -52,14 +52,11 @@
     membership: BadgeCheck,
     enter: DoorOpen
   };
-  const STATUS_LABELS: Record<SourceStatus['state'], string> = {
-    disabled: t('status.disabled'),
-    connecting: t('status.connecting'),
-    online: t('status.online'),
-    retrying: t('status.retrying'),
-    error: t('status.error'),
-    stopped: t('status.stopped')
-  };
+  function statusLabel(state: SourceStatus['state']): string {
+    const key = `status.${state}`;
+    const value = t(key);
+    return value === key ? state : value;
+  }
 
   let kindCounts = $state<Record<string, number>>({});
   let stylesLoading = $state(true);
@@ -219,7 +216,7 @@
                   </div>
                   {#if row.source}
                     {@const state = row.source.state}
-                    {@render statusPill(STATUS_LABELS[state], statusVariant(state), state === 'online')}
+                    {@render statusPill(statusLabel(state), statusVariant(state), state === 'online')}
                   {:else}
                     <Badge variant="outline">{t('common.unknown')}</Badge>
                   {/if}

@@ -18,6 +18,7 @@
   import { formatDuration, t } from '$lib/i18n';
   import { projectURL } from '$lib/project';
   import type { AppConfig, Diagnostics, RuntimeInfo, StateResponse, UpdateStatus } from '$lib/types';
+  import LanguageSelect from '$lib/components/LanguageSelect.svelte';
   import ThemeSelect from '$lib/components/ThemeSelect.svelte';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
@@ -241,6 +242,12 @@
           <p class="text-sm font-medium">{t('settings.themeTitle')}</p>
           <p class="text-xs text-muted-foreground">{t('settings.themeHint')}</p>
           <ThemeSelect bind:value={config.app.theme} label={t('settings.themeTitle')} />
+        </div>
+
+        <div class="space-y-2">
+          <p class="text-sm font-medium">{t('settings.languageTitle')}</p>
+          <p class="text-xs text-muted-foreground">{t('settings.languageHint')}</p>
+          <LanguageSelect bind:value={config.app.language} label={t('settings.languageTitle')} />
         </div>
 
         <Separator />

@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ohmykreee/live-rechat/internal/i18n"
 )
 
 // Kind identifies one of the six unified event families.
@@ -204,44 +206,10 @@ func formatAmount(v float64) string {
 	return strconv.FormatFloat(v, 'f', 2, 64)
 }
 
-// DefaultTemplate generates a display template for a newly seen mapping.
-func DefaultTemplate(kind Kind, descriptor, item, action, role string) string {
-	subject := descriptor
-	if strings.TrimSpace(subject) == "" {
-		subject = item
-	}
-	if strings.TrimSpace(subject) == "" {
-		subject = role
-	}
-	switch kind {
-	case KindPaidTop:
-		return "{user} 的醒目留言（{currency} {amount}）：{content}"
-	case KindGift:
-		if subject != "" {
-			return fmt.Sprintf("{user} 送出 %s ×{count}", subject)
-		}
-		return "{user} 送出了礼物 ×{count}"
-	case KindInteraction:
-		if action != "" {
-			return fmt.Sprintf("{user} %s", action)
-		}
-		return "{user} 与主播互动"
-	case KindMembership:
-		if role != "" {
-			return fmt.Sprintf("{user} 开通了 %s", role)
-		}
-		return "{user} 的粉丝身份发生了变化"
-	case KindEnter:
-		if role != "" {
-			return fmt.Sprintf("{user} 以 %s 身份进入直播间", role)
-		}
-		return "{user} 进入了直播间"
-	default:
-		if subject != "" {
-			return fmt.Sprintf("{user} %s", subject)
-		}
-		return "{user}：{content}"
-	}
+// DefaultTemplate generates a display template for a newly seen mapping in
+// the configured language. Platform-provided values are inserted unchanged.
+func DefaultTemplate(lang string, kind Kind, descriptor, item, action, role string) string {
+	return i18n.MappingTemplate(lang, string(kind), descriptor, item, action, role)
 }
 
 // MetadataFloat looks up a numeric metadata value across common key names.

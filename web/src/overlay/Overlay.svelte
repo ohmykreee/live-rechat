@@ -12,13 +12,14 @@
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import Users from '@lucide/svelte/icons/users';
   import WifiOff from '@lucide/svelte/icons/wifi-off';
-  import { t } from '$lib/i18n';
+  import { setLanguage, t } from '$lib/i18n';
   import PlatformIcon from '$lib/components/platform-icon.svelte';
   import type { ChatMessage, Kind, OverlayConfig, Platform, Present, RoomStats } from '$lib/types';
   import { initials } from '$lib/utils';
 
   const defaultConfig: OverlayConfig = {
     enabled: true,
+    language: 'en',
     theme: 'auto',
     show_present: true,
     font_size: 18,
@@ -124,6 +125,7 @@
     }
     if (payload.type === 'snapshot') {
       config = { ...defaultConfig, ...(payload.config ?? {}) };
+      if (config.language) setLanguage(config.language);
       messages = payload.messages ?? [];
       highlights = trimHighlights(payload.highlights ?? []);
       present = payload.present ?? [];
@@ -139,6 +141,7 @@
       stats = payload.stats ?? [];
     } else if (payload.type === 'config') {
       config = { ...defaultConfig, ...(payload.config ?? {}) };
+      if (config.language) setLanguage(config.language);
       if (payload.reset) {
         messages = [];
         stickMessages = true;
