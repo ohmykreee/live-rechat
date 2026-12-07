@@ -17,7 +17,7 @@
   import { ApiError, api } from '$lib/api';
   import { formatDuration, t } from '$lib/i18n';
   import { projectURL } from '$lib/project';
-  import type { AppConfig, Diagnostics, RuntimeInfo, StateResponse, UpdateStatus } from '$lib/types';
+  import type { AppConfig, Diagnostics, Notify, RuntimeInfo, StateResponse, UpdateStatus } from '$lib/types';
   import LanguageSelect from '$lib/components/LanguageSelect.svelte';
   import ThemeSelect from '$lib/components/ThemeSelect.svelte';
   import { Badge } from '$lib/components/ui/badge';
@@ -34,7 +34,7 @@
     config: AppConfig;
     runtime: RuntimeInfo | null;
     liveState: StateResponse | null;
-    notify: (kind: 'success' | 'error' | 'info', text: string) => void;
+    notify: Notify;
     onUpdateChecked: (status: UpdateStatus) => void;
   };
 

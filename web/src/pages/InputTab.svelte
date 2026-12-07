@@ -8,7 +8,7 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import { api } from '$lib/api';
   import { t } from '$lib/i18n';
-  import type { AppConfig, StateResponse } from '$lib/types';
+  import type { AppConfig, Notify, StateResponse } from '$lib/types';
   import { cn } from '$lib/utils';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
@@ -27,7 +27,7 @@
     dirty: boolean;
     onLogin: (platform: 'bilibili' | 'kuaishou') => Promise<void>;
     onOpenCompanion: () => Promise<void>;
-    notify: (kind: 'success' | 'error' | 'info', text: string) => void;
+    notify: Notify;
   };
 
   let { config, liveState, loginPending, companionPending, dirty, onLogin, onOpenCompanion, notify }: Props = $props();

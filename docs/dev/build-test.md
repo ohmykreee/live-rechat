@@ -30,7 +30,7 @@
 1. 用 `go tool rsrc` 从 `assets/app.ico` 生成 `rsrc_windows_amd64.syso` 和 `rsrc_windows_arm64.syso`。
 2. 在 `web/` 中执行 `pnpm install --frozen-lockfile` 和 `pnpm build`（除非 `-SkipWeb`）。
 3. 读取当前提交与版本标签，生成 `internal/version` 的链接参数。
-4. 构建 `dist/live-rechat.exe`，复制 `config.example.toml` 为 `dist/config.toml`，复制 `README.md` 与 `LICENSE`。
+4. 构建 `dist/live-rechat.exe`，复制 `config.example.toml` 为 `dist/config.toml`，复制 `README.md` 与 `LICENSE`。英文用户文档 `docs/README.en.md` 只留在仓库，不复制到发布目录。
 5. 重置 `dist/data`，并删除 `dist` 下的旧数据库文件。
 
 ### Linux / macOS
@@ -59,7 +59,7 @@ bash scripts/build-ci.sh linux amd64
 - 构建前端（`SKIP_WEB=1` 时要求 `web/dist` 已存在）。
 - 为 Windows 生成对应架构的图标资源。
 - 使用 `CGO_ENABLED=0` 交叉编译，产品为纯 Go，不依赖 cgo。
-- 暂存到 `dist/live-rechat-<平台>-<架构>/`：可执行文件、`config.toml`、`README.md`、`LICENSE`。
+- 暂存到 `dist/live-rechat-<平台>-<架构>/`：可执行文件、`config.toml`、中文用户文档 `README.md`、`LICENSE`；英文用户文档不打包。
 - Windows 打包为 `.zip`，Linux / macOS 打包为 `.tar.gz`。
 - 压缩包名在暂存目录名后附加后缀：当前提交带版本标签时为标签本身（如 `-v1.0.1`），否则为 UTC 构建时间（如 `-20251205T234837Z`）。暂存目录名不变。
 

@@ -15,12 +15,14 @@
   import Save from '@lucide/svelte/icons/save';
   import Settings2 from '@lucide/svelte/icons/settings-2';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  import Undo2 from '@lucide/svelte/icons/undo-2';
   import X from '@lucide/svelte/icons/x';
   import { api, ApiError } from '$lib/api';
   import { hasUnsafeCSSOverride } from '$lib/css-override';
   import { setLanguage, t } from '$lib/i18n';
   import { licenseURL, projectURL } from '$lib/project';
-  import type { AppConfig, ImportedSettings, RuntimeInfo, StateResponse, UpdateStatus } from '$lib/types';
+  import { applyLocalUndo } from '$lib/rule-undo';
+  import type { AppConfig, ImportedSettings, LocalUndo, NotifyOptions, RuntimeInfo, StateResponse, ToastKind, UndoToken, UpdateStatus } from '$lib/types';
   import { cn } from '$lib/utils';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
@@ -33,8 +35,8 @@
   import SettingsTab from './pages/SettingsTab.svelte';
 
   type Tab = 'overview' | 'platforms' | 'styles' | 'output' | 'settings';
-  type ToastKind = 'success' | 'error' | 'info';
-  type Toast = { id: number; kind: ToastKind; text: string };
+  type Toast = { id: number; kind: ToastKind; text: string; undo: UndoToken | null; localUndo: LocalUndo | null };
+  const toastDuration = 5000;
 
   function initialTab(): Tab {
     const requested = new URLSearchParams(window.location.search).get('tab');
@@ -56,6 +58,8 @@
   let companionPending = $state(false);
   let toasts = $state<Toast[]>([]);
   let toastSeq = 0;
+  let mappingsRevision = $state(0);
+  const toastTimers = new Map<number, number>();
   let systemDark = $state(window.matchMedia('(prefers-color-scheme: dark)').matches);
 
   const dirty = $derived(config ? JSON.stringify(config) !== original : false);
@@ -107,14 +111,64 @@
     settings: { title: t('settings.title'), description: t('settings.description') }
   });
 
-  function notify(kind: ToastKind, text: string): void {
+  function notify(kind: ToastKind, text: string, options?: NotifyOptions): void {
     const id = ++toastSeq;
-    toasts = [...toasts, { id, kind, text }];
-    window.setTimeout(() => dismiss(id), kind === 'error' ? 8000 : 4200);
+    if (options?.undo) {
+      // Only the newest database write owns the undo slot. Remove older undo
+      // affordances immediately instead of letting them fail at the server.
+      toasts = toasts.map((toast) => (toast.undo ? { ...toast, undo: null } : toast));
+    }
+    toasts = [
+      ...toasts,
+      { id, kind, text, undo: options?.undo ?? null, localUndo: options?.localUndo ?? null }
+    ];
+    toastTimers.set(id, window.setTimeout(() => dismiss(id), toastDuration));
   }
 
   function dismiss(id: number): void {
+    const timer = toastTimers.get(id);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      toastTimers.delete(id);
+    }
     toasts = toasts.filter((toast) => toast.id !== id);
+  }
+
+  async function undoToast(toast: Toast): Promise<void> {
+    // Rule edits are local config drafts. Their undo is local too, and every
+    // such toast keeps its own action, so several edits can be undone in turn.
+    if (toast.localUndo) {
+      const action = toast.localUndo;
+      dismiss(toast.id);
+      try {
+        if (!config) throw new Error(t('app.loadFailedHint'));
+        applyLocalUndo(config, action);
+        notify('success', t('toast.undoneLocal'));
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        notify('error', t('toast.undoFailed', { message }));
+      }
+      return;
+    }
+    if (!toast.undo) return;
+    const token = toast.undo.token;
+    // The user already made a choice; close the toast instead of keeping it
+    // for the rest of its display window while the request is in flight.
+    dismiss(toast.id);
+    try {
+      await api.undo(token);
+      mappingsRevision += 1;
+      notify('success', t('toast.undone'));
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : error instanceof Error ? error.message : String(error);
+      notify('error', t('toast.undoFailed', { message }));
+    }
+  }
+
+  function toastTone(kind: ToastKind): string {
+    if (kind === 'error') return 'var(--destructive)';
+    if (kind === 'success') return 'var(--success)';
+    return 'var(--warning)';
   }
 
   function selectTab(value: string): void {
@@ -185,7 +239,7 @@
   function applyImportedSettings(outcome: ImportedSettings): void {
     if (!outcome.config) return;
     config = outcome.config;
-    original = JSON.stringify(outcome.config);
+    if (outcome.saved !== false) original = JSON.stringify(outcome.config);
     restartRequired = outcome.restartRequired;
     void pollState();
   }
@@ -344,16 +398,16 @@
         </TabsList>
 
         <TabsContent value="overview">
-          {#if activeTab === 'overview'}<OverviewTab {config} {liveState} />{/if}
+          {#if activeTab === 'overview'}<OverviewTab {config} {liveState} {mappingsRevision} />{/if}
         </TabsContent>
         <TabsContent value="platforms">
           <InputTab {config} {liveState} {loginPending} {companionPending} {dirty} onLogin={login} onOpenCompanion={openCompanion} {notify} />
         </TabsContent>
         <TabsContent value="styles">
-          <MiddlewareTab {config} {liveState} {dirty} {notify} onImported={applyImportedSettings} />
+          <MiddlewareTab {config} {liveState} {dirty} {notify} {mappingsRevision} onImported={applyImportedSettings} />
         </TabsContent>
         <TabsContent value="output">
-          <ConsumersTab {config} {liveState} {notify} {dirty} onImported={applyImportedSettings} />
+          <ConsumersTab {config} {liveState} {notify} {dirty} {mappingsRevision} onImported={applyImportedSettings} />
         </TabsContent>
         <TabsContent value="settings">
           <SettingsTab {config} {runtime} {liveState} {notify} onUpdateChecked={applyUpdate} />
@@ -389,7 +443,7 @@
   <div class="pointer-events-none fixed right-4 top-20 z-50 flex w-[min(92vw,380px)] flex-col gap-2">
     {#each toasts as toast (toast.id)}
       <div
-        class="pointer-events-auto flex items-start gap-2.5 rounded-lg border bg-popover px-3.5 py-3 text-sm text-popover-foreground shadow-lg"
+        class="pointer-events-auto relative flex items-start gap-2.5 overflow-hidden rounded-lg border bg-popover px-3.5 py-3 text-sm text-popover-foreground shadow-lg"
         in:fly={{ y: -20, duration: 200 }}
         out:fade={{ duration: 140 }}
         animate:flip={{ duration: 160 }}
@@ -401,10 +455,29 @@
         {:else}
           <Info class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         {/if}
-        <span class="flex-1">{toast.text}</span>
-        <button type="button" class="text-muted-foreground hover:text-foreground" onclick={() => dismiss(toast.id)} aria-label={t('app.dismiss')}>
-          <X class="size-3.5" />
-        </button>
+        <span class="min-w-0 flex-1 break-words">{toast.text}</span>
+        <div class="flex shrink-0 items-center gap-0.5">
+          {#if toast.undo || toast.localUndo}
+            <Button
+              variant="ghost"
+              size="xs"
+              class="px-1.5 text-primary hover:text-primary"
+              onclick={() => void undoToast(toast)}
+            >
+              <Undo2 class="size-3" />
+              {t('toast.undo')}
+            </Button>
+          {/if}
+          <button type="button" class="text-muted-foreground hover:text-foreground" onclick={() => dismiss(toast.id)} aria-label={t('app.dismiss')}>
+            <X class="size-3.5" />
+          </button>
+        </div>
+        <span
+          aria-hidden="true"
+          class="absolute inset-x-0 bottom-0 h-0.5 origin-right"
+          style:background-color={toastTone(toast.kind)}
+          style:animation={`toast-countdown ${toastDuration}ms linear forwards`}
+        ></span>
       </div>
     {/each}
   </div>

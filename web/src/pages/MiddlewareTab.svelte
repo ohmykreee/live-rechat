@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { untrack } from 'svelte';
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Palette from '@lucide/svelte/icons/palette';
@@ -9,7 +9,7 @@
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import { api } from '$lib/api';
   import { t } from '$lib/i18n';
-  import type { AppConfig, ImportedSettings, Mapping, StateResponse } from '$lib/types';
+  import type { AppConfig, ImportedSettings, Mapping, Notify, StateResponse } from '$lib/types';
   import { KINDS, PLATFORMS } from '$lib/types';
   import ImportExportDialog from '$lib/components/ImportExportDialog.svelte';
   import { Badge } from '$lib/components/ui/badge';
@@ -25,11 +25,12 @@
     config: AppConfig;
     liveState: StateResponse | null;
     dirty: boolean;
-    notify: (kind: 'success' | 'error' | 'info', text: string) => void;
+    notify: Notify;
+    mappingsRevision: number;
     onImported: (outcome: ImportedSettings) => void;
   };
 
-  let { config, liveState, dirty, notify, onImported }: Props = $props();
+  let { config, liveState, dirty, notify, mappingsRevision, onImported }: Props = $props();
 
   let mappings = $state<Mapping[]>([]);
   let total = $state(0);
@@ -214,7 +215,7 @@
       const result = await api.updateMappings(ids, { name: batchName.trim() });
       batchNameOpen = false;
       clearSelection();
-      notify('success', t('middleware.batchRenamed', { count: result.updated }));
+      notify('success', t('middleware.batchRenamed', { count: result.updated }), { undo: result.undo });
       await load();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -236,7 +237,7 @@
       const result = await api.updateMappings(ids, { color: batchColor.trim() });
       batchColorOpen = false;
       clearSelection();
-      notify('success', t('middleware.batchRecolored', { count: result.updated }));
+      notify('success', t('middleware.batchRecolored', { count: result.updated }), { undo: result.undo });
       await load();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -254,7 +255,7 @@
       const result = await api.deleteMappings(ids);
       batchDeleteOpen = false;
       clearSelection();
-      notify('success', t('middleware.batchDeleted', { count: result.deleted }));
+      notify('success', t('middleware.batchDeleted', { count: result.deleted }), { undo: result.undo });
       await load();
     } catch (error) {
       batchDeleteOpen = false;
@@ -287,9 +288,9 @@
     }
     editSaving = true;
     try {
-      await api.updateMapping({ ...editing, name: editName.trim(), color: editColor, text_template: editTemplate });
+      const result = await api.updateMapping({ ...editing, name: editName.trim(), color: editColor, text_template: editTemplate });
       editOpen = false;
-      notify('success', t('middleware.mappingUpdated'));
+      notify('success', t('middleware.mappingUpdated'), { undo: result.undo });
       await load();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -308,10 +309,10 @@
     if (!deleting) return;
     deleteBusy = true;
     try {
-      await api.deleteMapping(deleting.id);
+      const result = await api.deleteMapping(deleting.id);
       removeFromSelection(deleting.id);
       deleteOpen = false;
-      notify('success', t('middleware.mappingDeleted'));
+      notify('success', t('middleware.mappingDeleted'), { undo: result.undo });
       await load();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -326,8 +327,12 @@
     void load();
   }
 
-  onMount(() => {
-    void load();
+  let loadedRevision = -1;
+  $effect(() => {
+    const revision = mappingsRevision;
+    if (revision === loadedRevision) return;
+    loadedRevision = revision;
+    untrack(() => void load());
   });
 </script>
 

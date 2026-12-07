@@ -42,6 +42,7 @@ type App struct {
 	osc     *osc.Consumer
 	webhook *webhook.Consumer
 	sources *source.Manager
+	undo    *undoManager
 
 	ctx     context.Context
 	cancel  context.CancelFunc
@@ -87,6 +88,7 @@ func New(cfg config.Config, rt config.Runtime, logger *slog.Logger) (*App, error
 		startAt: time.Now(), catalogRefresh: map[string]bool{},
 		updateChecker: update.NewChecker(),
 	}
+	a.undo = newUndoManager(repo, undoWindow, a.InvalidateMappings)
 	a.sources = source.NewManager(engine.Emit, source.CatalogHooks{
 		Cached:       a.cachedGiftCatalog,
 		NeedsRefresh: a.takeGiftCatalogRefresh,
@@ -129,6 +131,7 @@ func (a *App) Stop() {
 	a.engine.Stop()
 	a.osc.Stop()
 	a.webhook.Stop()
+	a.undo.stop()
 	if err := a.repo.Close(); err != nil {
 		a.logger.Warn("database close failed", "error", err)
 	}
@@ -575,6 +578,40 @@ func (a *App) InjectMessage(message domain.Message) {
 }
 
 func (a *App) InvalidateMappings() { a.engine.InvalidateMappingCache() }
+
+// UpdateMapping saves one style and publishes it as the only undoable change.
+func (a *App) UpdateMapping(ctx context.Context, id, name, color, template string) (domain.Mapping, *UndoToken, error) {
+	return a.undo.updateMapping(ctx, id, name, color, template)
+}
+
+// UpdateMappings saves a batch of styles and publishes it as the only undoable
+// change.
+func (a *App) UpdateMappings(ctx context.Context, ids []string, name, color *string) (int, *UndoToken, error) {
+	return a.undo.updateMappings(ctx, ids, name, color)
+}
+
+// DeleteMapping removes one style and publishes it as the only undoable change.
+func (a *App) DeleteMapping(ctx context.Context, id string) (*UndoToken, error) {
+	return a.undo.deleteMapping(ctx, id)
+}
+
+// DeleteMappings removes a batch of styles and publishes it as the only
+// undoable change.
+func (a *App) DeleteMappings(ctx context.Context, ids []string) (int, *UndoToken, error) {
+	return a.undo.deleteMappings(ctx, ids)
+}
+
+// ImportMappings imports styles and publishes the whole import as the only
+// undoable change.
+func (a *App) ImportMappings(ctx context.Context, mappings []domain.Mapping) (int, int, *UndoToken, error) {
+	return a.undo.importMappings(ctx, mappings)
+}
+
+// UndoLast reverts the newest mapping write if token still matches and the
+// five-second window has not passed.
+func (a *App) UndoLast(ctx context.Context, token string) (UndoResult, error) {
+	return a.undo.undo(ctx, token)
+}
 
 func (a *App) Repo() *store.Store                 { return a.repo }
 func (a *App) EngineStats() pipeline.Stats        { return a.engine.Stats() }

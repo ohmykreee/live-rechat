@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本文件面向在本仓库工作的开发者与 agent。终端用户文档见 [`README.md`](README.md)。
+本文件面向在本仓库工作的开发者与 agent。终端用户文档见 [`README.md`](README.md)（中文）与 [`docs/README.en.md`](docs/README.en.md)（英文）。
 
 **先读本页的硬规则和文档地图，再按需打开 `docs/dev/` 下对应的文件。** 不要一开始通读全部文档。
 
@@ -35,7 +35,7 @@
 | [`docs/dev/osc.md`](docs/dev/osc.md) | OSC 编码、规则匹配、金额换算、恢复与测试 | 改 VRChat 互动时 |
 | [`docs/dev/webhook.md`](docs/dev/webhook.md) | 推送行为、JSON 格式、接收端示例与排障 | 改 Webhook 推送时 |
 
-用户文档：`README.md` 是唯一的用户文档，包含下载、启动、配置、日志、平台支持与用户能感知的限制。不要把开发细节或 CI 命令搬进 README。
+用户文档：`README.md` 是中文用户文档，`docs/README.en.md` 是对应的英文文档；两者都包含下载、启动、配置、日志、平台支持与用户能感知的限制，内容需要同步。不要把开发细节或 CI 命令搬进用户文档。
 
 ## 仓库形态
 
@@ -174,11 +174,12 @@ node scripts/osc-mock.mjs --listen 127.0.0.1:9000
 | 文件 | 负责内容 |
 |---|---|
 | `README.md` | 中文用户文档：功能、界面、下载与启动、文件与配置、启动参数、日志、连接与隐私、平台支持、已知限制、故障恢复 |
+| `docs/README.en.md` | 英文用户文档；与 `README.md` 保持相同结构和行为描述 |
 | `AGENTS.md`（本文件） | 硬规则、文档地图、仓库形态、命令、改动检查清单、文案规范 |
 | `docs/dev/*.md` | 按领域拆开的开发细节；只在对应改动时阅读 |
 
 - 文档只记录稳定的行为、契约、约束与设计原因；不要把某次修复、临时要求、TODO 或“刚改了什么”写成备注。修复过程放提交信息 / PR，需求放 issue。
-- 功能行为变化同时更新 `README.md` 与相关 `docs/dev/*.md`；构建、测试或发布步骤变化改 [`docs/dev/build-test.md`](docs/dev/build-test.md)；架构、协议、配置、前端变化改对应开发文档。
+- 功能行为变化同时更新 `README.md`、`docs/README.en.md` 与相关 `docs/dev/*.md`；构建、测试或发布步骤变化改 [`docs/dev/build-test.md`](docs/dev/build-test.md)；架构、协议、配置、前端变化改对应开发文档。
 - `docs/dev/` 面向贡献者，可以写实现细节；用户文档不要写。
 - 新增 `docs/dev/` 文件时在本文件「文档地图」补一行；不要在多个文件里复制同一段说明，链接过去即可。
 - 修改配置字段时必须同步：`internal/config/config.go` 的 TOML/JSON 标签、`web/src/lib/types.ts`、`config.example.toml`、相关文档和测试。
@@ -189,7 +190,7 @@ node scripts/osc-mock.mjs --listen 127.0.0.1:9000
 - 快手直连可能触发平台风控或接口变化；控制台会显示可操作提示并保持重试。转发服务能提供的消息取决于转发程序。
 - 浏览器登录依赖 Chromium 的调试接口；Firefox 及其衍生浏览器无法自动读取登录信息。登录窗口使用独立临时资料目录。
 - 礼物目录只在启动时按需自动获取；设置页的“刷新礼物列表”会重连已开启且支持礼物目录的平台。运行期间重连不会自动刷新目录。
-- 面向用户的完整限制见 [`README.md#已知限制`](README.md#已知限制)，不要在开发文档里重复。
+- 面向用户的完整限制见 [`README.md#已知限制`](README.md#已知限制) 与 [`docs/README.en.md#known-limitations`](docs/README.en.md#known-limitations)，不要在开发文档里重复。
 
 ## 许可证
 

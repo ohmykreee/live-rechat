@@ -37,7 +37,7 @@ It can aggregate comments, gifts, likes, memberships, entries and presence infor
 
 - Comments, paid pins, gift donations, light interactions, memberships and identity, entries and presence each have their own style. Names can be duplicated; when a rule matches by name, all styles with that name match.
 - The style list supports per-row selection and a one-click select-all for the current search and filters. Selected styles can be renamed, recolored, or deleted together; deletion asks for confirmation first.
-- Message styles and each of the three rule lists can be exported separately as JSON and imported from a file exported in the same place. Importing never deletes existing items: styles are updated by ID or added, and rules are only appended. A version or update-channel mismatch is shown before importing.
+- Message styles and each of the three rule lists can be exported separately as JSON and imported from a file exported in the same place. Importing never deletes existing items: styles are updated by ID or added, and rules are added to the current page and take effect after you save. A version or update-channel mismatch is shown before importing.
 - The program fetches the gift list as needed and fills in names and colors automatically. Gifts with the same name but different IDs are kept separately; when a limited-time gift is delisted, its style is not deleted and its ID is not changed.
 - Edits only affect messages received afterwards. History is cleared on restart; styles are kept.
 
@@ -249,6 +249,7 @@ Access logs record the request method, path, status, duration, direct connection
 - The YouTube official method uses 5 quota units per read, 10,000 per day by default, which may run out during a long stream; Google does not provide a remaining-quota query. The API key can read public chat only; members-only chat is not supported yet. The web method needs no key but depends on the YouTube web page; when the channel is not live there are no messages, and it provides no viewer count.
 - Both Twitch methods need a user access token; some EventSub events also need extra scopes, and the related content is not shown when they are missing. Neither method provides a viewer count, and IRC does not have channel points or follows yet.
 - History is cleared on restart; message styles and the gift list are stored in the local database.
+- Style undo is available only for 5 seconds after the most recent style write. After the program exits or crashes, saved writes remain, but they can no longer be undone.
 - The overlay page still opens after the web overlay is turned off, but it has no new messages; custom CSS changes appearance only, and content such as tags, scripts or `@import` is rejected.
 - Webhook failures are not retried; new messages are skipped when the receiver responds slowly or too many are pending.
 - Version checks depend on GitHub. If GitHub is unreachable or the repository has no release yet, the Settings page reports a fetch failure; using the program and other features is unaffected.

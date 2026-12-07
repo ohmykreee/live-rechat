@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ohmykreee/live-rechat/internal/app"
 	"github.com/ohmykreee/live-rechat/internal/config"
 	"github.com/ohmykreee/live-rechat/internal/domain"
 	"github.com/ohmykreee/live-rechat/internal/firewall"
@@ -152,13 +153,12 @@ func (s *Server) handleUpdateMapping(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_json", "invalid message style body")
 		return
 	}
-	updated, err := s.app.Repo().UpdateMapping(r.Context(), id, body.Name, body.Color, body.TextTemplate)
+	updated, token, err := s.app.UpdateMapping(r.Context(), id, body.Name, body.Color, body.TextTemplate)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "mapping_update_failed", err.Error())
 		return
 	}
-	s.app.InvalidateMappings()
-	writeJSON(w, http.StatusOK, updated)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "mapping": updated, "undo": token})
 }
 
 func (s *Server) handleDeleteMapping(w http.ResponseWriter, r *http.Request) {
@@ -167,12 +167,12 @@ func (s *Server) handleDeleteMapping(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "missing_id", "missing message style id")
 		return
 	}
-	if err := s.app.Repo().DeleteMapping(r.Context(), id); err != nil {
+	token, err := s.app.DeleteMapping(r.Context(), id)
+	if err != nil {
 		writeError(w, http.StatusBadRequest, "mapping_delete_failed", err.Error())
 		return
 	}
-	s.app.InvalidateMappings()
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "undo": token})
 }
 
 func (s *Server) handleBatchUpdateMappings(w http.ResponseWriter, r *http.Request) {
@@ -190,13 +190,12 @@ func (s *Server) handleBatchUpdateMappings(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, "invalid_ids", err.Error())
 		return
 	}
-	updated, err := s.app.Repo().UpdateMappings(r.Context(), ids, body.Name, body.Color)
+	updated, token, err := s.app.UpdateMappings(r.Context(), ids, body.Name, body.Color)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "mapping_update_failed", err.Error())
 		return
 	}
-	s.app.InvalidateMappings()
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "updated": updated})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "updated": updated, "undo": token})
 }
 
 func (s *Server) handleBatchDeleteMappings(w http.ResponseWriter, r *http.Request) {
@@ -212,13 +211,12 @@ func (s *Server) handleBatchDeleteMappings(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, "invalid_ids", err.Error())
 		return
 	}
-	deleted, err := s.app.Repo().DeleteMappings(r.Context(), ids)
+	deleted, token, err := s.app.DeleteMappings(r.Context(), ids)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "mapping_delete_failed", err.Error())
 		return
 	}
-	s.app.InvalidateMappings()
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "deleted": deleted})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "deleted": deleted, "undo": token})
 }
 
 func (s *Server) handleImportMappings(w http.ResponseWriter, r *http.Request) {
@@ -229,13 +227,53 @@ func (s *Server) handleImportMappings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_json", "invalid message style import body")
 		return
 	}
-	created, updated, err := s.app.Repo().ImportMappings(r.Context(), body.Mappings)
+	created, updated, token, err := s.app.ImportMappings(r.Context(), body.Mappings)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "mapping_import_failed", err.Error())
 		return
 	}
-	s.app.InvalidateMappings()
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "created": created, "updated": updated})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "created": created, "updated": updated, "undo": token})
+}
+
+// handleUndo reverts the newest mapping write. The token proves that the toast
+// asking for the undo belongs to the current slot; an older token is rejected
+// instead of undoing a different, newer change.
+func (s *Server) handleUndo(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Token string `json:"token"`
+	}
+	if err := readJSON(w, r, &body, 4<<10); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_json", "invalid undo request body")
+		return
+	}
+	body.Token = strings.TrimSpace(body.Token)
+	if body.Token == "" {
+		writeError(w, http.StatusBadRequest, "missing_token", "missing undo token")
+		return
+	}
+	result, err := s.app.UndoLast(r.Context(), body.Token)
+	if err != nil {
+		switch {
+		case errors.Is(err, app.ErrUndoExpired):
+			writeError(w, http.StatusGone, "undo_expired", "the 5-second undo window has passed; the change is kept")
+		case errors.Is(err, app.ErrUndoUnavailable):
+			writeError(w, http.StatusGone, "undo_unavailable", "there is nothing to undo; the change may already be undone or the program restarted")
+		case errors.Is(err, app.ErrUndoSuperseded):
+			writeError(w, http.StatusConflict, "undo_superseded", "a newer database change replaced this undo; only the latest change can be undone")
+		case errors.Is(err, app.ErrUndoConflict):
+			writeError(w, http.StatusConflict, "undo_conflict", "the data changed after this action, so undo was skipped to protect the database; reload and edit again")
+		default:
+			s.logger.Error("undo failed", "error", err)
+			writeError(w, http.StatusInternalServerError, "undo_failed", "cannot undo right now; try again later")
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":        true,
+		"operation": result.Operation,
+		"restored":  result.Restored,
+		"deleted":   result.Deleted,
+	})
 }
 
 func uniqueMappingIDs(raw []string) ([]string, error) {

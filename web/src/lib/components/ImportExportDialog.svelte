@@ -10,7 +10,9 @@
     AppConfig,
     ImportedSettings,
     Mapping,
+    Notify,
     OSCRule,
+    RuleScope,
     StateResponse,
     TransferData,
     TransferScope,
@@ -38,7 +40,7 @@
     config: AppConfig;
     liveState: StateResponse | null;
     dirty: boolean;
-    notify: (kind: 'success' | 'error' | 'info', text: string) => void;
+    notify: Notify;
     onImported: (outcome: ImportedSettings) => void | Promise<void>;
   };
 
@@ -260,6 +262,14 @@
     }
   }
 
+  function assignRuleIDs<T extends { id: string }>(items: T[], seen: Set<string>, added: string[]): T[] {
+    return items.map((rule) => {
+      const id = nextRuleID(seen);
+      added.push(id);
+      return { ...rule, id };
+    });
+  }
+
   async function confirmImport(): Promise<void> {
     if (!pending || importing || itemCount === 0) return;
     importing = true;
@@ -268,7 +278,7 @@
       if (scope === 'styles') {
         const result = await api.importMappings(pending.items as Mapping[]);
         open = false;
-        notify('success', t('transfer.importedStyles', { count: result.created + result.updated }));
+        notify('success', t('transfer.importedStyles', { count: result.created + result.updated }), { undo: result.undo });
         await onImported({ scope, config: null, restartRequired: [] });
         return;
       }
@@ -276,29 +286,29 @@
       const seen = new Set<string>();
       collectRuleIDs(config, seen);
       const count = pending.items.length;
+      const addedIDs: string[] = [];
+      const ruleScope: RuleScope = scope === 'rule:highlight' ? 'highlight' : scope === 'rule:osc' ? 'osc' : 'webhook';
       if (scope === 'rule:highlight') {
-        const imported = pending.items as WebHighlightRule[];
         next.consumers.web.highlight.rules = [
           ...next.consumers.web.highlight.rules,
-          ...imported.map((rule) => ({ ...rule, id: nextRuleID(seen) }))
+          ...assignRuleIDs(pending.items as WebHighlightRule[], seen, addedIDs)
         ];
       } else if (scope === 'rule:osc') {
-        const imported = pending.items as OSCRule[];
         next.consumers.osc.rules = [
           ...next.consumers.osc.rules,
-          ...imported.map((rule) => ({ ...rule, id: nextRuleID(seen) }))
+          ...assignRuleIDs(pending.items as OSCRule[], seen, addedIDs)
         ];
       } else {
-        const imported = pending.items as WebhookRule[];
         next.consumers.webhook.rules = [
           ...next.consumers.webhook.rules,
-          ...imported.map((rule) => ({ ...rule, id: nextRuleID(seen) }))
+          ...assignRuleIDs(pending.items as WebhookRule[], seen, addedIDs)
         ];
       }
-      const response = await api.saveConfig(next);
+      await onImported({ scope, config: next, restartRequired: [], saved: false });
       open = false;
-      notify('success', t('transfer.importedRules', { count }));
-      await onImported({ scope, config: response.config, restartRequired: response.restart_required });
+      notify('success', t('transfer.importedRules', { count }), {
+        localUndo: { kind: 'remove-rules', scope: ruleScope, ids: addedIDs }
+      });
     } catch (error) {
       importError = error instanceof Error ? error.message : String(error);
     } finally {
@@ -326,7 +336,7 @@
         <DialogDescription>
           {stage === 'main'
             ? t('transfer.description', { scope: scopeLabel })
-            : t('transfer.confirmDescription')}
+            : t(scope === 'styles' ? 'transfer.confirmDescriptionStyles' : 'transfer.confirmDescriptionRules')}
         </DialogDescription>
       </DialogHeader>
 

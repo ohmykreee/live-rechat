@@ -157,6 +157,12 @@ export interface WebhookRule {
   url: string;
 }
 
+export type RuleScope = 'osc' | 'highlight' | 'webhook';
+export type WebRule = OSCRule | WebHighlightRule | WebhookRule;
+export type LocalUndo =
+  | { kind: 'restore-rule'; scope: RuleScope; index: number; previousId: string; nextId: string; rule: WebRule }
+  | { kind: 'remove-rules'; scope: RuleScope; ids: string[] };
+
 export interface RuntimeInfo {
   config_path: string;
   config_dir: string;
@@ -341,10 +347,51 @@ export interface MappingListResponse {
   offset: number;
 }
 
+export interface UndoToken {
+  token: string;
+  expires_in_ms: number;
+}
+
+export type ToastKind = 'success' | 'error' | 'info';
+
+export type NotifyOptions = { undo?: UndoToken | null; localUndo?: LocalUndo | null };
+export type Notify = (kind: ToastKind, text: string, options?: NotifyOptions) => void;
+
+export interface UndoResult {
+  ok: boolean;
+  operation: string;
+  restored: number;
+  deleted: number;
+}
+
+export interface MappingUpdateResponse {
+  ok: boolean;
+  mapping: Mapping;
+  undo: UndoToken | null;
+}
+
+export interface MappingDeleteResponse {
+  ok: boolean;
+  undo: UndoToken | null;
+}
+
+export interface MappingBatchUpdateResponse {
+  ok: boolean;
+  updated: number;
+  undo: UndoToken | null;
+}
+
+export interface MappingBatchDeleteResponse {
+  ok: boolean;
+  deleted: number;
+  undo: UndoToken | null;
+}
+
 export interface MappingImportResponse {
   ok: boolean;
   created: number;
   updated: number;
+  undo: UndoToken | null;
 }
 
 export type TransferScope = 'styles' | 'rule:highlight' | 'rule:osc' | 'rule:webhook';
@@ -365,6 +412,7 @@ export interface ImportedSettings {
   scope: TransferScope;
   config: AppConfig | null;
   restartRequired: string[];
+  saved?: boolean;
 }
 
 export interface MappingStatsResponse {

@@ -4,11 +4,16 @@ import type {
   ConfigResponse,
   Diagnostics,
   Mapping,
+  MappingBatchDeleteResponse,
+  MappingBatchUpdateResponse,
+  MappingDeleteResponse,
   MappingImportResponse,
   MappingListResponse,
   MappingStatsResponse,
+  MappingUpdateResponse,
   OSCRule,
   StateResponse,
+  UndoResult,
   UpdateStatus,
   WebhookRule
 } from './types';
@@ -81,7 +86,7 @@ export const api = {
   },
   mappingStats: () => request<MappingStatsResponse>('/api/mappings/stats'),
   updateMapping: (mapping: Mapping) =>
-    request<Mapping>(`/api/mappings/${encodeURIComponent(mapping.id)}`, {
+    request<MappingUpdateResponse>(`/api/mappings/${encodeURIComponent(mapping.id)}`, {
       method: 'PATCH',
       body: JSON.stringify({
         name: mapping.name,
@@ -90,14 +95,14 @@ export const api = {
       })
     }),
   deleteMapping: (id: string) =>
-    request<{ ok: boolean }>(`/api/mappings/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    request<MappingDeleteResponse>(`/api/mappings/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   updateMappings: (ids: string[], patch: { name?: string; color?: string }) =>
-    request<{ ok: boolean; updated: number }>('/api/mappings', {
+    request<MappingBatchUpdateResponse>('/api/mappings', {
       method: 'PATCH',
       body: JSON.stringify({ ids, ...patch })
     }),
   deleteMappings: (ids: string[]) =>
-    request<{ ok: boolean; deleted: number }>('/api/mappings', {
+    request<MappingBatchDeleteResponse>('/api/mappings', {
       method: 'DELETE',
       body: JSON.stringify({ ids })
     }),
@@ -105,6 +110,11 @@ export const api = {
     request<MappingImportResponse>('/api/mappings/import', {
       method: 'POST',
       body: JSON.stringify({ mappings })
+    }),
+  undo: (token: string) =>
+    request<UndoResult>('/api/undo', {
+      method: 'POST',
+      body: JSON.stringify({ token })
     }),
   restartSource: (id: string) =>
     request<unknown>(`/api/sources/${encodeURIComponent(id)}/restart`, { method: 'POST' }),

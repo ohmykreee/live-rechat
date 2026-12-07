@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import BadgeCheck from '@lucide/svelte/icons/badge-check';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import Crown from '@lucide/svelte/icons/crown';
@@ -31,9 +31,10 @@
   type Props = {
     config: AppConfig;
     liveState: StateResponse | null;
+    mappingsRevision: number;
   };
 
-  let { config, liveState }: Props = $props();
+  let { config, liveState, mappingsRevision }: Props = $props();
 
   type Sponsor = { name: string; avatar: string; description: string; url: string };
   type SponsorTiers = { diamond: Sponsor[]; platinum: Sponsor[]; gold: Sponsor[] };
@@ -158,8 +159,15 @@
     }
   }
 
+  let loadedRevision = -1;
+  $effect(() => {
+    const revision = mappingsRevision;
+    if (revision === loadedRevision) return;
+    loadedRevision = revision;
+    untrack(() => void loadKindCounts());
+  });
+
   onMount(() => {
-    void loadKindCounts();
     void loadSponsors();
   });
 </script>

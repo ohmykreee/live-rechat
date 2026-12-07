@@ -129,6 +129,14 @@
   * {
     @apply border-border outline-ring/50;
   }
+  @keyframes toast-countdown {
+    from {
+      transform: scaleX(1);
+    }
+    to {
+      transform: scaleX(0);
+    }
+  }
   html {
     color-scheme: dark;
   }

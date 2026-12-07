@@ -23,6 +23,7 @@
 | PATCH | `/api/mappings` | 批量修改选中样式的名称和/或颜色，单事务 |
 | DELETE | `/api/mappings` | 批量删除选中样式，单事务 |
 | POST | `/api/mappings/import` | 导入样式：按 ID 更新，缺失时新建，单事务 |
+| POST | `/api/undo` | 撤销最近一次样式写入，需要 5 秒内签发的 token |
 | PATCH | `/api/mappings/{id}` | 修改名称、颜色和消息模板 |
 | DELETE | `/api/mappings/{id}` | 删除样式；之后收到同类事件会重新生成 |
 | POST | `/api/sources/{id}/restart` | 重启一个输入层（`bilibili`、`kuaishou`、`youtube`、`twitch`、`demo`） |
@@ -40,13 +41,17 @@
 
 `GET /api/mappings` 默认排除 `demo` 平台；显式传 `include_demo=true` 或 `platform=demo` 时才返回。`limit` 默认 100，合法范围为 1–500；超出范围时回到默认值。`GET /api/mappings/stats` 总是不含 `demo`，`total` 为各类型数量之和。
 
-`PATCH /api/mappings` 接受 `{ids, name?, color?}`；`name` 与 `color` 至少提供一个，只改给出的字段，消息模板保持不变，`ids` 按去重后的顺序处理。`DELETE /api/mappings` 接受 `{ids}`。两个接口都在一个事务里完成；任一样式不存在时整批回滚并返回 400。成功时分别返回 `{ok, updated}` 与 `{ok, deleted}`，计数为实际传入的去重 ID 数。
+`PATCH /api/mappings` 接受 `{ids, name?, color?}`；`name` 与 `color` 至少提供一个，只改给出的字段，消息模板保持不变，`ids` 按去重后的顺序处理。`DELETE /api/mappings` 接受 `{ids}`。两个接口都在一个事务里完成；任一样式不存在时整批回滚并返回 400。成功时分别返回 `{ok, updated, undo}` 与 `{ok, deleted, undo}`，计数为实际传入的去重 ID 数。
 
-`POST /api/mappings/import` 接受 `{mappings: [...]}`，用于导入界面导出的样式列表。每项按 `id` 匹配后更新名称、颜色和消息模板；ID 不存在时按 `(platform, kind, source_key)` 匹配，仍不存在则用文件里的 ID 新建。已有样式不会被删除；更新已有记录时保留其 ID、内置/自动标记和创建时间。整个列表在一个事务里完成，成功返回 `{ok, created, updated}`。
+`POST /api/mappings/import` 接受 `{mappings: [...]}`，用于导入界面导出的样式列表。每项按 `id` 匹配后更新名称、颜色和消息模板；ID 不存在时按 `(platform, kind, source_key)` 匹配，仍不存在则用文件里的 ID 新建。已有样式不会被删除；更新已有记录时保留其 ID、内置/自动标记和创建时间。整个列表在一个事务里完成，成功返回 `{ok, created, updated, undo}`。
+
+`PATCH /api/mappings/{id}` 成功返回 `{ok, mapping, undo}`；`DELETE /api/mappings/{id}` 返回 `{ok, undo}`。`undo` 为 `{token, expires_in_ms}`，token 只对全局最近一次样式写入有效；空导入没有实际写入时 `undo` 为 `null`。写入本身已经提交，撤销窗口从提交后开始计算；程序重启或崩溃后旧 token 不再可用，但写入的数据保留。
+
+`POST /api/undo` 接受 `{token}`。成功时按写入类型恢复前像并返回 `{ok, operation, restored, deleted}`；`restored` 是恢复的行数，`deleted` 是撤销导入时删除的新建行数。token 不是当前槽返回 409 `undo_superseded`；窗口已过返回 410 `undo_expired`；没有可撤销的槽返回 410 `undo_unavailable`；如果恢复会覆盖写入之后产生的数据，返回 409 `undo_conflict`，数据库保持原样。撤销本身不会登记为新的可撤销操作。自动创建的样式和礼物目录同步不参与撤销。
 
 ### 请求与响应
 
-- 带请求体的写接口使用 JSON。`PUT /api/config` 上限 2 MiB；单条样式编辑 64 KiB，批量样式接口 256 KiB，样式导入 16 MiB；测试、登录和演示接口 16 KiB。配置、样式、测试和登录接口会拒绝未知字段；保存配置不会接受旧页面拼出的多余字段。
+- 带请求体的写接口使用 JSON。`PUT /api/config` 上限 2 MiB；单条样式编辑 64 KiB，批量样式接口 256 KiB，样式导入 16 MiB；测试、登录和演示接口 16 KiB，撤销接口 4 KiB。配置、样式、撤销、测试和登录接口会拒绝未知字段；保存配置不会接受旧页面拼出的多余字段。
 - 写接口检查 `Origin`：存在且与 `Host` 不同源时返回 403；没有 `Origin` 的请求放行。这是给非浏览器调用方的兼容口，不是完整的 CSRF 防护。
 - JSON 响应为 `{...}`；失败响应为 `{error: {code, message}}`，`message` 用英文，且必须能指导用户下一步操作。
 - API 和 `/ws` 响应带 `Cache-Control: no-store`。

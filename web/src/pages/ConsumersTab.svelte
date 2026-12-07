@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { flip } from 'svelte/animate';
   import { fade } from 'svelte/transition';
   import Check from '@lucide/svelte/icons/check';
@@ -17,18 +17,19 @@
   import { t } from '$lib/i18n';
   import type { MatchRuleFields } from '$lib/match-rule';
   import { contentRegexApplies, validateMatchFields } from '$lib/match-rule';
-  import type { AppConfig, ImportedSettings, Kind, Mapping, OSCRule, Platform, StateResponse, WebHighlightRule, WebhookRule } from '$lib/types';
+  import type { AppConfig, ImportedSettings, Kind, Mapping, Notify, OSCRule, Platform, RuleScope, StateResponse, WebHighlightRule, WebhookRule } from '$lib/types';
   import { KINDS, PLATFORMS } from '$lib/types';
+  import { takeRuleForUndo } from '$lib/rule-undo';
   import { cn, moveItemToIndex, moveItemToPosition } from '$lib/utils';
   import HighlightRuleEditor from '$lib/components/HighlightRuleEditor.svelte';
   import ImportExportDialog from '$lib/components/ImportExportDialog.svelte';
+  import RuleDeleteDialog from '$lib/components/RuleDeleteDialog.svelte';
   import ThemeSelect from '$lib/components/ThemeSelect.svelte';
   import RuleEditor from '$lib/components/RuleEditor.svelte';
   import WebhookRuleEditor from '$lib/components/WebhookRuleEditor.svelte';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
-  import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '$lib/components/ui/dialog';
   import { Input } from '$lib/components/ui/input';
   import { Label } from '$lib/components/ui/label';
   import { Switch } from '$lib/components/ui/switch';
@@ -38,14 +39,14 @@
   type Props = {
     config: AppConfig;
     liveState: StateResponse | null;
-    notify: (kind: 'success' | 'error' | 'info', text: string) => void;
+    notify: Notify;
     dirty: boolean;
+    mappingsRevision: number;
     onImported: (outcome: ImportedSettings) => void;
   };
 
-  type RuleScope = 'osc' | 'highlight' | 'webhook';
 
-  let { config, liveState, notify, dirty, onImported }: Props = $props();
+  let { config, liveState, notify, dirty, mappingsRevision, onImported }: Props = $props();
 
   let sectionTab = $state('web');
   let mappings = $state<Mapping[]>([]);
@@ -205,12 +206,17 @@
     ruleOpen = false;
   }
 
+  function deleteRule(scope: RuleScope, id: string, message: string): void {
+    const action = takeRuleForUndo(config, scope, id);
+    if (action) notify('info', message, { localUndo: action });
+  }
+
   function confirmDeleteRule(): void {
     if (!deleteTarget) return;
-    config.consumers.osc.rules = config.consumers.osc.rules.filter((rule) => rule.id !== deleteTarget?.id);
+    const id = deleteTarget.id;
     deleteOpen = false;
     deleteTarget = null;
-    notify('info', t('consumers.osc.ruleDeleted'));
+    deleteRule('osc', id, t('consumers.osc.ruleDeleted'));
   }
 
   function startRuleDrag(event: DragEvent, id: string, scope: RuleScope): void {
@@ -454,12 +460,10 @@
 
   function confirmDeleteHighlight(): void {
     if (!highlightDeleteTarget) return;
-    config.consumers.web.highlight.rules = config.consumers.web.highlight.rules.filter(
-      (rule) => rule.id !== highlightDeleteTarget?.id
-    );
+    const id = highlightDeleteTarget.id;
     highlightDeleteOpen = false;
     highlightDeleteTarget = null;
-    notify('info', t('consumers.web.highlightDeleted'));
+    deleteRule('highlight', id, t('consumers.web.highlightDeleted'));
   }
 
   function highlightRuleName(rule: WebHighlightRule): string {
@@ -572,12 +576,10 @@
 
   function confirmDeleteWebhook(): void {
     if (!webhookDeleteTarget) return;
-    config.consumers.webhook.rules = config.consumers.webhook.rules.filter(
-      (rule) => rule.id !== webhookDeleteTarget?.id
-    );
+    const id = webhookDeleteTarget.id;
     webhookDeleteOpen = false;
     webhookDeleteTarget = null;
-    notify('info', t('consumers.webhook.ruleDeleted'));
+    deleteRule('webhook', id, t('consumers.webhook.ruleDeleted'));
   }
 
   function webhookRuleName(rule: WebhookRule): string {
@@ -670,13 +672,21 @@
     return `${prefix}${rule.param.replace(/^\/+/, '')}`;
   }
 
-  onMount(async () => {
+  async function loadMappings(): Promise<void> {
     try {
       const response = await api.mappings({ limit: 300 });
       mappings = response.items;
     } catch {
       mappings = [];
     }
+  }
+
+  let loadedRevision = -1;
+  $effect(() => {
+    const revision = mappingsRevision;
+    if (revision === loadedRevision) return;
+    loadedRevision = revision;
+    untrack(() => void loadMappings());
   });
 
   onDestroy(() => window.clearTimeout(linkCopyTimer));
@@ -1482,53 +1492,29 @@
   }}
 />
 
-<Dialog bind:open={webhookDeleteOpen}>
-  <DialogContent>
-    <DialogHeader>
-      <DialogTitle>{t('consumers.webhook.ruleDeleteTitle')}</DialogTitle>
-      <DialogDescription>{t('consumers.webhook.ruleDeleteDescription')}</DialogDescription>
-    </DialogHeader>
-    <div class="rounded-lg border bg-muted/40 px-3 py-2.5">
-      <p class="text-sm font-medium">{webhookDeleteTarget ? webhookRuleName(webhookDeleteTarget) : ''}</p>
-      <p class="mt-1 truncate font-mono text-xs text-muted-foreground">{webhookDeleteTarget?.url ?? ''}</p>
-    </div>
-    <DialogFooter>
-      <Button variant="outline" size="sm" onclick={() => (webhookDeleteOpen = false)}>{t('common.cancel')}</Button>
-      <Button variant="destructive" size="sm" onclick={confirmDeleteWebhook}>{t('common.delete')}</Button>
-    </DialogFooter>
-  </DialogContent>
-</Dialog>
+<RuleDeleteDialog
+  bind:open={webhookDeleteOpen}
+  title={t('consumers.webhook.ruleDeleteTitle')}
+  description={t('consumers.webhook.ruleDeleteDescription')}
+  name={webhookDeleteTarget ? webhookRuleName(webhookDeleteTarget) : ''}
+  meta={webhookDeleteTarget?.url ?? ''}
+  onConfirm={confirmDeleteWebhook}
+/>
 
-<Dialog bind:open={highlightDeleteOpen}>
-  <DialogContent>
-    <DialogHeader>
-      <DialogTitle>{t('consumers.web.highlightDeleteTitle')}</DialogTitle>
-      <DialogDescription>{t('consumers.web.highlightDeleteDescription')}</DialogDescription>
-    </DialogHeader>
-    <div class="rounded-lg border bg-muted/40 px-3 py-2.5">
-      <p class="text-sm font-medium">{highlightDeleteTarget ? highlightRuleName(highlightDeleteTarget) : ''}</p>
-      <p class="mt-1 text-xs text-muted-foreground">{highlightDeleteTarget ? ruleFilter(highlightDeleteTarget) : ''}</p>
-    </div>
-    <DialogFooter>
-      <Button variant="outline" size="sm" onclick={() => (highlightDeleteOpen = false)}>{t('common.cancel')}</Button>
-      <Button variant="destructive" size="sm" onclick={confirmDeleteHighlight}>{t('common.delete')}</Button>
-    </DialogFooter>
-  </DialogContent>
-</Dialog>
+<RuleDeleteDialog
+  bind:open={highlightDeleteOpen}
+  title={t('consumers.web.highlightDeleteTitle')}
+  description={t('consumers.web.highlightDeleteDescription')}
+  name={highlightDeleteTarget ? highlightRuleName(highlightDeleteTarget) : ''}
+  meta={highlightDeleteTarget ? ruleFilter(highlightDeleteTarget) : ''}
+  onConfirm={confirmDeleteHighlight}
+/>
 
-<Dialog bind:open={deleteOpen}>
-  <DialogContent>
-    <DialogHeader>
-      <DialogTitle>{t('consumers.osc.ruleDeleteTitle')}</DialogTitle>
-      <DialogDescription>{t('consumers.osc.ruleDeleteDescription')}</DialogDescription>
-    </DialogHeader>
-    <div class="rounded-lg border bg-muted/40 px-3 py-2.5">
-      <p class="text-sm font-medium">{deleteTarget?.name}</p>
-      <p class="mt-1 font-mono text-xs text-muted-foreground">{deleteTarget ? oscAddress(deleteTarget) : ''}</p>
-    </div>
-    <DialogFooter>
-      <Button variant="outline" size="sm" onclick={() => (deleteOpen = false)}>{t('common.cancel')}</Button>
-      <Button variant="destructive" size="sm" onclick={confirmDeleteRule}>{t('common.delete')}</Button>
-    </DialogFooter>
-  </DialogContent>
-</Dialog>
+<RuleDeleteDialog
+  bind:open={deleteOpen}
+  title={t('consumers.osc.ruleDeleteTitle')}
+  description={t('consumers.osc.ruleDeleteDescription')}
+  name={deleteTarget?.name ?? ''}
+  meta={deleteTarget ? oscAddress(deleteTarget) : ''}
+  onConfirm={confirmDeleteRule}
+/>

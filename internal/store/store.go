@@ -378,6 +378,13 @@ func (s *Store) GetByID(ctx context.Context, id string) (domain.Mapping, error) 
 	return scanMapping(row)
 }
 
+func getByIDTx(ctx context.Context, tx *sql.Tx, id string) (domain.Mapping, error) {
+	row := tx.QueryRowContext(ctx, `
+		SELECT id, platform, kind, source_key, name, color, text_template, builtin, auto_generated, created_at, updated_at
+		FROM mappings WHERE id = ?`, id)
+	return scanMapping(row)
+}
+
 // ListFilter narrows the mapping table.
 type ListFilter struct {
 	Platform         string
@@ -443,46 +450,82 @@ func (s *Store) List(ctx context.Context, filter ListFilter) ([]domain.Mapping, 
 
 // UpdateMapping patches the fields editable in the UI.
 func (s *Store) UpdateMapping(ctx context.Context, id, name, color, template string) (domain.Mapping, error) {
+	updated, _, err := s.UpdateMappingWithChange(ctx, id, name, color, template)
+	return updated, err
+}
+
+// UpdateMappingWithChange patches a mapping and returns the exact before and
+// after rows. Both images are read in the writing transaction so a later undo
+// does not have to reconstruct them.
+func (s *Store) UpdateMappingWithChange(ctx context.Context, id, name, color, template string) (domain.Mapping, Change, error) {
 	name, err := normalizeMappingName(name)
 	if err != nil {
-		return domain.Mapping{}, err
+		return domain.Mapping{}, Change{}, err
 	}
 	color, err = normalizeMappingColor(color)
 	if err != nil {
-		return domain.Mapping{}, err
+		return domain.Mapping{}, Change{}, err
 	}
 	template = strings.TrimSpace(template)
 	if template == "" {
-		return domain.Mapping{}, errors.New("display text is empty")
+		return domain.Mapping{}, Change{}, errors.New("display text is empty")
 	}
 	if len([]rune(template)) > 500 {
-		return domain.Mapping{}, errors.New("display text exceeds 500 characters")
+		return domain.Mapping{}, Change{}, errors.New("display text exceeds 500 characters")
 	}
-	result, err := s.db.ExecContext(ctx, `
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return domain.Mapping{}, Change{}, fmt.Errorf("save mapping: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	before, err := getByIDTx(ctx, tx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.Mapping{}, Change{}, errors.New("mapping not found, it may have been deleted")
+	}
+	if err != nil {
+		return domain.Mapping{}, Change{}, err
+	}
+	result, err := tx.ExecContext(ctx, `
 		UPDATE mappings SET name = ?, color = ?, text_template = ?, updated_at = ?
 		WHERE id = ?`, name, color, template, formatTime(time.Now().UTC()), id)
 	if err != nil {
-		return domain.Mapping{}, fmt.Errorf("save mapping: %w", err)
+		return domain.Mapping{}, Change{}, fmt.Errorf("save mapping: %w", err)
 	}
-	affected, _ := result.RowsAffected()
-	if affected == 0 {
-		return domain.Mapping{}, errors.New("mapping not found, it may have been deleted")
+	if affected, _ := result.RowsAffected(); affected == 0 {
+		return domain.Mapping{}, Change{}, errors.New("mapping not found, it may have been deleted")
 	}
-	return s.GetByID(ctx, id)
+	after, err := getByIDTx(ctx, tx, id)
+	if err != nil {
+		return domain.Mapping{}, Change{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return domain.Mapping{}, Change{}, fmt.Errorf("save mapping: %w", err)
+	}
+	builder := newChangeBuilder(ChangeUpdate)
+	builder.recordBefore(before)
+	builder.recordAfter(after)
+	return after, builder.build(), nil
 }
 
 // UpdateMappings applies the same name and/or color to every listed style in
 // one transaction. Templates are left untouched.
 func (s *Store) UpdateMappings(ctx context.Context, ids []string, name, color *string) (int, error) {
+	updated, _, err := s.UpdateMappingsWithChange(ctx, ids, name, color)
+	return updated, err
+}
+
+// UpdateMappingsWithChange behaves like UpdateMappings and returns the rows
+// needed to undo the batch.
+func (s *Store) UpdateMappingsWithChange(ctx context.Context, ids []string, name, color *string) (int, Change, error) {
 	if len(ids) == 0 {
-		return 0, errors.New("select at least one message style")
+		return 0, Change{}, errors.New("select at least one message style")
 	}
 	sets := make([]string, 0, 3)
 	args := make([]any, 0, 3)
 	if name != nil {
 		value, err := normalizeMappingName(*name)
 		if err != nil {
-			return 0, err
+			return 0, Change{}, err
 		}
 		sets = append(sets, "name = ?")
 		args = append(args, value)
@@ -490,13 +533,13 @@ func (s *Store) UpdateMappings(ctx context.Context, ids []string, name, color *s
 	if color != nil {
 		value, err := normalizeMappingColor(*color)
 		if err != nil {
-			return 0, err
+			return 0, Change{}, err
 		}
 		sets = append(sets, "color = ?")
 		args = append(args, value)
 	}
 	if len(sets) == 0 {
-		return 0, errors.New("provide a name or color to update")
+		return 0, Change{}, errors.New("provide a name or color to update")
 	}
 	sets = append(sets, "updated_at = ?")
 	args = append(args, formatTime(time.Now().UTC()))
@@ -504,78 +547,99 @@ func (s *Store) UpdateMappings(ctx context.Context, ids []string, name, color *s
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, fmt.Errorf("save mappings: %w", err)
+		return 0, Change{}, fmt.Errorf("save mappings: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	statement, err := tx.PrepareContext(ctx, query)
 	if err != nil {
-		return 0, fmt.Errorf("save mappings: %w", err)
+		return 0, Change{}, fmt.Errorf("save mappings: %w", err)
 	}
 	defer func() { _ = statement.Close() }()
+	builder := newChangeBuilder(ChangeUpdate)
 	for _, id := range ids {
 		id = strings.TrimSpace(id)
 		if id == "" {
-			return 0, errors.New("message style id is empty")
+			return 0, Change{}, errors.New("message style id is empty")
+		}
+		before, err := getByIDTx(ctx, tx, id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, Change{}, errors.New("mapping not found, it may have been deleted")
+		}
+		if err != nil {
+			return 0, Change{}, err
 		}
 		execArgs := make([]any, 0, len(args)+1)
 		execArgs = append(execArgs, args...)
 		execArgs = append(execArgs, id)
 		result, err := statement.ExecContext(ctx, execArgs...)
 		if err != nil {
-			return 0, fmt.Errorf("save mapping: %w", err)
+			return 0, Change{}, fmt.Errorf("save mapping: %w", err)
 		}
-		affected, _ := result.RowsAffected()
-		if affected == 0 {
-			return 0, errors.New("mapping not found, it may have been deleted")
+		if affected, _ := result.RowsAffected(); affected == 0 {
+			return 0, Change{}, errors.New("mapping not found, it may have been deleted")
 		}
+		after, err := getByIDTx(ctx, tx, id)
+		if err != nil {
+			return 0, Change{}, err
+		}
+		builder.recordBefore(before)
+		builder.recordAfter(after)
 	}
 	if err := tx.Commit(); err != nil {
-		return 0, fmt.Errorf("save mappings: %w", err)
+		return 0, Change{}, fmt.Errorf("save mappings: %w", err)
 	}
-	return len(ids), nil
+	return len(ids), builder.build(), nil
 }
 
 // ImportMappings updates styles with matching ids (or source keys) and inserts
 // the rest. Existing rows are never deleted and keep their identity fields.
 func (s *Store) ImportMappings(ctx context.Context, items []domain.Mapping) (created, updated int, err error) {
+	created, updated, _, err = s.ImportMappingsWithChange(ctx, items)
+	return created, updated, err
+}
+
+// ImportMappingsWithChange behaves like ImportMappings and returns the exact
+// rows the import created and updated so the whole import can be undone.
+func (s *Store) ImportMappingsWithChange(ctx context.Context, items []domain.Mapping) (created, updated int, change Change, err error) {
 	if len(items) == 0 {
-		return 0, 0, nil
+		return 0, 0, Change{Kind: ChangeImport}, nil
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, 0, fmt.Errorf("import mappings: %w", err)
+		return 0, 0, Change{}, fmt.Errorf("import mappings: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	builder := newChangeBuilder(ChangeImport)
 	now := time.Now().UTC()
 	for _, raw := range items {
 		item, err := normalizeImportedMapping(raw)
 		if err != nil {
-			return 0, 0, err
+			return 0, 0, Change{}, err
 		}
 		var existingID string
 		err = tx.QueryRowContext(ctx, "SELECT id FROM mappings WHERE id = ?", item.ID).Scan(&existingID)
 		if err == nil {
-			if err := updateImportedMapping(ctx, tx, existingID, item, now); err != nil {
-				return 0, 0, err
+			if err := importUpdateMapping(ctx, tx, builder, existingID, item, now); err != nil {
+				return 0, 0, Change{}, err
 			}
 			updated++
 			continue
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
-			return 0, 0, fmt.Errorf("import mapping: %w", err)
+			return 0, 0, Change{}, fmt.Errorf("import mapping: %w", err)
 		}
 		err = tx.QueryRowContext(ctx, `
 			SELECT id FROM mappings WHERE platform = ? AND kind = ? AND source_key = ?`,
 			item.Platform, string(item.Kind), item.SourceKey).Scan(&existingID)
 		if err == nil {
-			if err := updateImportedMapping(ctx, tx, existingID, item, now); err != nil {
-				return 0, 0, err
+			if err := importUpdateMapping(ctx, tx, builder, existingID, item, now); err != nil {
+				return 0, 0, Change{}, err
 			}
 			updated++
 			continue
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
-			return 0, 0, fmt.Errorf("import mapping: %w", err)
+			return 0, 0, Change{}, fmt.Errorf("import mapping: %w", err)
 		}
 		createdAt := item.CreatedAt
 		if createdAt.IsZero() {
@@ -586,23 +650,41 @@ func (s *Store) ImportMappings(ctx context.Context, items []domain.Mapping) (cre
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			item.ID, item.Platform, string(item.Kind), item.SourceKey, item.Name, item.Color, item.TextTemplate,
 			boolToInt(item.Builtin), boolToInt(item.AutoGenerated), formatTime(createdAt), formatTime(now)); err != nil {
-			return 0, 0, fmt.Errorf("import mapping: %w", err)
+			return 0, 0, Change{}, fmt.Errorf("import mapping: %w", err)
 		}
+		after, err := getByIDTx(ctx, tx, item.ID)
+		if err != nil {
+			return 0, 0, Change{}, err
+		}
+		builder.recordCreated(after)
 		created++
 	}
 	if err := tx.Commit(); err != nil {
-		return 0, 0, fmt.Errorf("import mappings: %w", err)
+		return 0, 0, Change{}, fmt.Errorf("import mappings: %w", err)
 	}
-	return created, updated, nil
+	return created, updated, builder.build(), nil
 }
 
-func updateImportedMapping(ctx context.Context, tx *sql.Tx, id string, item domain.Mapping, now time.Time) error {
-	_, err := tx.ExecContext(ctx, `
+func importUpdateMapping(ctx context.Context, tx *sql.Tx, builder *changeBuilder, id string, item domain.Mapping, now time.Time) error {
+	before, err := getByIDTx(ctx, tx, id)
+	if err != nil {
+		return fmt.Errorf("import mapping: %w", err)
+	}
+	result, err := tx.ExecContext(ctx, `
 		UPDATE mappings SET name = ?, color = ?, text_template = ?, updated_at = ?
 		WHERE id = ?`, item.Name, item.Color, item.TextTemplate, formatTime(now), id)
 	if err != nil {
 		return fmt.Errorf("import mapping: %w", err)
 	}
+	if affected, _ := result.RowsAffected(); affected == 0 {
+		return errors.New("import mapping: mapping not found, it may have been deleted")
+	}
+	after, err := getByIDTx(ctx, tx, id)
+	if err != nil {
+		return fmt.Errorf("import mapping: %w", err)
+	}
+	builder.recordBefore(before)
+	builder.recordAfter(after)
 	return nil
 }
 
@@ -657,45 +739,83 @@ func boolToInt(value bool) int {
 
 // DeleteMapping removes a row. A later event creates a fresh auto mapping.
 func (s *Store) DeleteMapping(ctx context.Context, id string) error {
-	result, err := s.db.ExecContext(ctx, "DELETE FROM mappings WHERE id = ?", id)
+	_, err := s.DeleteMappingWithChange(ctx, id)
+	return err
+}
+
+// DeleteMappingWithChange removes a row and returns its full before image for
+// a later undo.
+func (s *Store) DeleteMappingWithChange(ctx context.Context, id string) (Change, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("delete mapping: %w", err)
+		return Change{}, fmt.Errorf("delete mapping: %w", err)
 	}
-	n, _ := result.RowsAffected()
-	if n == 0 {
-		return errors.New("mapping not found")
+	defer func() { _ = tx.Rollback() }()
+	before, err := getByIDTx(ctx, tx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Change{}, errors.New("mapping not found")
 	}
-	return nil
+	if err != nil {
+		return Change{}, err
+	}
+	result, err := tx.ExecContext(ctx, "DELETE FROM mappings WHERE id = ?", id)
+	if err != nil {
+		return Change{}, fmt.Errorf("delete mapping: %w", err)
+	}
+	if affected, _ := result.RowsAffected(); affected == 0 {
+		return Change{}, errors.New("mapping not found")
+	}
+	if err := tx.Commit(); err != nil {
+		return Change{}, fmt.Errorf("delete mapping: %w", err)
+	}
+	builder := newChangeBuilder(ChangeDelete)
+	builder.recordBefore(before)
+	return builder.build(), nil
 }
 
 // DeleteMappings removes every listed style in one transaction.
 func (s *Store) DeleteMappings(ctx context.Context, ids []string) (int, error) {
+	deleted, _, err := s.DeleteMappingsWithChange(ctx, ids)
+	return deleted, err
+}
+
+// DeleteMappingsWithChange behaves like DeleteMappings and returns the full
+// before images needed to restore the batch.
+func (s *Store) DeleteMappingsWithChange(ctx context.Context, ids []string) (int, Change, error) {
 	if len(ids) == 0 {
-		return 0, errors.New("select at least one message style")
+		return 0, Change{}, errors.New("select at least one message style")
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, fmt.Errorf("delete mappings: %w", err)
+		return 0, Change{}, fmt.Errorf("delete mappings: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	builder := newChangeBuilder(ChangeDelete)
 	for _, id := range ids {
 		id = strings.TrimSpace(id)
 		if id == "" {
-			return 0, errors.New("message style id is empty")
+			return 0, Change{}, errors.New("message style id is empty")
+		}
+		before, err := getByIDTx(ctx, tx, id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, Change{}, errors.New("mapping not found, it may have been deleted")
+		}
+		if err != nil {
+			return 0, Change{}, err
 		}
 		result, err := tx.ExecContext(ctx, "DELETE FROM mappings WHERE id = ?", id)
 		if err != nil {
-			return 0, fmt.Errorf("delete mapping: %w", err)
+			return 0, Change{}, fmt.Errorf("delete mapping: %w", err)
 		}
-		affected, _ := result.RowsAffected()
-		if affected == 0 {
-			return 0, errors.New("mapping not found, it may have been deleted")
+		if affected, _ := result.RowsAffected(); affected == 0 {
+			return 0, Change{}, errors.New("mapping not found, it may have been deleted")
 		}
+		builder.recordBefore(before)
 	}
 	if err := tx.Commit(); err != nil {
-		return 0, fmt.Errorf("delete mappings: %w", err)
+		return 0, Change{}, fmt.Errorf("delete mappings: %w", err)
 	}
-	return len(ids), nil
+	return len(ids), builder.build(), nil
 }
 
 func normalizeMappingName(value string) (string, error) {
