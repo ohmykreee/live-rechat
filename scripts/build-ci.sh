@@ -68,7 +68,7 @@ fi
 # A version tag pointing at the current commit marks a release; otherwise build nightly.
 # The archive name carries the tag (for example `-v1.0.0`) or the UTC build time,
 # so archives from different commits never overwrite each other.
-VERSION="1.0.1"
+VERSION="1.0.2"
 CHANNEL="nightly"
 TAG=""
 if TAG="$(git describe --tags --exact-match HEAD 2>/dev/null)" && [[ -n "$TAG" ]]; then

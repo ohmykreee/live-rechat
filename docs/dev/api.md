@@ -61,7 +61,7 @@
 - `POST /api/gifts/refresh` 在没有可刷新平台时返回 400；成功时返回 `{ok, platforms}`，平台重连会中断当前连接。
 - `GET /api/state` 的 `update` 是程序启动时后台检查 GitHub 最新 release 的结果，首次检查完成前为 `null`。`POST /api/update/check` 同步重新检查，返回相同的结构；检查失败也返回 200，用 `state: "failed"` 和英文 `error` 表示。
 - `GET /api/state` 返回当前构建的 `version`、`version_display`、`channel` 和 `commit`；`channel` 为 `release` 或 `nightly`；其他构建按原值返回。界面用它判断导入文件是否来自同一版本与更新通道。
-- 版本检查结果的字段：`state` 为 `up_to_date`、`available` 或 `failed`；`current` 是当前版本，`latest` 是远端版本（都不带 `v` 前缀）；`release_url` 固定指向 `/releases/latest`；`checked_at` 是检查时间。比较只使用版本号，不区分 release 与 nightly：release `v1.0.1` 与 nightly `v1.0.1` 视为同一版本；本地版本相同或更高时都算已是最新，只有远端版本更高才返回 `available`。
+- 版本检查结果的字段：`state` 为 `up_to_date`、`available` 或 `failed`；`current` 是当前版本，`latest` 是远端版本（都不带 `v` 前缀）；`release_url` 固定指向 `/releases/latest`；`checked_at` 是检查时间。比较只使用版本号，不区分 release 与 nightly：release `v1.0.2` 与 nightly `v1.0.2` 视为同一版本；本地版本相同或更高时都算已是最新，只有远端版本更高才返回 `available`。
 - 版本检查由后端请求 `https://api.github.com`，前端不直接访问，因此不需要修改页面 CSP。
 - `POST /api/server/firewall/fix` 使用监听器实际绑定的端口，而不是页面上尚未保存的端口。只接受本机发起的请求；远程调用返回 `firewall_local_only`，避免局域网设备让主机弹出授权窗口。只监听回环地址时返回 `loopback_only`，不会弹出授权；仅 Windows amd64 / arm64 返回 `{ok, port}`，其他系统返回 `firewall_unsupported`。用户取消授权返回 `firewall_cancelled`。规则在持有 WFP 动态会话的提权助手退出时自动删除，所以主进程退出或系统重启后不再放行。`GET /api/state` 的 `server.firewall_fix` 表示当前系统是否支持这个操作；界面据此显示按钮，监听地址为回环地址时只禁用按钮。
 - `POST /api/demo/event` 接受可选的 `{index}`，用于固定演示事件。仅用于后端调试，配置页不显示入口。
