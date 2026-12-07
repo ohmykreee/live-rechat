@@ -47,6 +47,7 @@ SKIP_WEB=1 bash scripts/build.sh
 - 当前提交带版本标签（`git describe --tags --exact-match HEAD` 成功）时为正式版，版本号取标签去掉 `v` 前缀。
 - 没有标签时为 nightly，版本号取脚本参数（默认 `1.0.2`）。
 - `version.Display()` 输出 `v1.0.2` 或 `nightly v1.0.2`；`live-rechat version` 和诊断接口使用它。
+- `release.yml` 在 tag 推送和 draft 发布时都会检查所有定义版本的项目文件：`internal/version/version.go`、`web/package.json`、`Dockerfile`、`scripts/build-ci.sh`、`scripts/build.sh`、`scripts/build.ps1`。任何一个与 tag 去掉 `v` 后的值不同就终止；文档中的版本引用不参与检查。
 
 ## 发布构建
 
@@ -142,9 +143,9 @@ node scripts/make-icon.mjs
 
 `build.yml` 在推送到 `main` 或手动运行时执行 `checks`，再为六个目标各构建一个压缩包并上传 artifact。两个工作流都使用 `fetch-depth: 0`，否则标签信息缺失，正式版会被误判为 nightly。
 
-`release.yml` 在推送 `v*.*.*` 标签时运行：先执行 `checks`，再由 `portable` 矩阵构建并 attest 每个压缩包，最后由 `draft` 任务创建 **draft release**，附上六个压缩包和包含各包 attestation 链接的正文。正文预留 changelog 占位、到上一个标签的 Full Changelog 链接；在 GitHub 上手动发布 draft 时再由 Release Immutability 锁定该版本。`portable` 任务需要 `id-token: write` 与 `attestations: write`，attestation 保存在 GitHub 的 attestation 存储中，可用 `gh attestation verify <压缩包> --repo ohmykreee/live-rechat` 校验。
+`release.yml` 在推送 `v*.*.*` 标签时运行：先由 `version` 任务检查 tag 与所有项目版本定义一致，再执行 `checks`，之后由 `portable` 矩阵构建并 attest 每个压缩包，最后由 `draft` 任务创建 **draft release**，附上六个压缩包和包含各包 attestation 链接的正文。正文预留 changelog 占位、到上一个标签的 Full Changelog 链接；在 GitHub 上手动发布 draft 时再由 Release Immutability 锁定该版本。`portable` 任务需要 `id-token: write` 与 `attestations: write`，attestation 保存在 GitHub 的 attestation 存储中，可用 `gh attestation verify <压缩包> --repo ohmykreee/live-rechat` 校验。
 
-`release.yml` 还监听 `release: published`：draft 发布后，`image` 任务才构建 `linux/amd64` 与 `linux/arm64` 镜像并推到 `ghcr.io/<仓库>`，标签为 release 的版本标签和 `latest`（两个标签指向同一个 manifest list）。这样 `latest` 不会在 draft 阶段提前移动。推送使用 `GITHUB_TOKEN`，任务权限为 `packages: write`。首次推送创建的容器包默认私有；要让匿名用户拉取，需要在包的设置里改为 public。
+`release.yml` 还监听 `release: published`：`version` 任务先再次校验同一 tag，`image` 任务随后才构建 `linux/amd64` 与 `linux/arm64` 镜像并推到 `ghcr.io/<仓库>`，标签为 release 的版本标签和 `latest`（两个标签指向同一个 manifest list）。这样 `latest` 不会在 draft 阶段提前移动。推送使用 `GITHUB_TOKEN`，任务权限为 `packages: write`。首次推送创建的容器包默认私有；要让匿名用户拉取，需要在包的设置里改为 public。
 
 ## 生成物
 

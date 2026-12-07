@@ -5,8 +5,10 @@
 #
 # The matrix and the build step are identical to `build.yml`: every target is
 # cross-compiled on Ubuntu, macOS included (see the header there), and
-# `scripts/build-ci.sh` produces the same payload. Each `portable` job signs a
-# build provenance attestation for its archive before uploading it.
+# `scripts/build-ci.sh` produces the same payload. A `version` job first
+# rejects a tag that disagrees with any project version definition, so a
+# mismatched release never builds or creates a draft. Each `portable` job then
+# signs a build provenance attestation for its archive before uploading it.
 #
 # `release: published` is the second trigger: it publishes the matching
 # multi-arch container image to GHCR once the draft is actually published. This
@@ -25,8 +27,65 @@ permissions:
   contents: write
 
 jobs:
+  version:
+    name: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@master
+        with:
+          # Both triggers point at the release tag: the pushed tag or the tag
+          # being published from its draft.
+          ref: ${{ github.event.release.tag_name || github.ref_name }}
+
+      # Every project file that defines the application version must agree with
+      # the tag. Documentation references are intentionally not checked here.
+      - name: Check the tag matches every version definition
+        env:
+          TAG: ${{ github.event.release.tag_name || github.ref_name }}
+        run: |
+          set -euo pipefail
+          tag="${TAG#[vV]}"
+          failed=0
+
+          check() {
+            local file="$1" value="$2"
+            if [[ -z "$value" ]]; then
+              echo "::error file=${file}::missing version definition" >&2
+              failed=1
+            elif [[ "$value" != "$tag" ]]; then
+              echo "::error file=${file}::version ${value} does not match tag ${TAG}" >&2
+              failed=1
+            else
+              echo "${file}: ${value}"
+            fi
+          }
+
+          check internal/version/version.go \
+            "$(sed -n 's/^[[:space:]]*Version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' internal/version/version.go)"
+          check web/package.json \
+            "$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' web/package.json)"
+          check Dockerfile \
+            "$(sed -n 's/^ARG[[:space:]]\+VERSION[[:space:]]*=[[:space:]]*\([^[:space:]#]*\).*/\1/p' Dockerfile)"
+          check scripts/build-ci.sh \
+            "$(sed -n 's/^VERSION="\([^"]*\)".*/\1/p' scripts/build-ci.sh)"
+          check scripts/build.sh \
+            "$(sed -n 's/^VERSION="\${1:-\([^}]*\)}".*/\1/p' scripts/build.sh)"
+          check scripts/build.ps1 \
+            "$(sed -n 's/^[[:space:]]*\[string\][[:space:]]*\$Version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' scripts/build.ps1)"
+
+          if [[ "$failed" -ne 0 ]]; then
+            echo "version check failed: tag ${TAG} must match every project version definition" >&2
+            exit 1
+          fi
+          echo "tag ${TAG} matches all project version definitions"
+
   checks:
     name: checks
+    needs: version
     if: github.event_name == 'push'
     uses: ./.github/workflows/checks.yml
 
@@ -201,6 +260,7 @@ jobs:
   # points at a release that is still waiting in the draft state.
   image:
     name: publish container image
+    needs: version
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 30
