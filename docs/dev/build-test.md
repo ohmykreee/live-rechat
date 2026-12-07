@@ -145,7 +145,7 @@ node scripts/make-icon.mjs
 
 `release.yml` 在推送 `v*.*.*` 标签时运行：先由 `version` 任务检查 tag 与所有项目版本定义一致，再执行 `checks`，之后由 `portable` 矩阵构建并 attest 每个压缩包，最后由 `draft` 任务创建 **draft release**，附上六个压缩包和包含各包 attestation 链接的正文。正文预留 changelog 占位、到上一个标签的 Full Changelog 链接；在 GitHub 上手动发布 draft 时再由 Release Immutability 锁定该版本。`portable` 任务需要 `id-token: write` 与 `attestations: write`，attestation 保存在 GitHub 的 attestation 存储中，可用 `gh attestation verify <压缩包> --repo ohmykreee/live-rechat` 校验。
 
-draft 的作者是仓库自己的 GitHub App `kre3-helper`（App ID `6101271`，这个值是公开的，直接写在 workflow 里），不是 `github-actions[bot]`。`draft` 任务先用 `actions/create-github-app-token` 换一个限定本仓库、`contents: write` 的 installation token 并交给 `softprops/action-gh-release`，任务结束即吊销；因此该任务自身只需要 `contents: read`。私有 key 只存在于仓库 secret `RELEASE_APP_PRIVATE_KEY`，App 需要 Repository permissions → Contents: Read and write，并安装在本仓库。attestation 仍由 workflow 的 OIDC 身份签发，不随 App 改变，App 只影响 release 的作者。
+draft 的作者是仓库自己的 GitHub App `kre3-helper`（Client ID `Iv23liktMcC3OKJP80EW`，这个值是公开的，直接写在 workflow 里），不是 `github-actions[bot]`。`draft` 任务先由 `actions/create-github-app-token` 以 Client ID 换一个限定本仓库、`contents: write` 的 installation token，再交给 `softprops/action-gh-release`，任务结束即吊销；因此该任务自身只需要 `contents: read`。私有 key 只存在于仓库 secret `RELEASE_APP_PRIVATE_KEY`，App 需要 Repository permissions → Contents: Read and write，并安装在本仓库。attestation 仍由 workflow 的 OIDC 身份签发，不随 App 改变，App 只影响 release 的作者。
 
 `release.yml` 还监听 `release: published`：`version` 任务先再次校验同一 tag，`image` 任务随后才构建 `linux/amd64` 与 `linux/arm64` 镜像并推到 `ghcr.io/<仓库>`，标签为 release 的版本标签和 `latest`（两个标签指向同一个 manifest list）。这样 `latest` 不会在 draft 阶段提前移动。推送使用 `GITHUB_TOKEN`，任务权限为 `packages: write`。首次推送创建的容器包默认私有；要让匿名用户拉取，需要在包的设置里改为 public。
 
