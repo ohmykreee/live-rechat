@@ -103,7 +103,7 @@ export const messages = {
   "overview.stylesFailed": "样式数量读取失败",
   "overview.consumersTitle": "显示与互动",
   "overview.sponsorTitle": "赞助与推广",
-  "overview.sponsorDescription": "感谢每一位赞助者的支持，名单按等级展示（组内排名不分先后）。",
+  "overview.sponsorDescription": "感谢每一位赞助者的支持，名单按等级展示（组内按名称首字母排序）。",
   "overview.sponsorLoading": "正在读取赞助名单…",
   "overview.sponsorFailed": "赞助名单读取失败，请稍后重试。",
   "overview.sponsorEmpty": "还没有赞助者。",

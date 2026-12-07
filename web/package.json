@@ -33,8 +33,10 @@
     "@lucide/svelte": "^1.84.0",
     "bits-ui": "^2.22.0",
     "clsx": "^2.1.1",
+    "pinyin-pro": "^3.29.5",
     "simple-icons": "^15.22.0",
     "tailwind-merge": "^3.7.1",
-    "tailwind-variants": "^3.3.1"
+    "tailwind-variants": "^3.3.1",
+    "wanakana": "^5.3.1"
   }
 }

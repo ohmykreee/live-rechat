@@ -145,10 +145,12 @@
       const response = await fetch(sponsorURL, { cache: 'no-store', signal: controller.signal });
       if (!response.ok) throw new Error('sponsor list request failed');
       const payload = (await response.json()) as Record<string, unknown>;
+      const { sortByInitial } = await import('$lib/name-sort');
+      const sortByName = (list: Sponsor[]) => sortByInitial(list, (sponsor) => sponsor.name);
       sponsors = {
-        diamond: normalizeSponsors(payload.diamond),
-        platinum: normalizeSponsors(payload.platinum),
-        gold: normalizeSponsors(payload.gold)
+        diamond: sortByName(normalizeSponsors(payload.diamond)),
+        platinum: sortByName(normalizeSponsors(payload.platinum)),
+        gold: sortByName(normalizeSponsors(payload.gold))
       };
     } catch {
       sponsors = null;

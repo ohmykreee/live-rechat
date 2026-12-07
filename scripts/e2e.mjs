@@ -139,7 +139,12 @@ async function main() {
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
-          diamond: [{ name: 'E2E Sponsor', avatar: '', description: 'Sponsor fixture', url: 'https://example.com/sponsor' }],
+          diamond: [
+            { name: 'Zed Studio', avatar: '', description: '', url: 'https://example.com/zed' },
+            { name: 'E2E Sponsor', avatar: '', description: 'Sponsor fixture', url: 'https://example.com/sponsor' },
+            { name: '张三工作室', avatar: '', description: '', url: '' },
+            { name: 'あい', avatar: '', description: '', url: '' }
+          ],
           platinum: [],
           gold: []
         })
@@ -164,6 +169,14 @@ async function main() {
     }
     if ((await sponsorLink.getAttribute('target')) !== '_blank') {
       fail('sponsor link should open in a new tab.');
+    }
+    const diamondTier = page.locator('section').filter({ hasText: '钻石赞助' });
+    const sponsorNames = await diamondTier
+      .locator('a')
+      .evaluateAll((links) => links.map((link) => link.querySelector('p')?.textContent?.trim() ?? ''));
+    const expectedSponsorNames = ['あい', 'E2E Sponsor', 'Zed Studio', '张三工作室'];
+    if (sponsorNames.join('|') !== expectedSponsorNames.join('|')) {
+      fail('sponsor entries should be sorted by name initial.');
     }
     const styleCounts = await page.getByText(/^\d+ 条$/).count();
     if (styleCounts !== 6) fail(`overview should show six message style counts, got ${styleCounts}`);

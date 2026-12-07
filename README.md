@@ -6,7 +6,7 @@
 
 <div align="center">
   <p><strong>直播互动汇总与重分发</strong></p>
-  <p><em>ReChat · local live interactions for bilibili, Kuaishou, YouTube and Twitch</em></p>
+  <p><em>ReChat · local live interaction aggregation for bilibili, Kuaishou, YouTube and Twitch</em></p>
 
   <p>
     <a href="https://github.com/ohmykreee/live-rechat/actions/workflows/build.yml"><img src="https://github.com/ohmykreee/live-rechat/actions/workflows/build.yml/badge.svg" alt="Build"></a>
