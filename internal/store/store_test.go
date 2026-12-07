@@ -105,6 +105,83 @@ func TestUpdateAndList(t *testing.T) {
 	_ = errors.Is(sqlErrNoRowsForTest(), errors.New("x"))
 }
 
+func TestBatchUpdateAndDeleteMappings(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	first, _, err := s.EnsureMapping(ctx, MappingInput{
+		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "batch-a", Descriptor: "礼物 A",
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, _, err := s.EnsureMapping(ctx, MappingInput{
+		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "batch-b", Descriptor: "礼物 B",
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	name := "批量名称"
+	updated, err := s.UpdateMappings(ctx, []string{first.ID, second.ID}, &name, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated != 2 {
+		t.Fatalf("expected 2 updated rows, got %d", updated)
+	}
+	got, err := s.GetByID(ctx, first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != name || got.Color != first.Color || got.TextTemplate != first.TextTemplate {
+		t.Fatalf("batch rename changed the wrong fields: %+v", got)
+	}
+
+	color := "#123456"
+	if _, err := s.UpdateMappings(ctx, []string{first.ID, second.ID}, nil, &color); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.GetByID(ctx, second.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Color != color || got.Name != name {
+		t.Fatalf("batch color update changed the wrong fields: %+v", got)
+	}
+
+	rollback := "回滚名称"
+	if _, err := s.UpdateMappings(ctx, []string{first.ID, "missing"}, &rollback, nil); err == nil {
+		t.Fatal("expected a missing id to fail the batch")
+	}
+	got, err = s.GetByID(ctx, first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != name {
+		t.Fatalf("failed batch should roll back, name is %q", got.Name)
+	}
+	if _, err := s.UpdateMappings(ctx, []string{first.ID}, nil, nil); err == nil {
+		t.Fatal("expected an empty update to fail")
+	}
+	if _, err := s.DeleteMappings(ctx, []string{first.ID, "missing"}); err == nil {
+		t.Fatal("expected a missing id to fail the delete batch")
+	}
+	if _, err := s.GetByID(ctx, first.ID); err != nil {
+		t.Fatalf("failed delete batch should roll back: %v", err)
+	}
+
+	deleted, err := s.DeleteMappings(ctx, []string{first.ID, second.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deleted != 2 {
+		t.Fatalf("expected 2 deleted rows, got %d", deleted)
+	}
+	if _, err := s.GetByID(ctx, first.ID); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("deleted mapping should be gone, got %v", err)
+	}
+}
+
 func TestSeedBuiltinIsIdempotent(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()

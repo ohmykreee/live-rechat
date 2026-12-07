@@ -443,18 +443,15 @@ func (s *Store) List(ctx context.Context, filter ListFilter) ([]domain.Mapping, 
 
 // UpdateMapping patches the fields editable in the UI.
 func (s *Store) UpdateMapping(ctx context.Context, id, name, color, template string) (domain.Mapping, error) {
-	name = strings.TrimSpace(name)
-	color = strings.ToUpper(strings.TrimSpace(color))
+	name, err := normalizeMappingName(name)
+	if err != nil {
+		return domain.Mapping{}, err
+	}
+	color, err = normalizeMappingColor(color)
+	if err != nil {
+		return domain.Mapping{}, err
+	}
 	template = strings.TrimSpace(template)
-	if name == "" {
-		return domain.Mapping{}, errors.New("mapping name is empty")
-	}
-	if len([]rune(name)) > 100 {
-		return domain.Mapping{}, errors.New("mapping name exceeds 100 characters")
-	}
-	if !validHexColor(color) {
-		return domain.Mapping{}, errors.New("color must use #RRGGBB")
-	}
 	if template == "" {
 		return domain.Mapping{}, errors.New("display text is empty")
 	}
@@ -474,6 +471,70 @@ func (s *Store) UpdateMapping(ctx context.Context, id, name, color, template str
 	return s.GetByID(ctx, id)
 }
 
+// UpdateMappings applies the same name and/or color to every listed style in
+// one transaction. Templates are left untouched.
+func (s *Store) UpdateMappings(ctx context.Context, ids []string, name, color *string) (int, error) {
+	if len(ids) == 0 {
+		return 0, errors.New("select at least one message style")
+	}
+	sets := make([]string, 0, 3)
+	args := make([]any, 0, 3)
+	if name != nil {
+		value, err := normalizeMappingName(*name)
+		if err != nil {
+			return 0, err
+		}
+		sets = append(sets, "name = ?")
+		args = append(args, value)
+	}
+	if color != nil {
+		value, err := normalizeMappingColor(*color)
+		if err != nil {
+			return 0, err
+		}
+		sets = append(sets, "color = ?")
+		args = append(args, value)
+	}
+	if len(sets) == 0 {
+		return 0, errors.New("provide a name or color to update")
+	}
+	sets = append(sets, "updated_at = ?")
+	args = append(args, formatTime(time.Now().UTC()))
+	query := "UPDATE mappings SET " + strings.Join(sets, ", ") + " WHERE id = ?"
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("save mappings: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	statement, err := tx.PrepareContext(ctx, query)
+	if err != nil {
+		return 0, fmt.Errorf("save mappings: %w", err)
+	}
+	defer func() { _ = statement.Close() }()
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			return 0, errors.New("message style id is empty")
+		}
+		execArgs := make([]any, 0, len(args)+1)
+		execArgs = append(execArgs, args...)
+		execArgs = append(execArgs, id)
+		result, err := statement.ExecContext(ctx, execArgs...)
+		if err != nil {
+			return 0, fmt.Errorf("save mapping: %w", err)
+		}
+		affected, _ := result.RowsAffected()
+		if affected == 0 {
+			return 0, errors.New("mapping not found, it may have been deleted")
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("save mappings: %w", err)
+	}
+	return len(ids), nil
+}
+
 // DeleteMapping removes a row. A later event creates a fresh auto mapping.
 func (s *Store) DeleteMapping(ctx context.Context, id string) error {
 	result, err := s.db.ExecContext(ctx, "DELETE FROM mappings WHERE id = ?", id)
@@ -485,6 +546,55 @@ func (s *Store) DeleteMapping(ctx context.Context, id string) error {
 		return errors.New("mapping not found")
 	}
 	return nil
+}
+
+// DeleteMappings removes every listed style in one transaction.
+func (s *Store) DeleteMappings(ctx context.Context, ids []string) (int, error) {
+	if len(ids) == 0 {
+		return 0, errors.New("select at least one message style")
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("delete mappings: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			return 0, errors.New("message style id is empty")
+		}
+		result, err := tx.ExecContext(ctx, "DELETE FROM mappings WHERE id = ?", id)
+		if err != nil {
+			return 0, fmt.Errorf("delete mapping: %w", err)
+		}
+		affected, _ := result.RowsAffected()
+		if affected == 0 {
+			return 0, errors.New("mapping not found, it may have been deleted")
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("delete mappings: %w", err)
+	}
+	return len(ids), nil
+}
+
+func normalizeMappingName(value string) (string, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return "", errors.New("mapping name is empty")
+	}
+	if len([]rune(value)) > 100 {
+		return "", errors.New("mapping name exceeds 100 characters")
+	}
+	return value, nil
+}
+
+func normalizeMappingColor(value string) (string, error) {
+	value = strings.ToUpper(strings.TrimSpace(value))
+	if !validHexColor(value) {
+		return "", errors.New("color must use #RRGGBB")
+	}
+	return value, nil
 }
 
 type Scanner interface{ Scan(dest ...any) error }

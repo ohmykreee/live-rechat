@@ -174,6 +174,72 @@ func (s *Server) handleDeleteMapping(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
+func (s *Server) handleBatchUpdateMappings(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		IDs   []string `json:"ids"`
+		Name  *string  `json:"name"`
+		Color *string  `json:"color"`
+	}
+	if err := readJSON(w, r, &body, 256<<10); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_json", "invalid message style body")
+		return
+	}
+	ids, err := uniqueMappingIDs(body.IDs)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_ids", err.Error())
+		return
+	}
+	updated, err := s.app.Repo().UpdateMappings(r.Context(), ids, body.Name, body.Color)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "mapping_update_failed", err.Error())
+		return
+	}
+	s.app.InvalidateMappings()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "updated": updated})
+}
+
+func (s *Server) handleBatchDeleteMappings(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		IDs []string `json:"ids"`
+	}
+	if err := readJSON(w, r, &body, 256<<10); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_json", "invalid message style body")
+		return
+	}
+	ids, err := uniqueMappingIDs(body.IDs)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_ids", err.Error())
+		return
+	}
+	deleted, err := s.app.Repo().DeleteMappings(r.Context(), ids)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "mapping_delete_failed", err.Error())
+		return
+	}
+	s.app.InvalidateMappings()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "deleted": deleted})
+}
+
+func uniqueMappingIDs(raw []string) ([]string, error) {
+	ids := make([]string, 0, len(raw))
+	seen := make(map[string]struct{}, len(raw))
+	for _, value := range raw {
+		id := strings.TrimSpace(value)
+		if id == "" {
+			return nil, errors.New("message style id is empty")
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 {
+		return nil, errors.New("select at least one message style")
+	}
+	return ids, nil
+}
+
 func (s *Server) handleRestartSource(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
 	switch id {

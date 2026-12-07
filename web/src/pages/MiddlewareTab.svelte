@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import ListChecks from '@lucide/svelte/icons/list-checks';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+  import Palette from '@lucide/svelte/icons/palette';
   import Pencil from '@lucide/svelte/icons/pencil';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Search from '@lucide/svelte/icons/search';
@@ -12,6 +14,7 @@
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
+  import { Checkbox } from '$lib/components/ui/checkbox';
   import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '$lib/components/ui/dialog';
   import { Input } from '$lib/components/ui/input';
   import { Label } from '$lib/components/ui/label';
@@ -33,6 +36,14 @@
   let kind = $state('all');
   let offset = $state(0);
   const limit = 20;
+
+  let appliedQuery = $state('');
+  let appliedPlatform = $state('');
+  let appliedKind = $state('');
+  let selectedIds = $state<string[]>([]);
+  let allFilterSelected = $state(false);
+  let selectAllBusy = $state(false);
+  const selectedCount = $derived(selectedIds.length);
 
   let editOpen = $state(false);
   let editing = $state<Mapping | null>(null);
@@ -60,6 +71,22 @@
   let deleting = $state<Mapping | null>(null);
   let deleteBusy = $state(false);
 
+  let batchNameOpen = $state(false);
+  let batchName = $state('');
+  let batchNameSaving = $state(false);
+  let batchColorOpen = $state(false);
+  let batchColor = $state('#7DCBFF');
+  let batchColorSaving = $state(false);
+  let batchDeleteOpen = $state(false);
+  let batchDeleteBusy = $state(false);
+
+  const batchNameError = $derived(
+    batchName.trim() === '' ? t('validation.name') : [...batchName.trim()].length > 100 ? t('validation.nameLong') : ''
+  );
+  const batchColorError = $derived(
+    /^#[0-9a-fA-F]{6}$/.test(batchColor.trim()) ? '' : t('validation.mappingColor')
+  );
+
   const page = $derived(Math.floor(offset / limit) + 1);
   const debugIdentity = $derived(
     editing
@@ -75,18 +102,26 @@
   const shownTo = $derived(Math.min(offset + mappings.length, total));
 
   async function load(): Promise<void> {
+    const filters = {
+      q: query.trim(),
+      platform: platform === 'all' ? '' : platform,
+      kind: kind === 'all' ? '' : kind
+    };
     loading = true;
     loadError = '';
     try {
       const response = await api.mappings({
-        platform: platform === 'all' ? '' : platform,
-        kind: kind === 'all' ? '' : kind,
-        q: query.trim(),
+        platform: filters.platform,
+        kind: filters.kind,
+        q: filters.q,
         limit,
         offset
       });
       mappings = response.items;
       total = response.total;
+      appliedQuery = filters.q;
+      appliedPlatform = filters.platform;
+      appliedKind = filters.kind;
     } catch (error) {
       loadError = error instanceof Error ? error.message : String(error);
     } finally {
@@ -96,7 +131,134 @@
 
   function applyFilters(): void {
     offset = 0;
+    clearSelection();
     void load();
+  }
+
+  function clearSelection(): void {
+    selectedIds = [];
+    allFilterSelected = false;
+  }
+
+  function toggleSelection(id: string, checked: boolean): void {
+    if (checked) {
+      if (!selectedIds.includes(id)) selectedIds = [...selectedIds, id];
+      return;
+    }
+    selectedIds = selectedIds.filter((selected) => selected !== id);
+    allFilterSelected = false;
+  }
+
+  function removeFromSelection(id: string): void {
+    selectedIds = selectedIds.filter((selected) => selected !== id);
+    allFilterSelected = false;
+  }
+
+  async function fetchAllFiltered(): Promise<Mapping[]> {
+    const pageSize = 200;
+    const items: Mapping[] = [];
+    for (;;) {
+      const response = await api.mappings({
+        platform: appliedPlatform,
+        kind: appliedKind,
+        q: appliedQuery,
+        limit: pageSize,
+        offset: items.length
+      });
+      items.push(...response.items);
+      if (response.items.length === 0 || items.length >= response.total) return items;
+    }
+  }
+
+  async function toggleSelectAll(): Promise<void> {
+    if (allFilterSelected) {
+      clearSelection();
+      return;
+    }
+    selectAllBusy = true;
+    try {
+      const items = await fetchAllFiltered();
+      selectedIds = items.map((item) => item.id);
+      allFilterSelected = items.length > 0;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      notify('error', `${t('middleware.batchSelectFailed')}：${message}`);
+    } finally {
+      selectAllBusy = false;
+    }
+  }
+
+  function openBatchName(): void {
+    batchName = '';
+    batchNameOpen = true;
+  }
+
+  function openBatchColor(): void {
+    batchColor = mappings.find((mapping) => selectedIds.includes(mapping.id))?.color ?? '#7DCBFF';
+    batchColorOpen = true;
+  }
+
+  async function saveBatchName(): Promise<void> {
+    if (batchNameError !== '') {
+      notify('error', batchNameError);
+      return;
+    }
+    const ids = [...selectedIds];
+    if (ids.length === 0) return;
+    batchNameSaving = true;
+    try {
+      const result = await api.updateMappings(ids, { name: batchName.trim() });
+      batchNameOpen = false;
+      clearSelection();
+      notify('success', t('middleware.batchRenamed', { count: result.updated }));
+      await load();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      notify('error', `${t('middleware.batchUpdateFailed', { count: ids.length })}：${message}`);
+    } finally {
+      batchNameSaving = false;
+    }
+  }
+
+  async function saveBatchColor(): Promise<void> {
+    if (batchColorError !== '') {
+      notify('error', batchColorError);
+      return;
+    }
+    const ids = [...selectedIds];
+    if (ids.length === 0) return;
+    batchColorSaving = true;
+    try {
+      const result = await api.updateMappings(ids, { color: batchColor.trim() });
+      batchColorOpen = false;
+      clearSelection();
+      notify('success', t('middleware.batchRecolored', { count: result.updated }));
+      await load();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      notify('error', `${t('middleware.batchUpdateFailed', { count: ids.length })}：${message}`);
+    } finally {
+      batchColorSaving = false;
+    }
+  }
+
+  async function confirmBatchDelete(): Promise<void> {
+    const ids = [...selectedIds];
+    if (ids.length === 0) return;
+    batchDeleteBusy = true;
+    try {
+      const result = await api.deleteMappings(ids);
+      batchDeleteOpen = false;
+      clearSelection();
+      notify('success', t('middleware.batchDeleted', { count: result.deleted }));
+      await load();
+    } catch (error) {
+      batchDeleteOpen = false;
+      const message = error instanceof Error ? error.message : String(error);
+      notify('error', `${t('middleware.batchDeleteFailed', { count: ids.length })}：${message}`);
+    } finally {
+      batchDeleteBusy = false;
+    }
   }
 
   function openEdit(mapping: Mapping): void {
@@ -137,6 +299,7 @@
     deleteBusy = true;
     try {
       await api.deleteMapping(deleting.id);
+      removeFromSelection(deleting.id);
       deleteOpen = false;
       notify('success', t('middleware.mappingDeleted'));
       await load();
@@ -207,6 +370,45 @@
           {#if loading}<LoaderCircle class="size-4 animate-spin" />{:else}<RefreshCw class="size-4" />{/if}
         </Button>
       </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          class="gap-1.5"
+          disabled={selectAllBusy || (total === 0 && !allFilterSelected)}
+          title={allFilterSelected ? t('middleware.batchClearSelection') : t('middleware.batchSelectAllHint')}
+          onclick={() => void toggleSelectAll()}
+        >
+          {#if selectAllBusy}
+            <LoaderCircle class="size-3.5 animate-spin" />
+          {:else}
+            <ListChecks class="size-3.5" />
+          {/if}
+          {allFilterSelected ? t('middleware.batchClearSelection') : t('middleware.batchSelectAll')}
+        </Button>
+        {#if selectedCount > 0}
+          <span class="text-xs text-muted-foreground">{t('middleware.batchSelected', { count: selectedCount })}</span>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <Button variant="outline" size="sm" onclick={openBatchName}>
+              <Pencil class="size-3.5" />
+              {t('middleware.batchRename')}
+            </Button>
+            <Button variant="outline" size="sm" onclick={openBatchColor}>
+              <Palette class="size-3.5" />
+              {t('middleware.batchColor')}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              class="text-muted-foreground hover:text-destructive"
+              onclick={() => (batchDeleteOpen = true)}
+            >
+              <Trash2 class="size-3.5" />
+              {t('middleware.batchDelete')}
+            </Button>
+          </div>
+        {/if}
+      </div>
     </CardHeader>
     <CardContent class="space-y-2">
       {#if loading && mappings.length === 0}
@@ -224,6 +426,11 @@
         <div class="divide-y rounded-lg border">
           {#each mappings as mapping (mapping.id)}
             <div class="flex flex-wrap items-center gap-3 px-3 py-2.5">
+              <Checkbox
+                checked={selectedIds.includes(mapping.id)}
+                onCheckedChange={(checked) => toggleSelection(mapping.id, checked === true)}
+                aria-label={t('middleware.mappingSelect', { name: mapping.name })}
+              />
               <span class="size-2.5 shrink-0 rounded-full" style={`background-color: ${mapping.color}`}></span>
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-2">
@@ -408,6 +615,104 @@
       <Button variant="outline" size="sm" onclick={() => (deleteOpen = false)}>{t('common.cancel')}</Button>
       <Button variant="destructive" size="sm" disabled={deleteBusy} onclick={() => void confirmDelete()}>
         {#if deleteBusy}<LoaderCircle class="size-3.5 animate-spin" />{/if}
+        {t('middleware.mappingDeleteConfirm')}
+      </Button>
+    </DialogFooter>
+  </DialogContent>
+</Dialog>
+
+<Dialog bind:open={batchNameOpen}>
+  <DialogContent>
+    <DialogHeader>
+      <DialogTitle>{t('middleware.batchRenameTitle')}</DialogTitle>
+      <DialogDescription>{t('middleware.batchRenameDescription', { count: selectedCount })}</DialogDescription>
+    </DialogHeader>
+    <div class="space-y-2">
+      <Label for="batch-mapping-name">{t('middleware.mappingName')}</Label>
+      <Input
+        id="batch-mapping-name"
+        bind:value={batchName}
+        placeholder={t('middleware.mappingNamePlaceholder')}
+        aria-invalid={batchNameError !== ''}
+      />
+      {#if batchNameError}
+        <p class="text-xs text-destructive">{batchNameError}</p>
+      {/if}
+      <p class="text-xs text-muted-foreground">{t('middleware.batchRenameHint')}</p>
+    </div>
+    <DialogFooter>
+      <Button variant="outline" size="sm" onclick={() => (batchNameOpen = false)}>{t('common.cancel')}</Button>
+      <Button
+        size="sm"
+        disabled={batchNameSaving || batchNameError !== '' || selectedCount === 0}
+        onclick={() => void saveBatchName()}
+      >
+        {#if batchNameSaving}<LoaderCircle class="size-3.5 animate-spin" />{/if}
+        {t('common.save')}
+      </Button>
+    </DialogFooter>
+  </DialogContent>
+</Dialog>
+
+<Dialog bind:open={batchColorOpen}>
+  <DialogContent>
+    <DialogHeader>
+      <DialogTitle>{t('middleware.batchColorTitle')}</DialogTitle>
+      <DialogDescription>{t('middleware.batchColorDescription', { count: selectedCount })}</DialogDescription>
+    </DialogHeader>
+    <div class="space-y-4">
+      <div class="grid gap-3 sm:grid-cols-[96px_1fr]">
+        <div class="space-y-2">
+          <Label for="batch-mapping-color">{t('middleware.mappingColor')}</Label>
+          <input
+            id="batch-mapping-color"
+            type="color"
+            bind:value={batchColor}
+            class="h-9 w-full cursor-pointer rounded-md border bg-transparent p-1"
+            class:border-destructive={batchColorError !== ''}
+          />
+        </div>
+        <div class="space-y-2">
+          <Label for="batch-mapping-hex">{t('middleware.mappingColorHex')}</Label>
+          <Input
+            id="batch-mapping-hex"
+            bind:value={batchColor}
+            class="font-mono uppercase"
+            aria-invalid={batchColorError !== ''}
+          />
+        </div>
+      </div>
+      {#if batchColorError}
+        <p class="text-xs text-destructive">{batchColorError}</p>
+      {:else}
+        <p class="text-xs text-muted-foreground">{t('middleware.mappingColorHint')}</p>
+      {/if}
+      <p class="text-xs text-muted-foreground">{t('middleware.batchColorHint')}</p>
+    </div>
+    <DialogFooter>
+      <Button variant="outline" size="sm" onclick={() => (batchColorOpen = false)}>{t('common.cancel')}</Button>
+      <Button
+        size="sm"
+        disabled={batchColorSaving || batchColorError !== '' || selectedCount === 0}
+        onclick={() => void saveBatchColor()}
+      >
+        {#if batchColorSaving}<LoaderCircle class="size-3.5 animate-spin" />{/if}
+        {t('common.save')}
+      </Button>
+    </DialogFooter>
+  </DialogContent>
+</Dialog>
+
+<Dialog bind:open={batchDeleteOpen}>
+  <DialogContent>
+    <DialogHeader>
+      <DialogTitle>{t('middleware.batchDeleteTitle')}</DialogTitle>
+      <DialogDescription>{t('middleware.batchDeleteDescription', { count: selectedCount })}</DialogDescription>
+    </DialogHeader>
+    <DialogFooter>
+      <Button variant="outline" size="sm" onclick={() => (batchDeleteOpen = false)}>{t('common.cancel')}</Button>
+      <Button variant="destructive" size="sm" disabled={batchDeleteBusy || selectedCount === 0} onclick={() => void confirmBatchDelete()}>
+        {#if batchDeleteBusy}<LoaderCircle class="size-3.5 animate-spin" />{/if}
         {t('middleware.mappingDeleteConfirm')}
       </Button>
     </DialogFooter>

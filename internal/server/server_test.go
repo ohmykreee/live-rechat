@@ -3,7 +3,9 @@ package server
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -22,6 +24,7 @@ import (
 	"github.com/ohmykreee/live-rechat/internal/app"
 	"github.com/ohmykreee/live-rechat/internal/config"
 	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/store"
 	"github.com/ohmykreee/live-rechat/internal/update"
 	"github.com/ohmykreee/live-rechat/internal/version"
 )
@@ -93,6 +96,106 @@ func postJSON(t *testing.T, target string, body any, output any) {
 		if err := json.NewDecoder(response.Body).Decode(output); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func doJSON(t *testing.T, method, target string, body any, output any) {
+	t.Helper()
+	raw, _ := json.Marshal(body)
+	request, err := http.NewRequest(method, target, bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		data, _ := io.ReadAll(response.Body)
+		t.Fatalf("%s %s: status %d body %s", method, target, response.StatusCode, data)
+	}
+	if output != nil {
+		if err := json.NewDecoder(response.Body).Decode(output); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestBatchMappingUpdateAndDelete(t *testing.T) {
+	ts, application := newTestServer(t)
+	ctx := context.Background()
+	first, _, err := application.Repo().EnsureMapping(ctx, store.MappingInput{
+		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "batch-a", Descriptor: "礼物 A", Language: "zh-Hans",
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, _, err := application.Repo().EnsureMapping(ctx, store.MappingInput{
+		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "batch-b", Descriptor: "礼物 B", Language: "zh-Hans",
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	doJSON(t, http.MethodPatch, ts.URL+"/api/mappings/"+first.ID, map[string]any{
+		"name":          "单条名称",
+		"color":         first.Color,
+		"text_template": first.TextTemplate,
+	}, nil)
+	got, err := application.Repo().GetByID(ctx, first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "单条名称" {
+		t.Fatalf("single mapping update should keep working, got %q", got.Name)
+	}
+
+	var updated struct {
+		OK      bool `json:"ok"`
+		Updated int  `json:"updated"`
+	}
+	doJSON(t, http.MethodPatch, ts.URL+"/api/mappings", map[string]any{
+		"ids":   []string{first.ID, second.ID},
+		"name":  "批量名称",
+		"color": "#123456",
+	}, &updated)
+	if !updated.OK || updated.Updated != 2 {
+		t.Fatalf("unexpected batch update response: %+v", updated)
+	}
+	got, err = application.Repo().GetByID(ctx, first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "批量名称" || got.Color != "#123456" || got.TextTemplate != first.TextTemplate {
+		t.Fatalf("batch update changed the wrong fields: %+v", got)
+	}
+
+	var deleted struct {
+		OK      bool `json:"ok"`
+		Deleted int  `json:"deleted"`
+	}
+	doJSON(t, http.MethodDelete, ts.URL+"/api/mappings", map[string]any{
+		"ids": []string{first.ID, second.ID},
+	}, &deleted)
+	if !deleted.OK || deleted.Deleted != 2 {
+		t.Fatalf("unexpected batch delete response: %+v", deleted)
+	}
+	if _, err := application.Repo().GetByID(ctx, first.ID); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("deleted mapping should be gone, got %v", err)
+	}
+
+	raw, _ := json.Marshal(map[string]any{"ids": []string{}})
+	request, _ := http.NewRequest(http.MethodPatch, ts.URL+"/api/mappings", bytes.NewReader(raw))
+	request.Header.Set("Content-Type", "application/json")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusBadRequest {
+		t.Fatalf("empty batch should be rejected, got status %d", response.StatusCode)
 	}
 }
 

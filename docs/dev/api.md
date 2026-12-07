@@ -20,6 +20,8 @@
 | POST | `/api/update/check` | 立即检查 GitHub 最新 release，返回版本检查结果 |
 | GET | `/api/mappings` | 样式列表；支持 `platform`、`kind`、`q`、`limit`、`offset`、`include_demo` |
 | GET | `/api/mappings/stats` | 按消息类型统计样式数量；返回 `{kinds, total}`，不含 `demo` |
+| PATCH | `/api/mappings` | 批量修改选中样式的名称和/或颜色，单事务 |
+| DELETE | `/api/mappings` | 批量删除选中样式，单事务 |
 | PATCH | `/api/mappings/{id}` | 修改名称、颜色和消息模板 |
 | DELETE | `/api/mappings/{id}` | 删除样式；之后收到同类事件会重新生成 |
 | POST | `/api/sources/{id}/restart` | 重启一个输入层（`bilibili`、`kuaishou`、`youtube`、`twitch`、`demo`） |
@@ -37,9 +39,11 @@
 
 `GET /api/mappings` 默认排除 `demo` 平台；显式传 `include_demo=true` 或 `platform=demo` 时才返回。`limit` 默认 100，合法范围为 1–500；超出范围时回到默认值。`GET /api/mappings/stats` 总是不含 `demo`，`total` 为各类型数量之和。
 
+`PATCH /api/mappings` 接受 `{ids, name?, color?}`；`name` 与 `color` 至少提供一个，只改给出的字段，消息模板保持不变，`ids` 按去重后的顺序处理。`DELETE /api/mappings` 接受 `{ids}`。两个接口都在一个事务里完成；任一样式不存在时整批回滚并返回 400。成功时分别返回 `{ok, updated}` 与 `{ok, deleted}`，计数为实际传入的去重 ID 数。
+
 ### 请求与响应
 
-- 带请求体的写接口使用 JSON。`PUT /api/config` 上限 2 MiB；样式编辑 64 KiB；测试、登录和演示接口 16 KiB。配置、样式、测试和登录接口会拒绝未知字段；保存配置不会接受旧页面拼出的多余字段。
+- 带请求体的写接口使用 JSON。`PUT /api/config` 上限 2 MiB；单条样式编辑 64 KiB，批量样式接口 256 KiB；测试、登录和演示接口 16 KiB。配置、样式、测试和登录接口会拒绝未知字段；保存配置不会接受旧页面拼出的多余字段。
 - 写接口检查 `Origin`：存在且与 `Host` 不同源时返回 403；没有 `Origin` 的请求放行。这是给非浏览器调用方的兼容口，不是完整的 CSRF 防护。
 - JSON 响应为 `{...}`；失败响应为 `{error: {code, message}}`，`message` 用英文，且必须能指导用户下一步操作。
 - API 和 `/ws` 响应带 `Cache-Control: no-store`。

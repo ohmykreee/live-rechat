@@ -7,7 +7,7 @@
 ## 技术栈与目录
 
 - Svelte 5 runes、TypeScript 6、Vite 8、Tailwind CSS 4。
-- UI 组件使用 shadcn-svelte 生成并维护的 Button、Card、Dialog、Input、Label、Select、Separator、Switch、Tabs、Textarea、Badge；不要手写另一套按钮或卡片视觉。
+- UI 组件使用 shadcn-svelte 生成并维护的 Button、Card、Checkbox、Dialog、Input、Label、Select、Separator、Switch、Tabs、Textarea、Badge；不要手写另一套按钮或卡片视觉。
 - 图标统一使用 `@lucide/svelte`；哔哩哔哩、快手、YouTube、Twitch 品牌标识使用 `simple-icons`。
 - 主题以 shadcn 的 Mira / Mist / Emerald 预设为基线，主色为克制的绿色；不加入发光、玻璃拟态或装饰性渐变卡片。
 
@@ -45,7 +45,7 @@ Vite 以 `index.html` 和 `overlay.html` 两个 HTML 入口构建：控制台只
 
 1. **总览**：系统总览与赞助名单。系统总览用一行三栏展示平台连接（名称、连接方式、状态，以及最近消息、错误和警告）、六种消息类型各自的样式数量、网页弹幕 / VRChat 互动 / Webhook 推送的开关。平台连接信息只在这里展示，直播平台页不再重复。平台状态和消费者开关使用同一种文字状态胶囊，不带图标。
 2. **直播平台**：哔哩哔哩 / 快手 / YouTube / Twitch。每个平台独占一个标签内容，平台名后的圆点显示当前连接状态。
-3. **消息样式**：样式列表与“消息处理”设置。列表每页 20 条，使用列表下方的分页控件翻页。
+3. **消息样式**：样式列表与“消息处理”设置。列表每页 20 条，使用列表下方的分页控件翻页。每行带复选框；列表上方搜索和筛选控件下方的“全选”按当前搜索、平台和类型选择全部结果，不受分页限制，选中后同一行显示批量修改名称、修改颜色和删除。批量修改只改名称或颜色，保留消息模板；批量删除需要确认。两者分别调用 `PATCH /api/mappings` 和 `DELETE /api/mappings`，整批成功或失败；成功后清空选择并刷新当前页，失败时保留选择供重试。
 4. **显示与互动**：网页弹幕 / VRChat 互动 / Webhook 推送。每个消费层独占一个标签内容，标签名后的圆点显示开关状态。
 5. **设置**：运行设置 / 连接设置 / 浏览器自动化 / 系统诊断。系统诊断标签内先显示运行状态，再显示文件位置；进入该标签时自动刷新一次诊断信息。
 

@@ -90,6 +90,16 @@ export const api = {
     }),
   deleteMapping: (id: string) =>
     request<{ ok: boolean }>(`/api/mappings/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  updateMappings: (ids: string[], patch: { name?: string; color?: string }) =>
+    request<{ ok: boolean; updated: number }>('/api/mappings', {
+      method: 'PATCH',
+      body: JSON.stringify({ ids, ...patch })
+    }),
+  deleteMappings: (ids: string[]) =>
+    request<{ ok: boolean; deleted: number }>('/api/mappings', {
+      method: 'DELETE',
+      body: JSON.stringify({ ids })
+    }),
   restartSource: (id: string) =>
     request<unknown>(`/api/sources/${encodeURIComponent(id)}/restart`, { method: 'POST' }),
   openKuaishouCompanion: () =>
