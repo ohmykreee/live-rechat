@@ -140,9 +140,11 @@ node scripts/make-icon.mjs
 - `pnpm install --frozen-lockfile`、`pnpm check`、`pnpm build`；
 - `go vet ./...`、`go test ./...`。
 
-`build.yml` 在推送到 `main` 或手动运行时执行 `checks`，再为六个目标各构建一个压缩包并上传 artifact。`release.yml` 在创建 release 或手动运行时执行相同的门禁和构建，并在 release 事件中把六个压缩包附加到该 release。两个工作流都使用 `fetch-depth: 0`，否则标签信息缺失，正式版会被误判为 nightly。
+`build.yml` 在推送到 `main` 或手动运行时执行 `checks`，再为六个目标各构建一个压缩包并上传 artifact。两个工作流都使用 `fetch-depth: 0`，否则标签信息缺失，正式版会被误判为 nightly。
 
-`release.yml` 在 `attach` 之后还有 `image` 任务，只在 release 事件运行：用 buildx 构建 `linux/amd64` 与 `linux/arm64`，推到 `ghcr.io/<仓库>`，标签为 release 的版本标签和 `latest`（两个标签指向同一个 manifest list）。推送使用 `GITHUB_TOKEN`，任务权限为 `packages: write`。手动运行的 release 工作流没有 release 标签，因此不推送镜像。首次推送创建的容器包默认私有；要让匿名用户拉取，需要在包的设置里改为 public。
+`release.yml` 在推送 `v*.*.*` 标签时运行：先执行 `checks`，再由 `portable` 矩阵构建并 attest 每个压缩包，最后由 `draft` 任务创建 **draft release**，附上六个压缩包和包含各包 attestation 链接的正文。正文预留 changelog 占位、到上一个标签的 Full Changelog 链接；在 GitHub 上手动发布 draft 时再由 Release Immutability 锁定该版本。`portable` 任务需要 `id-token: write` 与 `attestations: write`，attestation 保存在 GitHub 的 attestation 存储中，可用 `gh attestation verify <压缩包> --repo ohmykreee/live-rechat` 校验。
+
+`release.yml` 还监听 `release: published`：draft 发布后，`image` 任务才构建 `linux/amd64` 与 `linux/arm64` 镜像并推到 `ghcr.io/<仓库>`，标签为 release 的版本标签和 `latest`（两个标签指向同一个 manifest list）。这样 `latest` 不会在 draft 阶段提前移动。推送使用 `GITHUB_TOKEN`，任务权限为 `packages: write`。首次推送创建的容器包默认私有；要让匿名用户拉取，需要在包的设置里改为 public。
 
 ## 生成物
 

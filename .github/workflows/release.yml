@@ -1,37 +1,39 @@
-# Publishing a release: build the portable archives, attach them to that
-# release, and push the matching container image to GHCR.
-#
-# Triggered by `release: created` -- publishing a release is the act that says
-# "these artifacts are the release". `build.yml` covers the push-to-main case
-# and stops at the artifact; this one is the only place that writes to a
-# release or publishes a container image.
+# Publishing a release: pushing a version tag builds and signs the portable
+# archives, then creates a draft release with those archives and their
+# attestation links. Publishing the draft is a separate, manual step so the
+# changelog can be reviewed before release immutability locks the assets.
 #
 # The matrix and the build step are identical to `build.yml`: every target is
 # cross-compiled on Ubuntu, macOS included (see the header there), and
 # `scripts/build-ci.sh` produces the same payload. Each `portable` job signs a
-# build provenance attestation for its archive. The gate is the same
-# `checks.yml` file. After the archives are attached, the last job builds the
-# multi-arch container image from `Dockerfile` and pushes it to GHCR.
+# build provenance attestation for its archive before uploading it.
+#
+# `release: published` is the second trigger: it publishes the matching
+# multi-arch container image to GHCR once the draft is actually published. This
+# keeps `latest` from moving before the release is public.
 name: Release
 
 on:
+  push:
+    tags:
+      - 'v*.*.*'
   release:
-    types: [created]
-  workflow_dispatch:
+    types: [published]
 
 permissions:
-  # Required for softprops/action-gh-release to upload assets to the release
-  # the event carries.
+  # Required to create the draft release and upload its assets.
   contents: write
 
 jobs:
   checks:
     name: checks
+    if: github.event_name == 'push'
     uses: ./.github/workflows/checks.yml
 
   portable:
     name: portable (${{ matrix.goos }}-${{ matrix.goarch }})
     needs: checks
+    if: github.event_name == 'push'
     strategy:
       fail-fast: false
       matrix:
@@ -60,7 +62,7 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@master
         with:
-          # The release tag is what makes `git describe --exact-match` produce a
+          # The tag is what makes `git describe --exact-match` produce a
           # release build with the tag as its version.
           fetch-depth: 0
 
@@ -88,28 +90,48 @@ jobs:
       # attestation store; users verify the downloaded asset with
       # `gh attestation verify <archive> --repo <owner>/<repo>`.
       - name: Attest the release archive
+        id: attest
         uses: actions/attest@v4
         with:
           subject-path: dist/live-rechat-${{ matrix.goos }}-${{ matrix.goarch }}-*.*
+
+      # The draft job needs both the file name and its attestation URL. Matrix
+      # jobs cannot expose outputs reliably, so this travels as a small text
+      # file inside the same artifact as the archive.
+      - name: Record the attestation URL
+        run: |
+          for archive in dist/live-rechat-${{ matrix.goos }}-${{ matrix.goarch }}-*.*; do
+            printf '%s\t%s\n' "$(basename "$archive")" "${{ steps.attest.outputs.attestation-url }}" \
+              > "dist/attestation-${{ matrix.goos }}-${{ matrix.goarch }}.txt"
+          done
 
       - name: Upload the build
         uses: actions/upload-artifact@v7
         with:
           name: live-rechat-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: dist/live-rechat-${{ matrix.goos }}-${{ matrix.goarch }}-*.*
+          path: |
+            dist/live-rechat-${{ matrix.goos }}-${{ matrix.goarch }}-*.*
+            dist/attestation-${{ matrix.goos }}-${{ matrix.goarch }}.txt
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
 
-  # The job that makes the archives differ from `build.yml`. It runs on both
-  # triggers so a manual run still proves all six archives were produced and
-  # collected; only the upload itself is reserved for a real release event,
-  # because a dispatch carries no release to attach to.
-  attach:
-    name: attach to release
+  # Runs once every archive is built and attested. The release starts as a
+  # draft: the changelog placeholder is edited in the GitHub UI, then publishing
+  # it is what makes the immutable release and triggers the image job below.
+  draft:
+    name: draft release
     needs: portable
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
+      # Needed only to resolve the previous tag for the compare link.
+      - name: Checkout repo
+        uses: actions/checkout@master
+        with:
+          fetch-depth: 0
+
       # One download step for all six archives, so they are attached in a
       # single release update instead of six racing ones.
       - name: Download the portable artifacts
@@ -122,24 +144,63 @@ jobs:
       - name: List what will be attached
         run: ls -lh dist
 
-      - name: Attach to release
-        if: github.event_name == 'release'
+      - name: Resolve the previous tag
+        id: meta
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          previous="$(git describe --tags --abbrev=0 --match 'v*' "${tag}^" 2>/dev/null || true)"
+          if [[ -z "$previous" ]]; then
+            previous="$(git rev-list --max-parents=0 HEAD | tail -n1)"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+
+      - name: Generate the draft body
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          PREVIOUS_TAG: ${{ steps.meta.outputs.previous }}
+        run: |
+          {
+            echo "- <Edit your changelog here>"
+            echo
+            echo "**Full Changelog**: https://github.com/${GITHUB_REPOSITORY}/compare/${PREVIOUS_TAG}...${TAG}"
+            echo
+            echo "---"
+            echo "Attestation:"
+            for target in windows-amd64 windows-arm64 linux-amd64 linux-arm64 macos-amd64 macos-arm64; do
+              meta="dist/attestation-${target}.txt"
+              if [[ ! -f "$meta" ]]; then
+                echo "missing attestation metadata: $meta" >&2
+                exit 1
+              fi
+              IFS=$'\t' read -r asset url < "$meta"
+              if [[ -z "$asset" || -z "$url" ]]; then
+                echo "empty attestation metadata: $meta" >&2
+                exit 1
+              fi
+              echo "- ${asset}: ${url}"
+            done
+          } > release-body.md
+          cat release-body.md
+
+      - name: Create the draft release
         uses: softprops/action-gh-release@v3
         with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: ${{ steps.meta.outputs.tag }}
+          body_path: release-body.md
+          draft: true
           files: |
             dist/*.zip
             dist/*.tar.gz
           # A missing archive means a target silently produced nothing: fail
-          # rather than publish a release that is missing one of the six.
+          # rather than publish a draft that is missing one of the six.
           fail_on_unmatched_files: true
 
-  # The archives and the container image are published from the same tag, so
-  # the image build waits for `attach`: a release missing an archive never
-  # publishes a container image either. A manual dispatch carries no release
-  # tag to name the image with, so only the release event pushes it.
+  # The image is published only after the draft is published, so `latest` never
+  # points at a release that is still waiting in the draft state.
   image:
     name: publish container image
-    needs: attach
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -151,6 +212,9 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@master
         with:
+          # The release tag names the image and is also the version baked into
+          # the binary; check out that exact tag rather than the default branch.
+          ref: ${{ github.event.release.tag_name }}
           fetch-depth: 0
 
       # The release tag names the image and is also the version baked into the
