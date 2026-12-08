@@ -150,7 +150,7 @@ The program does not fabricate messages a platform does not provide. Limits for 
 
 The program looks for `config.toml` next to the executable, then in the current directory; if neither exists, it creates one next to the executable. The Settings page shows the actual paths.
 
-If a configuration key is misspelled or left over from an older version, the program lists the keys and exits. Delete or fix them and restart.
+If a configuration key is misspelled, left over from an older version, or a number is out of range, the program lists the problems and exits. Remove or fix them and restart.
 
 Changing the listen address, port, HTTPS, certificate, trusted reverse proxy or log output requires a restart; all other settings apply as soon as you save. Items that need a restart are marked "Restart required".
 

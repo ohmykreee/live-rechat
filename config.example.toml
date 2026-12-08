@@ -94,9 +94,9 @@ access_token = ""
 refresh_token = ""
 
 [middleware]
-# 多平台消息同时到达时，等待多久再按时间排序（毫秒）。
+# 多平台消息同时到达时，等待多久再按时间排序（毫秒，0–5000）。
 reorder_window_ms = 30
-# 保存最近多少条消息。开启下面的队列持久化时，磁盘上也只保留这么多条。
+# 保存最近多少条消息（1–50000）。开启下面的队列持久化时，磁盘上也只保留这么多条。
 history_size = 200
 # 把已匹配的消息队列写入数据库所在目录下的 persist 文件夹，程序崩溃或重启后
 # 弹幕层仍能显示最近的消息。设置页没有这个开关；也可以用环境变量
@@ -111,12 +111,14 @@ persist_queue_fsync_ms = 1000
 enabled = true
 # auto 跟随打开弹幕层时的浏览器设置；light / dark 固定主题。
 theme = "auto"
+# 弹幕层同时显示的消息上限（1–1000）。
 max_messages = 60
 show_present = true
-# 观众最后一次出现后，超过这个秒数就从在场名单移除。
+# 观众最后一次出现后，超过这个秒数就从在场名单移除（1–86400）。
 present_ttl_seconds = 900
-# 在场名单最多保留的人数，超出时优先保留最近出现的人。
+# 在场名单最多保留的人数（1–1000），超出时优先保留最近出现的人。
 present_limit = 50
+# 弹幕层文字大小（像素，1–64）。
 font_size = 18
 animation = true
 compact = false
@@ -179,6 +181,7 @@ max_amount = 0
 [consumers.osc]
 enabled = false
 host = "127.0.0.1"
+# OSC 目标端口（1–65535）。
 port = 9000
 address_prefix = "/avatar/parameters/"
 # 示例规则：收到任意平台的礼物时，把 GiftTrigger 设为 true，1 秒后恢复为 false。
@@ -198,6 +201,7 @@ value_type = "bool"
 value = "true"
 min_amount = 0
 max_amount = 0
+# 触发后过多少毫秒恢复为 reset_value（0–3600000）；0 表示不恢复。
 reset_after_ms = 1000
 reset_value = "false"
 
@@ -225,5 +229,7 @@ url = "https://example.com/live-rechat/webhook"
 [browser]
 # 留空时优先使用默认浏览器，其次 Chrome、Edge。
 executable = ""
+# 登录等待时间（毫秒，1–3600000）；超时后可重试。
 login_timeout_ms = 120000
+# 登录浏览器优先使用的调试端口（1–65535）；被占用时自动换一个。
 debug_port = 9333

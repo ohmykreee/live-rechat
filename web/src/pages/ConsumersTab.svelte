@@ -797,8 +797,8 @@
                   <Input
                     id="web-max"
                     type="number"
-                    min="5"
-                    max="500"
+                    min="1"
+                    max="1000"
                     step="1"
                     bind:value={config.consumers.web.max_messages}
                     onblur={() => {
@@ -813,8 +813,8 @@
                   <Input
                     id="web-font"
                     type="number"
-                    min="10"
-                    max="48"
+                    min="1"
+                    max="64"
                     step="1"
                     bind:value={config.consumers.web.font_size}
                     onblur={() => {
@@ -843,7 +843,7 @@
                   <Input
                     id="web-present-ttl"
                     type="number"
-                    min="30"
+                    min="1"
                     max="86400"
                     step="1"
                     bind:value={config.consumers.web.present_ttl_seconds}
@@ -860,7 +860,7 @@
                     id="web-present-limit"
                     type="number"
                     min="1"
-                    max="500"
+                    max="1000"
                     step="1"
                     bind:value={config.consumers.web.present_limit}
                     onblur={() => {

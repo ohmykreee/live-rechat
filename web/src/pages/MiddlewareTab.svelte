@@ -530,7 +530,7 @@
             id="reorder-window"
             type="number"
             min="0"
-            max="2000"
+            max="5000"
             step="1"
             bind:value={config.middleware.reorder_window_ms}
             onblur={() => {
@@ -545,8 +545,8 @@
           <Input
             id="history-size"
             type="number"
-            min="10"
-            max="5000"
+            min="1"
+            max="50000"
             step="1"
             bind:value={config.middleware.history_size}
             onblur={() => {

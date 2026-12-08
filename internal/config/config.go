@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,6 +37,19 @@ const (
 	// operating system cache before it is flushed to disk.
 	PersistQueueFsyncDefaultMS = 1000
 	PersistQueueFsyncMaxMS     = 60000
+
+	// Integer setting bounds. They reject typos and keep the millisecond or
+	// second values they feed from overflowing time.Duration, and keep queue
+	// sizes from reserving unreasonable amounts of memory.
+	reorderWindowMSMax     = 5000
+	historySizeMax         = 50000
+	maxMessagesMax         = 1000
+	presenceTTLSecondsMax  = 86400
+	presentLimitMax        = 1000
+	fontSizeMax            = 64
+	demoIntervalSecondsMax = 3600
+	oscResetAfterMSMax     = 3600000
+	loginTimeoutMSMax      = 3600000
 )
 
 // Config is the complete on-disk and runtime configuration.
@@ -958,6 +972,17 @@ func validRuleValue(valueType, raw string) bool {
 	}
 }
 
+// finiteAmounts reports whether every amount is a regular number. TOML accepts
+// nan and inf, which pass the range checks while making a rule never match.
+func finiteAmounts(values ...float64) bool {
+	for _, value := range values {
+		if math.IsNaN(value) || math.IsInf(value, 0) {
+			return false
+		}
+	}
+	return true
+}
+
 // Validate returns actionable configuration errors.
 func (c Config) Validate() error {
 	var problems []string
@@ -1007,6 +1032,44 @@ func (c Config) Validate() error {
 	if c.Middleware.PersistQueueFsyncMS < 0 || c.Middleware.PersistQueueFsyncMS > PersistQueueFsyncMaxMS {
 		problems = append(problems, fmt.Sprintf("persist_queue_fsync_ms must be between 0 and %d", PersistQueueFsyncMaxMS))
 	}
+	if c.Middleware.ReorderWindowMS < 0 || c.Middleware.ReorderWindowMS > reorderWindowMSMax {
+		problems = append(problems, fmt.Sprintf("reorder_window_ms must be between 0 and %d", reorderWindowMSMax))
+	}
+	if c.Middleware.HistorySize < 1 || c.Middleware.HistorySize > historySizeMax {
+		problems = append(problems, fmt.Sprintf("history_size must be between 1 and %d", historySizeMax))
+	}
+	if c.Consumers.Web.MaxMessages < 1 || c.Consumers.Web.MaxMessages > maxMessagesMax {
+		problems = append(problems, fmt.Sprintf("max_messages must be between 1 and %d", maxMessagesMax))
+	}
+	if c.Consumers.Web.PresentTTLSeconds < 1 || c.Consumers.Web.PresentTTLSeconds > presenceTTLSecondsMax {
+		problems = append(problems, fmt.Sprintf("present_ttl_seconds must be between 1 and %d", presenceTTLSecondsMax))
+	}
+	if c.Consumers.Web.PresentLimit < 1 || c.Consumers.Web.PresentLimit > presentLimitMax {
+		problems = append(problems, fmt.Sprintf("present_limit must be between 1 and %d", presentLimitMax))
+	}
+	if c.Consumers.Web.FontSize < 1 || c.Consumers.Web.FontSize > fontSizeMax {
+		problems = append(problems, fmt.Sprintf("font_size must be between 1 and %d", fontSizeMax))
+	}
+	for platform, kinds := range c.Consumers.Web.Filters {
+		if !slices.Contains(domain.AllPlatforms, platform) {
+			problems = append(problems, fmt.Sprintf("overlay filters contain an unknown platform %q", platform))
+			continue
+		}
+		for kind := range kinds {
+			if !slices.Contains(domain.AllKinds, domain.Kind(kind)) {
+				problems = append(problems, fmt.Sprintf("overlay filters contain an unknown message kind %q", kind))
+			}
+		}
+	}
+	if c.Sources.Demo.IntervalSeconds < 1 || c.Sources.Demo.IntervalSeconds > demoIntervalSecondsMax {
+		problems = append(problems, fmt.Sprintf("demo interval must be between 1 and %d seconds", demoIntervalSecondsMax))
+	}
+	if c.Browser.LoginTimeoutMS < 1 || c.Browser.LoginTimeoutMS > loginTimeoutMSMax {
+		problems = append(problems, fmt.Sprintf("login_timeout_ms must be between 1 and %d", loginTimeoutMSMax))
+	}
+	if c.Browser.DebugPort < 1 || c.Browser.DebugPort > 65535 {
+		problems = append(problems, "browser debug_port must be between 1 and 65535")
+	}
 	certFileSet := strings.TrimSpace(c.Server.TLSCertFile) != ""
 	keyFileSet := strings.TrimSpace(c.Server.TLSKeyFile) != ""
 	certPEMSet := strings.TrimSpace(c.Server.TLSCertPEM) != ""
@@ -1030,10 +1093,10 @@ func (c Config) Validate() error {
 		}
 	}
 	bili := c.Sources.Bilibili
+	if bili.Method != "web" && bili.Method != "official" {
+		problems = append(problems, "set the Bilibili method to web or official")
+	}
 	if bili.Enabled {
-		if bili.Method != "web" && bili.Method != "official" {
-			problems = append(problems, "set the Bilibili method to web or official")
-		}
 		if bili.Method == "web" && strings.TrimSpace(bili.RoomID) == "" {
 			problems = append(problems, "enter a room id before enabling Bilibili web mode")
 		}
@@ -1047,10 +1110,10 @@ func (c Config) Validate() error {
 		}
 	}
 	kuaishou := c.Sources.Kuaishou
+	if kuaishou.Method != "web" && kuaishou.Method != "companion" && kuaishou.Method != "relay" {
+		problems = append(problems, "set the Kuaishou method to web, companion or relay")
+	}
 	if kuaishou.Enabled {
-		if kuaishou.Method != "web" && kuaishou.Method != "companion" && kuaishou.Method != "relay" {
-			problems = append(problems, "set the Kuaishou method to web, companion or relay")
-		}
 		if kuaishou.Method == "web" && strings.TrimSpace(kuaishou.Room) == "" {
 			problems = append(problems, "enter a room URL or Kuaishou ID before enabling Kuaishou web mode")
 		}
@@ -1062,25 +1125,25 @@ func (c Config) Validate() error {
 		}
 	}
 	youtube := c.Sources.YouTube
+	if youtube.PollIntervalMS < 1000 || youtube.PollIntervalMS > 60000 {
+		problems = append(problems, "the YouTube polling interval must be between 1000 and 60000 ms")
+	}
+	if youtube.Method != "official" && youtube.Method != "web" {
+		problems = append(problems, "set the YouTube method to official or web")
+	}
 	if youtube.Enabled {
-		if youtube.Method != "official" && youtube.Method != "web" {
-			problems = append(problems, "set the YouTube method to official or web")
-		}
 		if strings.TrimSpace(youtube.Target) == "" {
 			problems = append(problems, "enter a YouTube video, live URL or channel before enabling YouTube")
 		}
 		if youtube.Method == "official" && strings.TrimSpace(youtube.APIKey) == "" {
 			problems = append(problems, "enter a YouTube Data API key before enabling the official YouTube method")
 		}
-		if youtube.PollIntervalMS < 1000 || youtube.PollIntervalMS > 60000 {
-			problems = append(problems, "the YouTube polling interval must be between 1000 and 60000 ms")
-		}
 	}
 	twitch := c.Sources.Twitch
+	if twitch.Method != "eventsub" && twitch.Method != "irc" {
+		problems = append(problems, "set the Twitch method to eventsub or irc")
+	}
 	if twitch.Enabled {
-		if twitch.Method != "eventsub" && twitch.Method != "irc" {
-			problems = append(problems, "set the Twitch method to eventsub or irc")
-		}
 		if strings.TrimSpace(twitch.Channel) == "" {
 			problems = append(problems, "enter a Twitch channel before enabling Twitch")
 		}
@@ -1119,6 +1182,9 @@ func (c Config) Validate() error {
 		if !domain.Kind(rule.Kind).Valid() {
 			problems = append(problems, fmt.Sprintf("highlight \"%s\" has an invalid message kind", label))
 		}
+		if !finiteAmounts(rule.MinAmount, rule.MaxAmount) {
+			problems = append(problems, fmt.Sprintf("highlight \"%s\" amount must be a finite number", label))
+		}
 		if rule.MinAmount < 0 || rule.MaxAmount < 0 {
 			problems = append(problems, fmt.Sprintf("highlight \"%s\" amount must not be negative", label))
 		}
@@ -1134,9 +1200,12 @@ func (c Config) Validate() error {
 		}
 	}
 	osc := c.Consumers.OSC
+	if osc.Port < 1 || osc.Port > 65535 {
+		problems = append(problems, "OSC port must be between 1 and 65535")
+	}
 	if osc.Enabled {
-		if osc.Port < 1 || osc.Port > 65535 {
-			problems = append(problems, "OSC port must be between 1 and 65535")
+		if strings.TrimSpace(osc.Host) == "" {
+			problems = append(problems, "OSC host must not be empty")
 		}
 		if !strings.HasPrefix(osc.AddressPrefix, "/") {
 			problems = append(problems, "OSC address prefix must start with /")
@@ -1166,14 +1235,17 @@ func (c Config) Validate() error {
 				problems = append(problems, fmt.Sprintf("OSC rule \"%s\" reset value does not match the value type", label))
 			}
 		}
+		if !finiteAmounts(rule.MinAmount, rule.MaxAmount) {
+			problems = append(problems, fmt.Sprintf("OSC rule \"%s\" amount must be a finite number", label))
+		}
 		if rule.MinAmount < 0 || rule.MaxAmount < 0 {
 			problems = append(problems, fmt.Sprintf("OSC rule \"%s\" amount must not be negative", label))
 		}
 		if rule.MaxAmount > 0 && rule.MinAmount > rule.MaxAmount {
 			problems = append(problems, fmt.Sprintf("OSC rule \"%s\" minimum amount must not exceed maximum amount", label))
 		}
-		if rule.ResetAfterMS < 0 {
-			problems = append(problems, fmt.Sprintf("OSC rule \"%s\" reset timeout must not be negative", label))
+		if rule.ResetAfterMS < 0 || rule.ResetAfterMS > oscResetAfterMSMax {
+			problems = append(problems, fmt.Sprintf("OSC rule \"%s\" reset timeout must be between 0 and %d ms", label, oscResetAfterMSMax))
 		}
 		for _, platform := range rule.Platforms {
 			valid := false
@@ -1210,6 +1282,9 @@ func (c Config) Validate() error {
 		}
 		if err := validateWebhookURL(rule.URL); err != nil {
 			problems = append(problems, fmt.Sprintf("webhook rule \"%s\" %s", label, err.Error()))
+		}
+		if !finiteAmounts(rule.MinAmount, rule.MaxAmount) {
+			problems = append(problems, fmt.Sprintf("webhook rule \"%s\" amount must be a finite number", label))
 		}
 		if rule.MinAmount < 0 || rule.MaxAmount < 0 {
 			problems = append(problems, fmt.Sprintf("webhook rule \"%s\" amount must not be negative", label))

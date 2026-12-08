@@ -123,6 +123,7 @@
         id="rule-reset-after"
         type="number"
         min="0"
+        max="3600000"
         step="1"
         bind:value={rule.reset_after_ms}
         onblur={() => {

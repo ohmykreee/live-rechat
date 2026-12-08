@@ -542,6 +542,7 @@
             id="browser-timeout"
             type="number"
             min="10"
+            max="3600"
             step="1"
             value={loginTimeoutSeconds}
             onchange={(event) => (config.browser.login_timeout_ms = Math.max(10, Math.trunc(Number(event.currentTarget.value) || 10)) * 1000)}

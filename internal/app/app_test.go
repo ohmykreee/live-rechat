@@ -267,6 +267,39 @@ func TestUpdateConfigKeepsStorageFieldsEmpty(t *testing.T) {
 	}
 }
 
+func TestUpdateConfigRejectsOutOfRangeIntegers(t *testing.T) {
+	dir := t.TempDir()
+	cfg, rt, err := config.Load(config.Overrides{
+		ConfigPath: filepath.Join(dir, "config.toml"),
+		DataDir:    filepath.Join(dir, "data"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	application, err := New(cfg, rt, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = application.repo.Close() })
+
+	next := application.Config()
+	next.Middleware.HistorySize = 50001
+	if _, err := application.UpdateConfig(next); err == nil || !strings.Contains(err.Error(), "history_size must be between 1 and 50000") {
+		t.Fatalf("out-of-range history size should be rejected, got %v", err)
+	}
+	if application.Config().Middleware.HistorySize == 50001 {
+		t.Fatal("rejected config was applied")
+	}
+	var persisted config.Config
+	if _, err := toml.DecodeFile(rt.ConfigPath, &persisted); err != nil {
+		t.Fatal(err)
+	}
+	if persisted.Middleware.HistorySize == 50001 {
+		t.Fatal("rejected config was written to config.toml")
+	}
+}
+
 func TestQueuePersistenceRestoresOverlayHistory(t *testing.T) {
 	dir := t.TempDir()
 	cfg := config.Default()

@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"math"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -56,6 +57,10 @@ func TestValidation(t *testing.T) {
 		{"web theme", func(c *Config) { c.Consumers.Web.Theme = "sepia" }, "overlay theme"},
 		{"bilibili room", func(c *Config) { c.Sources.Bilibili.Enabled = true; c.Sources.Bilibili.Method = "web" }, "room id"},
 		{"bilibili method", func(c *Config) { c.Sources.Bilibili.Enabled = true; c.Sources.Bilibili.Method = "invalid" }, "Bilibili method"},
+		{"bilibili method while disabled", func(c *Config) { c.Sources.Bilibili.Enabled = false; c.Sources.Bilibili.Method = "invalid" }, "Bilibili method"},
+		{"kuaishou method while disabled", func(c *Config) { c.Sources.Kuaishou.Enabled = false; c.Sources.Kuaishou.Method = "invalid" }, "Kuaishou method"},
+		{"youtube method while disabled", func(c *Config) { c.Sources.YouTube.Enabled = false; c.Sources.YouTube.Method = "invalid" }, "YouTube method"},
+		{"twitch method while disabled", func(c *Config) { c.Sources.Twitch.Enabled = false; c.Sources.Twitch.Method = "invalid" }, "Twitch method"},
 		{"kuaishou relay", func(c *Config) {
 			c.Sources.Kuaishou.Enabled = true
 			c.Sources.Kuaishou.Method = "relay"
@@ -118,6 +123,33 @@ func TestValidation(t *testing.T) {
 		}, "minimum amount must not exceed maximum amount"},
 		{"persist queue fsync", func(c *Config) { c.Middleware.PersistQueueFsyncMS = -1 }, "persist_queue_fsync_ms"},
 		{"persist queue fsync too large", func(c *Config) { c.Middleware.PersistQueueFsyncMS = PersistQueueFsyncMaxMS + 1 }, "persist_queue_fsync_ms"},
+		{"reorder window negative", func(c *Config) { c.Middleware.ReorderWindowMS = -1 }, "reorder_window_ms"},
+		{"reorder window too large", func(c *Config) { c.Middleware.ReorderWindowMS = reorderWindowMSMax + 1 }, "reorder_window_ms"},
+		{"history size too small", func(c *Config) { c.Middleware.HistorySize = 0 }, "history_size"},
+		{"history size too large", func(c *Config) { c.Middleware.HistorySize = historySizeMax + 1 }, "history_size"},
+		{"overlay max messages too large", func(c *Config) { c.Consumers.Web.MaxMessages = maxMessagesMax + 1 }, "max_messages"},
+		{"present ttl too large", func(c *Config) { c.Consumers.Web.PresentTTLSeconds = presenceTTLSecondsMax + 1 }, "present_ttl_seconds"},
+		{"present limit too large", func(c *Config) { c.Consumers.Web.PresentLimit = presentLimitMax + 1 }, "present_limit"},
+		{"font size too large", func(c *Config) { c.Consumers.Web.FontSize = fontSizeMax + 1 }, "font_size"},
+		{"filter platform", func(c *Config) { c.Consumers.Web.Filters["douyu"] = map[string]bool{"message": true} }, "unknown platform"},
+		{"filter kind", func(c *Config) { c.Consumers.Web.Filters["bilibili"]["reaction"] = true }, "unknown message kind"},
+		{"highlight amount not finite", func(c *Config) {
+			c.Consumers.Web.Highlight.Rules = []WebHighlightRule{{ID: "x", Name: "x", Platforms: []string{"bilibili"}, Kind: "gift", MinAmount: math.NaN()}}
+		}, "finite number"},
+		{"osc amount not finite", func(c *Config) {
+			c.Consumers.OSC.Rules = []OSCRule{{ID: "x", Name: "x", Param: "Gift", ValueType: "bool", Value: "true", MaxAmount: math.Inf(1)}}
+		}, "finite number"},
+		{"webhook amount not finite", func(c *Config) {
+			c.Consumers.Webhook.Rules = []WebhookRule{{ID: "x", Name: "x", URL: "https://example.com/hook", MinAmount: math.NaN()}}
+		}, "finite number"},
+		{"demo interval too large", func(c *Config) { c.Sources.Demo.IntervalSeconds = demoIntervalSecondsMax + 1 }, "demo interval"},
+		{"osc reset timeout too large", func(c *Config) {
+			c.Consumers.OSC.Rules = []OSCRule{{ID: "x", Name: "x", Param: "Gift", ValueType: "bool", Value: "true", ResetAfterMS: oscResetAfterMSMax + 1}}
+		}, "reset timeout"},
+		{"osc port while disabled", func(c *Config) { c.Consumers.OSC.Enabled = false; c.Consumers.OSC.Port = 70000 }, "OSC port"},
+		{"osc host empty", func(c *Config) { c.Consumers.OSC.Enabled = true; c.Consumers.OSC.Host = "  " }, "OSC host"},
+		{"login timeout too large", func(c *Config) { c.Browser.LoginTimeoutMS = loginTimeoutMSMax + 1 }, "login_timeout_ms"},
+		{"browser debug port", func(c *Config) { c.Browser.DebugPort = 70000 }, "debug_port"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -128,6 +160,41 @@ func TestValidation(t *testing.T) {
 				t.Fatalf("expected error containing %q, got %v", test.want, err)
 			}
 		})
+	}
+}
+
+func TestNumericSettingBoundsAreAccepted(t *testing.T) {
+	cfg := Default()
+	cfg.Middleware.ReorderWindowMS = reorderWindowMSMax
+	cfg.Middleware.HistorySize = historySizeMax
+	cfg.Sources.Demo.IntervalSeconds = demoIntervalSecondsMax
+	cfg.Consumers.Web.MaxMessages = maxMessagesMax
+	cfg.Consumers.Web.PresentTTLSeconds = presenceTTLSecondsMax
+	cfg.Consumers.Web.PresentLimit = presentLimitMax
+	cfg.Consumers.Web.FontSize = fontSizeMax
+	cfg.Consumers.Web.Highlight.History = webHighlightHistoryMax
+	cfg.Consumers.OSC.Rules = []OSCRule{{ID: "x", Name: "x", Param: "Gift", ValueType: "bool", Value: "true", ResetAfterMS: oscResetAfterMSMax}}
+	cfg.Consumers.Webhook.TimeoutMS = webhookTimeoutMax
+	cfg.Browser.LoginTimeoutMS = loginTimeoutMSMax
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("upper bounds should be accepted: %v", err)
+	}
+	// The bounds exist so these conversions cannot overflow into a negative
+	// duration, which would switch timers off or make them fire immediately.
+	if time.Duration(cfg.Middleware.ReorderWindowMS)*time.Millisecond <= 0 {
+		t.Fatal("reorder window overflows time.Duration at its upper bound")
+	}
+	if time.Duration(cfg.Browser.LoginTimeoutMS)*time.Millisecond <= 0 {
+		t.Fatal("login timeout overflows time.Duration at its upper bound")
+	}
+	if time.Duration(cfg.Consumers.OSC.Rules[0].ResetAfterMS)*time.Millisecond <= 0 {
+		t.Fatal("OSC reset timeout overflows time.Duration at its upper bound")
+	}
+	if time.Duration(cfg.Consumers.Web.PresentTTLSeconds)*time.Second <= 0 {
+		t.Fatal("present TTL overflows time.Duration at its upper bound")
+	}
+	if time.Duration(cfg.Sources.Demo.IntervalSeconds)*time.Second <= 0 {
+		t.Fatal("demo interval overflows time.Duration at its upper bound")
 	}
 }
 
@@ -365,6 +432,19 @@ func TestUnknownConfigKeyStopsLoad(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("error should mention %q, got %v", want, err)
 		}
+	}
+}
+
+func TestOutOfRangeIntegersStopLoad(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	body := "schema_version = 1\n\n[middleware]\n  history_size = 50001\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := Load(Overrides{ConfigPath: path, DataDir: filepath.Join(dir, "data")})
+	if err == nil || !strings.Contains(err.Error(), "history_size must be between 1 and 50000") {
+		t.Fatalf("out-of-range history size should stop the load, got %v", err)
 	}
 }
 
