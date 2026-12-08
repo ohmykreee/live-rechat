@@ -10,8 +10,8 @@
 # into the Go binary.
 # Both run on the native build platform; the Go stage cross-compiles with
 # $TARGETARCH, so the amd64 and arm64 images never run Go under emulation. The
-# final stage is distroless: the image adds only the static binary, its license
-# and a writable data volume.
+# final stage is distroless: the image adds only the static binary, its license,
+# and writable config and data volumes.
 #
 # The release workflow passes VERSION, CHANNEL, COMMIT and BUILT so the image
 # reports the same version as the archives. Without them it is a nightly build.
@@ -54,11 +54,11 @@ RUN CGO_ENABLED=0 GOOS="${TARGETOS:-linux}" GOARCH="${TARGETARCH:-amd64}" \
       -X github.com/ohmykreee/live-rechat/internal/version.BuildTime=${BUILT}" \
     -o /out/live-rechat .
 
-# Docker initializes a new named volume from the image directory, so /data must
-# already exist and belong to the nonroot uid used by the final image.
-RUN install -d -o 65532 -g 65532 /out/data \
-    && touch /out/data/.keep \
-    && chown 65532:65532 /out/data/.keep
+# Docker initializes a new named volume from the image directory, so /config and
+# /data must already exist and belong to the nonroot uid used by the final image.
+RUN install -d -o 65532 -g 65532 /out/config /out/data \
+    && touch /out/config/.keep /out/data/.keep \
+    && chown 65532:65532 /out/config/.keep /out/data/.keep
 
 FROM gcr.io/distroless/static-debian13:nonroot
 
@@ -67,13 +67,14 @@ LABEL org.opencontainers.image.title="live-rechat" \
       org.opencontainers.image.licenses="MIT"
 
 COPY --from=build --chown=65532:65532 /out/live-rechat /app/live-rechat
+COPY --from=build --chown=65532:65532 /out/config /config
 COPY --from=build --chown=65532:65532 /out/data /data
 COPY LICENSE /app/LICENSE
 
-# Paths and network defaults for a container: one writable /data volume holds
-# the config and database, every interface is bound, and logs go to stdout for
+# Paths and network defaults for a container: /config holds config.toml, /data
+# holds the database, every interface is bound, and logs go to stdout for
 # `docker logs`. Appended flags or environment variables override any of them.
-ENV LIVE_RECHAT_CONFIG=/data/config.toml \
+ENV LIVE_RECHAT_CONFIG=/config/config.toml \
     LIVE_RECHAT_DATA_DIR=/data \
     LIVE_RECHAT_HOST=0.0.0.0 \
     LIVE_RECHAT_LOG=stdout
@@ -81,5 +82,5 @@ ENV LIVE_RECHAT_CONFIG=/data/config.toml \
 WORKDIR /app
 USER 65532:65532
 EXPOSE 8420
-VOLUME ["/data"]
+VOLUME ["/config", "/data"]
 ENTRYPOINT ["/app/live-rechat"]

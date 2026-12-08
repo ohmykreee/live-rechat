@@ -98,13 +98,14 @@ Linux / macOS 运行 `bash scripts/build.sh`。结果在 `dist/`；每次构建�
 ```bash
 docker run -d --name live-rechat \
   -p 127.0.0.1:8420:8420 \
+  -v live-rechat-config:/config \
   -v live-rechat-data:/data \
   ghcr.io/ohmykreee/live-rechat:latest
 ```
 
 打开 `http://127.0.0.1:8420`。把 `latest` 换成版本标签（如 `v1.0.2`）可以固定版本。
 
-镜像以非 root 用户运行，配置和数据库保存在 `/data`；升级时先 `docker rm -f live-rechat`，再拉取新镜像并用同一条命令重新启动，`/data` 卷会保留配置和数据库。镜像默认监听 `0.0.0.0`、日志输出到标准输出，可用环境变量或追加参数覆盖，例如 `-e LIVE_RECHAT_PORT=9000`。第一次启动会在卷里生成默认配置。
+镜像以非 root 用户运行，配置保存在 `/config`，数据库保存在 `/data`；两个卷都要挂载，只挂 `/data` 时配置会在容器重建后丢失。升级时先 `docker rm -f live-rechat`，再拉取新镜像并用同一条命令重新启动，两个卷会保留配置和数据库。镜像默认监听 `0.0.0.0`、日志输出到标准输出，可用环境变量或追加参数覆盖，例如 `-e LIVE_RECHAT_PORT=9000`。第一次启动会在 `/config` 卷里生成默认配置（v1.0.2 及以前版本把 `config.toml` 放在 `/data`，升级时先把该文件移到 `/config` 卷，否则会生成新的默认配置）。
 
 要让局域网设备访问，把端口映射改成 `-p 8420:8420`，并确认所在网络可信；控制台和弹幕层没有登录保护。容器内没有浏览器，页面上的“登录”不可用；需要登录的平台请改用官方身份码、转发服务等不需要浏览器的连接方式。快手直播伴侣仅支持 Windows，容器中不可用。OSC 和 Webhook 要访问宿主机上的程序时，把目标地址改成 `host.docker.internal`；Linux 上启动容器时再加 `--add-host=host.docker.internal:host-gateway`。
 

@@ -94,13 +94,14 @@ Releases are also pushed to GitHub Container Registry as `linux/amd64` and `linu
 ```bash
 docker run -d --name live-rechat \
   -p 127.0.0.1:8420:8420 \
+  -v live-rechat-config:/config \
   -v live-rechat-data:/data \
   ghcr.io/ohmykreee/live-rechat:latest
 ```
 
 Open `http://127.0.0.1:8420`. Replace `latest` with a version tag (for example `v1.0.1`) to pin the version.
 
-The image runs as a non-root user and keeps settings and the database in `/data`; to upgrade, run `docker rm -f live-rechat` first, then pull the new image and start it with the same command — the `/data` volume keeps your settings and database. The image listens on `0.0.0.0` and logs to standard output by default; override either with environment variables or extra arguments, for example `-e LIVE_RECHAT_PORT=9000`. The first start creates a default configuration in the volume.
+The image runs as a non-root user and keeps settings in `/config` and the database in `/data`; mount both volumes, because a container without `/config` loses its settings when recreated. To upgrade, run `docker rm -f live-rechat` first, then pull the new image and start it with the same command — both volumes keep your settings and database. The image listens on `0.0.0.0` and logs to standard output by default; override either with environment variables or extra arguments, for example `-e LIVE_RECHAT_PORT=9000`. The first start creates a default configuration in the `/config` volume (v1.0.2 and earlier kept `config.toml` in `/data`; move that file to the `/config` volume before upgrading, or a new default configuration is created).
 
 To let devices on your LAN connect, change the port mapping to `-p 8420:8420` and make sure the network is trusted; the console and overlay have no login protection. The container has no browser, so "Log in" on the page is unavailable; for platforms that need a login, use a connection method that needs no browser, such as the official identity code or the relay service. Kuaishou Live Companion is Windows-only and not available in the container. If OSC or Webhook needs to reach a program on the host, point the target address at `host.docker.internal`; on Linux, also add `--add-host=host.docker.internal:host-gateway` when starting the container.
 

@@ -72,7 +72,7 @@ bash scripts/build-ci.sh linux amd64
 
 - `web`：`node:26.14.0-trixie-slim`，用 `npm install -g pnpm@12.8.1` 安装锁定版本，执行 `pnpm install --frozen-lockfile` 与 `pnpm build`。
 - `build`：`golang:1.26-trixie`，把 `web/dist` 复制进源码，用 `CGO_ENABLED=0` 交叉编译到 `$TARGETARCH`；版本信息由 `VERSION`、`CHANNEL`、`COMMIT`、`BUILT` 四个 build arg 写入。
-- 最终阶段：`gcr.io/distroless/static-debian13:nonroot`，应用文件只有静态二进制和 `LICENSE`，另加归 UID 65532 所有的 `/data`。
+- 最终阶段：`gcr.io/distroless/static-debian13:nonroot`，应用文件只有静态二进制和 `LICENSE`，另加归 UID 65532 所有的 `/config` 与 `/data`。
 
 前两个阶段固定在 `$BUILDPLATFORM`，在构建机架构上编译，amd64 与 arm64 共用同一份工具链，不经过模拟。
 
@@ -83,7 +83,7 @@ docker buildx build --platform linux/amd64 \
   -t live-rechat:local --load .
 ```
 
-镜像用环境变量适配容器：`LIVE_RECHAT_CONFIG=/data/config.toml`、`LIVE_RECHAT_DATA_DIR=/data`、`LIVE_RECHAT_HOST=0.0.0.0`、`LIVE_RECHAT_LOG=stdout`，并暴露 `8420`。`/data` 在镜像里已归 UID/GID `65532`；使用绑定目录而不是命名卷时，宿主机目录也要交给这个用户。distroless 没有 shell、包管理器和浏览器，因此容器里不能使用网页登录，快手直播伴侣也不可用。
+镜像用环境变量适配容器：`LIVE_RECHAT_CONFIG=/config/config.toml`、`LIVE_RECHAT_DATA_DIR=/data`、`LIVE_RECHAT_HOST=0.0.0.0`、`LIVE_RECHAT_LOG=stdout`，并暴露 `8420`。`/config` 与 `/data` 在镜像里已归 UID/GID `65532`；使用绑定目录而不是命名卷时，宿主机目录也要交给这个用户。distroless 没有 shell、包管理器和浏览器，因此容器里不能使用网页登录，快手直播伴侣也不可用。
 
 ## 测试
 
