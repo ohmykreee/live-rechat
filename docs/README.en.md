@@ -274,7 +274,7 @@ Access logs record the request method, path, status, duration, direct connection
 
 ## Updates and recovery
 
-The program checks GitHub Releases for the latest version at startup. When an update is found, a yellow notice with a download link appears at the top of the console; Settings → System diagnostics also shows the result and lets you refresh it manually.
+The program checks GitHub Releases for the latest version at startup. When an update is found, a yellow notice with a download link appears at the top of the console; the diagnostics page also shows the result and lets you refresh it manually.
 
 To update, quit the program and replace the executable with the new version, keeping `config.toml`, `data/` and `logs/`. To uninstall, quit the program and delete the program folder; the program writes no registry entries, system services or other user directories.
 

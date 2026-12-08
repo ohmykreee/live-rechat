@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import Activity from '@lucide/svelte/icons/activity';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Cable from '@lucide/svelte/icons/cable';
@@ -81,6 +82,7 @@
   }
 
   async function loadDiagnostics(): Promise<void> {
+    if (loadingDiagnostics) return;
     loadingDiagnostics = true;
     diagnosticError = '';
     try {
@@ -203,7 +205,14 @@
   }
 
   $effect(() => {
-    if (sectionTab === 'diagnostics') void loadDiagnostics();
+    if (sectionTab !== 'diagnostics') return;
+    // Entering diagnostics refreshes both the diagnostics and the version
+    // check. Untrack the helpers' loading flags so toggling them does not
+    // schedule another refresh.
+    untrack(() => {
+      void loadDiagnostics();
+      void checkUpdate();
+    });
   });
 </script>
 
@@ -603,7 +612,13 @@
             <CardDescription>{t('settings.diagnosticsDescription')}</CardDescription>
           </div>
           <CardAction class="flex items-center gap-2">
-            <Button variant="outline" size="icon-sm" disabled={loadingDiagnostics} onclick={() => void loadDiagnostics()} aria-label={t('settings.diagnostics.refresh')}>
+            <Button
+              variant="outline"
+              size="icon-sm"
+              disabled={loadingDiagnostics}
+              onclick={() => void loadDiagnostics()}
+              aria-label={t('settings.diagnostics.refresh')}
+            >
               {#if loadingDiagnostics}<LoaderCircle class="size-3.5 animate-spin" />{:else}<RefreshCw class="size-3.5" />{/if}
             </Button>
           </CardAction>
