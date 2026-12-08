@@ -45,8 +45,8 @@ SKIP_WEB=1 bash scripts/build.sh
 ### 版本
 
 - 当前提交带版本标签（`git describe --tags --exact-match HEAD` 成功）时为正式版，版本号取标签去掉 `v` 前缀。
-- 没有标签时为 nightly，版本号取脚本参数（默认 `1.0.2`）。
-- `version.Display()` 输出 `v1.0.2` 或 `nightly v1.0.2`；`live-rechat version` 和诊断接口使用它。
+- 没有标签时为 nightly，版本号取脚本参数（默认 `1.0.3`）。
+- `version.Display()` 输出 `v1.0.3` 或 `nightly v1.0.3`；`live-rechat version` 和诊断接口使用它。
 - `release.yml` 在 tag 推送和 draft 发布时都会检查所有定义版本的项目文件：`internal/version/version.go`、`web/package.json`、`Dockerfile`、`scripts/build-ci.sh`、`scripts/build.sh`、`scripts/build.ps1`。任何一个与 tag 去掉 `v` 后的值不同就终止；文档中的版本引用不参与检查。
 
 ## 发布构建
@@ -62,7 +62,7 @@ bash scripts/build-ci.sh linux amd64
 - 使用 `CGO_ENABLED=0` 交叉编译，产品为纯 Go，不依赖 cgo。
 - 暂存到 `dist/live-rechat-<平台>-<架构>/`：可执行文件、`config.toml`、中文用户文档 `README.md`、`LICENSE`；英文用户文档不打包。
 - Windows 打包为 `.zip`，Linux / macOS 打包为 `.tar.gz`。
-- 压缩包名在暂存目录名后附加后缀：当前提交带版本标签时为标签本身（如 `-v1.0.2`），否则为 UTC 构建时间（如 `-20251205T234837Z`）。暂存目录名不变。
+- 压缩包名在暂存目录名后附加后缀：当前提交带版本标签时为标签本身（如 `-v1.0.3`），否则为 UTC 构建时间（如 `-20251205T234837Z`）。暂存目录名不变。
 
 六个目标（Windows / Linux / macOS × amd64 / arm64）都在 Ubuntu 上构建，macOS 使用 `GOOS=darwin`，不需要 macOS runner。构建脚本只允许清理本次目标对应的暂存目录。
 
@@ -79,7 +79,7 @@ bash scripts/build-ci.sh linux amd64
 ```bash
 # 本机验证一个架构；--load 不能加载多架构镜像
 docker buildx build --platform linux/amd64 \
-  --build-arg VERSION=1.0.2 --build-arg CHANNEL=nightly \
+  --build-arg VERSION=1.0.3 --build-arg CHANNEL=nightly \
   -t live-rechat:local --load .
 ```
 

@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-VERSION="${1:-1.0.2}"
+VERSION="${1:-1.0.3}"
 
 if command -v go >/dev/null 2>&1; then
   GO="$(command -v go)"
