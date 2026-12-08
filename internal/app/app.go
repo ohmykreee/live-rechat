@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"sort"
 	"sync"
 	"time"
@@ -82,6 +83,17 @@ func New(cfg config.Config, rt config.Runtime, logger *slog.Logger) (*App, error
 	engine.AddSink("web", web)
 	engine.AddSink("osc", oscConsumer)
 	engine.AddSink("webhook", webhookConsumer)
+	if cfg.Middleware.PersistQueue {
+		// The disk queue lives next to the database so a portable folder keeps a
+		// single data location.
+		dir := filepath.Join(filepath.Dir(rt.DatabasePath), "persist")
+		restored, err := engine.EnableQueuePersistence(dir, time.Duration(cfg.Middleware.PersistQueueFsyncMS)*time.Millisecond)
+		if err != nil {
+			logger.Warn("queue persistence unavailable, matching stays in memory", "path", dir, "error", err)
+		} else {
+			logger.Info("queue persistence enabled", "path", dir, "restored", restored, "fsync_ms", cfg.Middleware.PersistQueueFsyncMS)
+		}
+	}
 	a := &App{
 		cfg: cfg, runtime: rt, logger: logger,
 		repo: repo, engine: engine, web: web, osc: oscConsumer, webhook: webhookConsumer,
@@ -113,24 +125,27 @@ func (a *App) Start(parent context.Context) {
 	a.logger.Info("layers started", "web_consumer", cfg.Consumers.Web.Enabled, "osc_consumer", cfg.Consumers.OSC.Enabled, "webhook_consumer", cfg.Consumers.Webhook.Enabled)
 }
 
+// Stop releases every resource, including one created by New that never
+// started. Calling it more than once is safe.
 func (a *App) Stop() {
 	a.stopMu.Lock()
 	defer a.stopMu.Unlock()
 	a.mu.Lock()
-	if !a.started {
-		a.mu.Unlock()
-		return
-	}
+	started := a.started
 	cancel := a.cancel
 	a.started = false
 	a.mu.Unlock()
-	if cancel != nil {
+	if started && cancel != nil {
 		cancel()
 	}
-	a.sources.StopAll()
+	if started {
+		a.sources.StopAll()
+	}
 	a.engine.Stop()
-	a.osc.Stop()
-	a.webhook.Stop()
+	if started {
+		a.osc.Stop()
+		a.webhook.Stop()
+	}
 	a.undo.stop()
 	if err := a.repo.Close(); err != nil {
 		a.logger.Warn("database close failed", "error", err)
@@ -319,6 +334,10 @@ func (a *App) UpdateConfig(next config.Config) ([]string, error) {
 	}
 	if next.App.LogOutput != a.cfg.App.LogOutput || next.App.LogDir != a.cfg.App.LogDir || next.App.LogMaxMB != a.cfg.App.LogMaxMB {
 		restart = append(restart, "app.log")
+	}
+	if next.Middleware.PersistQueue != a.cfg.Middleware.PersistQueue ||
+		next.Middleware.PersistQueueFsyncMS != a.cfg.Middleware.PersistQueueFsyncMS {
+		restart = append(restart, "middleware.persist_queue")
 	}
 	previous := a.cfg
 	a.cfg = next
@@ -612,6 +631,10 @@ func (a *App) ImportMappings(ctx context.Context, mappings []domain.Mapping) (in
 func (a *App) UndoLast(ctx context.Context, token string) (UndoResult, error) {
 	return a.undo.undo(ctx, token)
 }
+
+// ClearQueue drops every matched message from the memory queue and the disk
+// queue, and clears the overlay history that mirrors it.
+func (a *App) ClearQueue() int { return a.engine.ClearQueue() }
 
 func (a *App) Repo() *store.Store                 { return a.repo }
 func (a *App) EngineStats() pipeline.Stats        { return a.engine.Stats() }

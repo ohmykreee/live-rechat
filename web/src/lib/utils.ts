@@ -26,6 +26,15 @@ export function shortTime(value: string | Date | null | undefined): string {
   return date.toLocaleTimeString('zh-CN', { hour12: false });
 }
 
+// clockTime formats a timestamp as 24-hour HH:mm in the viewer's local time, so
+// the overlay never shows a date or a locale-dependent separator.
+export function clockTime(value: string | Date | null | undefined): string {
+  if (!value) return '';
+  const date = typeof value === 'string' ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) return '';
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
 export function colorStyle(color: string | null | undefined): string {
   const safe = /^#[0-9a-fA-F]{6}$/.test(color ?? '') ? color! : '#E5E7EB';
   return safe;

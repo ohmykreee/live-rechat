@@ -116,6 +116,8 @@ func TestValidation(t *testing.T) {
 		{"webhook amount", func(c *Config) {
 			c.Consumers.Webhook.Rules = []WebhookRule{{ID: "x", Name: "x", Kind: "gift", MinAmount: 9, MaxAmount: 2, URL: "https://example.com/hook"}}
 		}, "minimum amount must not exceed maximum amount"},
+		{"persist queue fsync", func(c *Config) { c.Middleware.PersistQueueFsyncMS = -1 }, "persist_queue_fsync_ms"},
+		{"persist queue fsync too large", func(c *Config) { c.Middleware.PersistQueueFsyncMS = PersistQueueFsyncMaxMS + 1 }, "persist_queue_fsync_ms"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -246,6 +248,51 @@ func TestStoragePathPriorityAndPersistence(t *testing.T) {
 	if persisted.Storage.DataDir != "custom-data" || persisted.Storage.DatabasePath != "db/custom.db" {
 		t.Fatalf("overrides were written to the config file: %+v", persisted.Storage)
 	}
+}
+
+func TestPersistQueueDefaultsAndOverrides(t *testing.T) {
+	cfg := Default()
+	if cfg.Middleware.PersistQueue {
+		t.Fatal("queue persistence must be off by default")
+	}
+	if cfg.Middleware.PersistQueueFsyncMS != PersistQueueFsyncDefaultMS {
+		t.Fatalf("unexpected default sync interval %d", cfg.Middleware.PersistQueueFsyncMS)
+	}
+
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "config.toml")
+	t.Setenv("LIVE_RECHAT_PERSIST_QUEUE", "true")
+	cfg, rt, err := Load(Overrides{ConfigPath: configPath})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Middleware.PersistQueue {
+		t.Fatal("environment should enable queue persistence")
+	}
+	if !containsOverride(rt.Overrides, "middleware.persist_queue (env)") {
+		t.Fatalf("environment override not recorded: %v", rt.Overrides)
+	}
+
+	disabled := false
+	cfg, rt, err = Load(Overrides{ConfigPath: configPath, PersistQueue: &disabled})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Middleware.PersistQueue {
+		t.Fatal("the command line should win over the environment")
+	}
+	if !containsOverride(rt.Overrides, "middleware.persist_queue (cli)") {
+		t.Fatalf("command line override not recorded: %v", rt.Overrides)
+	}
+}
+
+func containsOverride(overrides []string, want string) bool {
+	for _, value := range overrides {
+		if value == want {
+			return true
+		}
+	}
+	return false
 }
 
 func TestEnvironmentAndCLIPrecedence(t *testing.T) {

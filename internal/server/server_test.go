@@ -687,3 +687,33 @@ func newerRelease(t *testing.T) (tag, latest string) {
 	latest = fmt.Sprintf("%d.%s", major+100, rest)
 	return "v" + latest, latest
 }
+
+func TestClearQueueEndpoint(t *testing.T) {
+	ts, application := newTestServer(t)
+	if err := application.Config().Validate(); err != nil {
+		t.Fatalf("test config is invalid: %v", err)
+	}
+	application.EmitEvent(domain.Event{
+		Platform: domain.PlatformBilibili, Source: "test", Kind: domain.KindMessage,
+		Content: "queue entry", User: domain.User{ID: "u1", Name: "viewer"}, OccurredAt: time.Now(),
+	})
+	deadline := time.Now().Add(2 * time.Second)
+	for application.EngineStats().History == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the test message never reached the queue")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	var result struct {
+		OK      bool `json:"ok"`
+		Cleared int  `json:"cleared"`
+	}
+	postJSON(t, ts.URL+"/api/queue/clear", map[string]any{}, &result)
+	if !result.OK || result.Cleared != 1 {
+		t.Fatalf("unexpected clear response: %+v", result)
+	}
+	if stats := application.EngineStats(); stats.History != 0 {
+		t.Fatalf("queue should be empty after the clear, got %d", stats.History)
+	}
+}

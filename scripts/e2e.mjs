@@ -274,6 +274,10 @@ async function main() {
     overlay.on('websocket', (socket) => overlaySockets.push(new URL(socket.url()).pathname));
     await overlay.goto(`${baseURL}/overlay`, { waitUntil: 'networkidle' });
     await overlay.getByText('这个界面很适合放在副屏').waitFor({ timeout: 5000 });
+    const overlayClock = ((await overlay.locator('.lr-chat-time').first().textContent()) ?? '').trim();
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(overlayClock)) {
+      fail(`overlay message time is not 24-hour HH:mm: ${overlayClock}`);
+    }
     const strayOverlayPaths = [...overlayPaths].filter((path) => path !== '/overlay' && !path.startsWith('/overlay/'));
     if (strayOverlayPaths.length > 0) {
       fail(`overlay requested resources outside /overlay: ${strayOverlayPaths.join(', ')}`);
@@ -362,6 +366,11 @@ async function main() {
     if ((await overlay.locator('.lr-message-stack article').count()) === 0) {
       fail('the left message stream should not disappear when the highlight panel is off.');
     }
+
+    await page.getByRole('tab', { name: '消息样式' }).click();
+    await page.getByRole('button', { name: '清空', exact: true }).click();
+    await page.getByText('已清空', { exact: false }).first().waitFor({ timeout: 5000 });
+    await waitCount(overlay.locator('.lr-message-stack article'), 0);
 
     await page.getByRole('tab', { name: '显示与互动' }).click();
     await page.getByRole('tab', { name: '网页弹幕' }).click();

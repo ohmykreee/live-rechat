@@ -33,7 +33,7 @@ source.Manager
 | `internal/source/youtube` | YouTube 官方 Data API 与网页聊天、continuation 编码 |
 | `internal/source/twitch` | Twitch EventSub、IRC、令牌校验与续期 |
 | `internal/source/demo` | 仅用于开发和端到端测试的演示输入 |
-| `internal/pipeline` | 排序、样式解析、渲染、在场更新、历史、消费层分发 |
+| `internal/pipeline` | 排序、样式解析、渲染、在场更新、已匹配消息队列与磁盘队列、消费层分发 |
 | `internal/store` | SQLite：样式与礼物目录持久化 |
 | `internal/consumer/web` | 网页弹幕历史、过滤、醒目消息、在场名单、WebSocket |
 | `internal/consumer/osc` | 规则匹配与 OSC UDP 发送 |
@@ -68,7 +68,7 @@ source.Manager
 3. 创建样式时使用事件描述或默认模板生成名称、颜色和展示文字；礼物目录会预先创建礼物样式。
 4. 渲染展示文字，合并金额、数量与平台信息到 `metadata`，生成 `domain.Message`。
 5. 进场和身份变化更新在场名单；其他事件只刷新已在场人员的最后出现时间。带 `metadata.presence_snapshot=true` 的事件只更新在场，不产生消息。
-6. 保留最近 `history_size` 条消息用于诊断，然后按顺序分发给所有消费层。
+6. 把消息加入最近 `history_size` 条的队列，然后按顺序分发给所有消费层。队列用于诊断、网页消费层的可见历史和控制台的“清空”按钮；开启磁盘队列时每条消息同时写入 `persist/queue.aof`。
 
 样式和礼物目录的写入在 `internal/store`。样式更新后只让进程内缓存失效，不回写历史消息。礼物目录在启动或开启支持目录的平台时按需获取，创建缺失的礼物样式；已下架的礼物不从样式表删除。
 
@@ -76,7 +76,22 @@ source.Manager
 
 数据库结构由 `internal/store` 独占维护。启动时既有文件会与当前版本的建表语句逐表比对；`meta` 表记录数据库自己的 `schema_version`（从 1 开始，与配置文件里的 `schema_version` 无关，两者各自维护）、`created_at`、`last_opened_at` 和 `last_opened_version`。版本号或表结构不一致时直接拒绝启动，并提示删除该数据库文件，避免旧结构被半读半写。
 
-中间层的历史与网页消费层的历史不是同一份：`history_size` 只影响诊断中的中间层历史；弹幕层实际显示条数由 `consumers.web.max_messages` 决定，网页消费层启用或过滤条件变化时会清空自己的可见历史。
+中间层的队列与网页消费层的可见历史不是同一份：`history_size` 决定中间层队列的长度，也是磁盘队列的保留条数；弹幕层实际显示条数由 `consumers.web.max_messages` 决定。网页消费层保存一份经过 `consumers.web.filters` 过滤的可见历史，在消费层启用、过滤条件变化、队列被清空或从磁盘恢复时重置。
+
+### 磁盘队列
+
+默认关闭。开启方式同样按固定顺序生效：启动参数 `--persist-queue` > 环境变量 `LIVE_RECHAT_PERSIST_QUEUE` > `[middleware] persist_queue = true`（修改后需要重启）。控制台没有开关，但保存设置时会把当前生效的值写回配置文件，与其他非路径字段一致。`persist_queue_fsync_ms` 只能在配置文件里修改。
+
+开启后程序在数据库所在文件夹下创建 `persist/queue.aof`，按到达顺序追加已经匹配好的消息；保留条数与 `history_size` 相同。启动时读回最后 `history_size` 条，填回中间层队列和网页消费层的可见历史，避免程序重启或崩溃后弹幕层整屏清空。恢复的消息只进入历史，不重新分发，因此 OSC 和 Webhook 不会因为重启再次触发。
+
+写入参考 Redis AOF 的形状，目的是减少 IO 次数和写入量：
+
+- 只追加，不原地更新。每条消息是一次顺序写，不产生 SQLite 那样的页更新、WAL 检查点和随机写。
+- 内存缓冲 + 后台批量写。中间层只把编码后的行放进缓冲，后台每 100 ms 合并成一次 `write`，系统调用次数从「每条消息一次」降到「每批一次」。
+- `fsync` 按 `persist_queue_fsync_ms` 节流，默认 1000 ms，0 交给系统决定。正常退出时强制同步，所以关停不丢数据；进程崩溃最多丢约 1 秒的消息。
+- 文件增长到当前队列大小的 4 倍、且超过 4 MiB 时重写：新内容写到临时文件，同步后用 rename 覆盖，重写期间持有队列锁，保证新文件恰好对应内存队列。一次重写对应数倍追加量，额外写入压力与文件体积都有上限。
+- 首行记录格式版本；读取遇到半行或损坏记录时丢弃该记录及其后的内容，并在启动时重写文件。坏文件只影响恢复条数，不会阻止启动。
+- 控制台的“清空”按钮同时丢弃缓冲、重写磁盘文件并通知网页消费层，不留下会在下次启动复原的旧消息。
 
 ## 消费层
 
@@ -92,7 +107,7 @@ source.Manager
 
 1. 先处理 `version` / `--version`。
 2. 解析命令行，调用 `config.Load`：定位配置、读取或创建默认配置、应用环境变量和命令行覆盖、规范化、校验。
-3. 初始化日志，创建 `app.App`：打开 SQLite、写入内置样式、创建三个消费层、引擎和输入层管理器。
+3. 初始化日志，创建 `app.App`：打开 SQLite、写入内置样式、创建三个消费层、引擎和输入层管理器；开启磁盘队列时在读回队列之后再启动引擎，使恢复的消息进入消费层的初始快照。
 4. 创建 HTTP 服务并监听。启用 HTTPS 时从内嵌 PEM 或启动参数 / 环境变量指定的证书文件加载证书；TLS 失败直接返回可操作的启动错误。
 5. 启动引擎与输入层；打印控制台地址、配置、数据库和日志位置；可选打开浏览器。控制台地址第一行是 `--open` 使用的地址：HTTPS 证书里有域名时用域名，否则用监听地址；本机与局域网地址随后列出，重复的地址只留一次。启动后同时在后台检查 GitHub 最新 release，检查不阻塞启动；结果写入 `/api/state` 的 `update`，控制台轮询后显示横幅。
 6. 收到 Ctrl+C / SIGTERM 后先关闭 HTTP，再停止输入层、引擎与消费层，最后关闭数据库。
@@ -106,6 +121,7 @@ source.Manager
 
 - 默认配置名 `config.toml`。先找可执行文件旁；不存在时找当前目录；都没有时在可执行文件旁创建。
 - 默认数据目录是配置目录下的 `data`；数据库默认是数据目录下的 `live-rechat.db`。解析优先级：`--data-dir` / `LIVE_RECHAT_DATA_DIR` > `[storage] data_dir` > 默认数据目录；`--db` / `LIVE_RECHAT_DB_PATH` > `[storage] database_path` > 数据目录下的 `live-rechat.db`。`data_dir` 的相对路径按配置目录解析，`database_path` 的相对路径按数据目录解析。
+- 磁盘队列固定在数据库所在文件夹下的 `persist/`，只在开启 `middleware.persist_queue` 时创建；它不随 `data_dir` 单独配置。
 - 解析结果只保存在 `Runtime.DataDir` / `Runtime.DatabasePath`。`[storage]` 的两个字段只保留用户写在文件里的内容（默认空），程序和设置页保存都不会把绝对路径或参数、环境变量的值写回 `config.toml`。参数和环境变量只对当次运行生效。
 - 配置文件使用临时文件 + rename 原子写入，权限为 `0600`。首次启动生成默认文件。
 - `app.language` 保存界面语言：`zh-Hans`、`zh-Hant`、`ja`、`en`。文件里的语言优先；为空时，启动时按系统语言初始化并写回，没有明确对应语言的系统区域使用英文。语言影响控制台、弹幕层、启动 banner、`--help` 和之后新建的消息样式；日志、错误和接口状态仍是英文。已有消息样式保留创建时的语言，切换语言不会重写。

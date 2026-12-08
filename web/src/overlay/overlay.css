@@ -277,6 +277,17 @@
   text-wrap: pretty;
 }
 
+/* Message time. Both classes render the same 24-hour clock, so custom CSS can
+ * style the stream and the highlight panel separately or together. */
+.lr-chat-time,
+.lr-message-time {
+  color: rgba(255, 255, 255, 0.32);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
 .lr-message-card {
   display: flex;
   align-items: flex-start;
@@ -513,6 +524,8 @@
 :where(.lr-theme-light) .lr-present-role,
 :where(.lr-theme-light) .lr-present-more,
 :where(.lr-theme-light) .lr-chat-platform,
+:where(.lr-theme-light) .lr-chat-time,
+:where(.lr-theme-light) .lr-message-time,
 :where(.lr-theme-light) .lr-highlight-title,
 :where(.lr-theme-light) .lr-highlight-empty,
 :where(.lr-theme-light) .lr-stat-platform,

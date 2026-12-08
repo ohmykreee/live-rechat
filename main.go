@@ -39,20 +39,21 @@ func main() {
 		return
 	}
 	var (
-		configPath = ""
-		dataDir    = ""
-		dbPath     = ""
-		host       = ""
-		port       = 0
-		https      = false
-		tlsCert    = ""
-		tlsKey     = ""
-		logLevel   = ""
-		debug      = false
-		open       = false
-		logTarget  = ""
-		logMaxMB   = 0
-		browserExe = ""
+		configPath   = ""
+		dataDir      = ""
+		dbPath       = ""
+		host         = ""
+		port         = 0
+		https        = false
+		tlsCert      = ""
+		tlsKey       = ""
+		logLevel     = ""
+		debug        = false
+		open         = false
+		logTarget    = ""
+		logMaxMB     = 0
+		browserExe   = ""
+		persistQueue = false
 	)
 	flags := flag.NewFlagSet("live-rechat", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -71,6 +72,7 @@ func main() {
 	flags.StringVar(&logTarget, "log", "", "log output: stdout or a folder path")
 	flags.IntVar(&logMaxMB, "log-max-mb", 0, "total log size limit (MB)")
 	flags.StringVar(&browserExe, "browser", "", "browser executable path")
+	flags.BoolVar(&persistQueue, "persist-queue", false, "persist the message queue next to the database")
 	if err := flags.Parse(os.Args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			printUsage(flags, config.PreviewLanguage(config.Overrides{ConfigPath: configPath}))
@@ -108,6 +110,9 @@ func main() {
 			overrides.HTTPS = &value
 		case "log-max-mb":
 			overrides.LogMaxMBSet = true
+		case "persist-queue":
+			value := persistQueue
+			overrides.PersistQueue = &value
 		}
 	})
 
@@ -418,20 +423,21 @@ func printUsage(flags *flag.FlagSet, lang string) {
 // flagMessageKeys maps flag names to camelCase dictionary keys, matching the
 // frontend dictionary style instead of the kebab-case flag names.
 var flagMessageKeys = map[string]string{
-	"config":     "flag.config",
-	"data-dir":   "flag.dataDir",
-	"db":         "flag.db",
-	"host":       "flag.host",
-	"port":       "flag.port",
-	"https":      "flag.https",
-	"tls-cert":   "flag.tlsCert",
-	"tls-key":    "flag.tlsKey",
-	"loglevel":   "flag.logLevel",
-	"debug":      "flag.debug",
-	"open":       "flag.open",
-	"log":        "flag.log",
-	"log-max-mb": "flag.logMaxMB",
-	"browser":    "flag.browser",
+	"config":        "flag.config",
+	"data-dir":      "flag.dataDir",
+	"db":            "flag.db",
+	"host":          "flag.host",
+	"port":          "flag.port",
+	"https":         "flag.https",
+	"tls-cert":      "flag.tlsCert",
+	"tls-key":       "flag.tlsKey",
+	"loglevel":      "flag.logLevel",
+	"debug":         "flag.debug",
+	"open":          "flag.open",
+	"log":           "flag.log",
+	"log-max-mb":    "flag.logMaxMB",
+	"browser":       "flag.browser",
+	"persist-queue": "flag.persistQueue",
 }
 
 var environmentNames = []string{
@@ -448,6 +454,7 @@ var environmentNames = []string{
 	"LIVE_RECHAT_LOG",
 	"LIVE_RECHAT_LOG_MAX_MB",
 	"LIVE_RECHAT_BROWSER",
+	"LIVE_RECHAT_PERSIST_QUEUE",
 }
 
 func waitForKey() {

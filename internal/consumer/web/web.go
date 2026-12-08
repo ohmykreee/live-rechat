@@ -133,6 +133,32 @@ func (c *Consumer) Consume(message domain.Message) {
 	c.mu.Unlock()
 }
 
+// QueueSeeded replaces the visible history with entries restored from the disk
+// queue. Display filters still decide what an overlay may show, so a kind
+// hidden by the current configuration stays hidden after a restart.
+func (c *Consumer) QueueSeeded(messages []domain.Message) {
+	c.mu.Lock()
+	c.history = make([]domain.Message, 0, len(messages))
+	for _, message := range messages {
+		if !filterAllows(c.cfg.Filters, message.Platform, message.Kind) {
+			continue
+		}
+		c.history = append(c.history, message)
+	}
+	c.history = trimMessages(c.history, c.cfg.MaxMessages)
+	c.mu.Unlock()
+}
+
+// QueueCleared drops the visible history and the highlight entries, and tells
+// connected overlays to start from an empty list.
+func (c *Consumer) QueueCleared() {
+	c.mu.Lock()
+	c.history = []domain.Message{}
+	c.highlights = []domain.Message{}
+	c.broadcastConfigLocked(true, true)
+	c.mu.Unlock()
+}
+
 func (c *Consumer) PresenceChanged(present []domain.Present, stats []domain.RoomStats) {
 	c.mu.Lock()
 	c.present = present
@@ -171,27 +197,25 @@ func (c *Consumer) Apply(cfg config.WebConfig) {
 	}
 	c.history = trimMessages(c.history, cfg.MaxMessages)
 	c.highlights = trimMessages(c.highlights, cfg.Highlight.History)
-	overlayConfig := overlayConfig(cfg, c.language)
-	var payload []byte
-	if cfg.Enabled {
-		payload, _ = json.Marshal(map[string]any{
-			"type":            "config",
-			"config":          overlayConfig,
-			"reset":           reset,
-			"highlight_reset": highlightReset,
-			"present":         c.present,
-			"stats":           c.stats,
-		})
-	} else {
-		payload, _ = json.Marshal(map[string]any{
-			"type":            "config",
-			"config":          overlayConfig,
-			"reset":           reset,
-			"highlight_reset": highlightReset,
-		})
-	}
-	c.broadcastLocked(payload)
+	c.broadcastConfigLocked(reset, highlightReset)
 	c.mu.Unlock()
+}
+
+// broadcastConfigLocked pushes the current appearance and reset flags. Presence
+// is only included while the consumer is enabled, matching the message stream.
+func (c *Consumer) broadcastConfigLocked(reset, highlightReset bool) {
+	payload := map[string]any{
+		"type":            "config",
+		"config":          overlayConfig(c.cfg, c.language),
+		"reset":           reset,
+		"highlight_reset": highlightReset,
+	}
+	if c.cfg.Enabled {
+		payload["present"] = c.present
+		payload["stats"] = c.stats
+	}
+	encoded, _ := json.Marshal(payload)
+	c.broadcastLocked(encoded)
 }
 
 func (c *Consumer) Status() Status {

@@ -264,3 +264,71 @@ func TestOverlayConfigCarriesLanguage(t *testing.T) {
 		t.Fatalf("overlay config language = %q; want ja", cfg.Language)
 	}
 }
+
+func TestQueueSeededAppliesFiltersAndLimit(t *testing.T) {
+	consumer := New(config.WebConfig{
+		Enabled:     true,
+		MaxMessages: 2,
+		Filters:     map[string]map[string]bool{"bilibili": {"gift": false}},
+	}, testLogger())
+	consumer.QueueSeeded([]domain.Message{
+		giftMessage("g1", 1),
+		{ID: "m1", Platform: "bilibili", Kind: domain.KindMessage},
+		{ID: "m2", Platform: "kuaishou", Kind: domain.KindMessage},
+		{ID: "m3", Platform: "bilibili", Kind: domain.KindMessage},
+	})
+	if len(consumer.history) != 2 {
+		t.Fatalf("seeded history should keep the newest entries within the limit, got %d", len(consumer.history))
+	}
+	if consumer.history[0].ID != "m2" || consumer.history[1].ID != "m3" {
+		t.Fatalf("unexpected seeded history: %s, %s", consumer.history[0].ID, consumer.history[1].ID)
+	}
+}
+
+func TestQueueClearedResetsConnectedOverlay(t *testing.T) {
+	consumer := New(config.WebConfig{
+		Enabled: true, MaxMessages: 10,
+		Highlight: config.WebHighlightConfig{
+			Enabled: true, History: 5,
+			Rules: []config.WebHighlightRule{{ID: "gift", Enabled: true, Platforms: []string{"bilibili"}, Kind: "gift"}},
+		},
+	}, testLogger())
+	consumer.Consume(domain.Message{ID: "m1", Platform: "bilibili", Kind: domain.KindMessage})
+	consumer.Consume(giftMessage("g1", 5))
+	server := httptest.NewServer(http.HandlerFunc(consumer.ServeWS))
+	defer server.Close()
+
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http")
+	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err != nil {
+		t.Fatalf("dial overlay websocket: %v", err)
+	}
+	defer conn.Close()
+
+	_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	var snapshot map[string]any
+	if err := conn.ReadJSON(&snapshot); err != nil {
+		t.Fatalf("read snapshot: %v", err)
+	}
+	if messages, ok := snapshot["messages"].([]any); !ok || len(messages) != 2 {
+		t.Fatalf("snapshot should carry the queued messages: %+v", snapshot["messages"])
+	}
+	if highlights, ok := snapshot["highlights"].([]any); !ok || len(highlights) != 1 {
+		t.Fatalf("snapshot should carry the highlight: %+v", snapshot["highlights"])
+	}
+
+	consumer.QueueCleared()
+	var frame map[string]any
+	if err := conn.ReadJSON(&frame); err != nil {
+		t.Fatalf("read config frame: %v", err)
+	}
+	if frame["type"] != "config" || frame["reset"] != true || frame["highlight_reset"] != true {
+		t.Fatalf("queue clear should ask the overlay to reset both lists: %+v", frame)
+	}
+	if status := consumer.Status(); status.Messages != 0 {
+		t.Fatalf("history should be empty after a queue clear, got %d", status.Messages)
+	}
+	if len(consumer.highlights) != 0 {
+		t.Fatalf("highlights should be empty after a queue clear, got %d", len(consumer.highlights))
+	}
+}

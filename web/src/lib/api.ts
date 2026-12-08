@@ -12,6 +12,7 @@ import type {
   MappingStatsResponse,
   MappingUpdateResponse,
   OSCRule,
+  QueueClearResponse,
   StateResponse,
   UndoResult,
   UpdateStatus,
@@ -85,6 +86,7 @@ export const api = {
     return request<MappingListResponse>(`/api/mappings?${query.toString()}`);
   },
   mappingStats: () => request<MappingStatsResponse>('/api/mappings/stats'),
+  clearQueue: () => request<QueueClearResponse>('/api/queue/clear', { method: 'POST' }),
   updateMapping: (mapping: Mapping) =>
     request<MappingUpdateResponse>(`/api/mappings/${encodeURIComponent(mapping.id)}`, {
       method: 'PATCH',

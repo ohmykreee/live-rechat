@@ -31,6 +31,11 @@ const (
 	webhookTimeoutDefault = 5000
 	webhookTimeoutMin     = 100
 	webhookTimeoutMax     = 60000
+
+	// PersistQueueFsyncDefaultMS caps how long a queued entry may stay in the
+	// operating system cache before it is flushed to disk.
+	PersistQueueFsyncDefaultMS = 1000
+	PersistQueueFsyncMaxMS     = 60000
 )
 
 // Config is the complete on-disk and runtime configuration.
@@ -147,6 +152,15 @@ type DemoConfig struct {
 type MiddlewareConfig struct {
 	ReorderWindowMS int `toml:"reorder_window_ms" json:"reorder_window_ms"`
 	HistorySize     int `toml:"history_size" json:"history_size"`
+	// PersistQueue keeps the matched message queue in a folder next to the
+	// database so the overlay survives a crash or restart. It has no console
+	// switch: enable it in the config file, or with LIVE_RECHAT_PERSIST_QUEUE
+	// or --persist-queue (command line wins over the environment).
+	PersistQueue bool `toml:"persist_queue" json:"persist_queue"`
+	// PersistQueueFsyncMS is the longest a queued entry may stay unflushed.
+	// 0 lets the operating system decide; the default bounds the loss to about
+	// one second.
+	PersistQueueFsyncMS int `toml:"persist_queue_fsync_ms" json:"persist_queue_fsync_ms"`
 }
 
 type ConsumersConfig struct {
@@ -280,6 +294,8 @@ type Overrides struct {
 	HTTPS        *bool
 	TLSCertFile  string
 	TLSKeyFile   string
+	// PersistQueue overrides middleware.persist_queue for this run only.
+	PersistQueue *bool
 }
 
 func Default() Config {
@@ -311,8 +327,9 @@ func Default() Config {
 			Demo: DemoConfig{IntervalSeconds: 5},
 		},
 		Middleware: MiddlewareConfig{
-			ReorderWindowMS: 30,
-			HistorySize:     200,
+			ReorderWindowMS:     30,
+			HistorySize:         200,
+			PersistQueueFsyncMS: PersistQueueFsyncDefaultMS,
 		},
 		Consumers: ConsumersConfig{
 			Web: WebConfig{
@@ -610,6 +627,12 @@ func applyEnvironment(cfg *Config, rt *Runtime) {
 		cfg.Browser.Executable = v
 		rt.Overrides = append(rt.Overrides, "browser.executable (env)")
 	}
+	if v := strings.TrimSpace(os.Getenv("LIVE_RECHAT_PERSIST_QUEUE")); v != "" {
+		if enabled, err := strconv.ParseBool(v); err == nil {
+			cfg.Middleware.PersistQueue = enabled
+			rt.Overrides = append(rt.Overrides, "middleware.persist_queue (env)")
+		}
+	}
 }
 
 func applyOverrides(cfg *Config, overrides Overrides, rt *Runtime) {
@@ -651,6 +674,10 @@ func applyOverrides(cfg *Config, overrides Overrides, rt *Runtime) {
 	if overrides.Browser != "" {
 		cfg.Browser.Executable = overrides.Browser
 		rt.Overrides = append(rt.Overrides, "browser.executable (cli)")
+	}
+	if overrides.PersistQueue != nil {
+		cfg.Middleware.PersistQueue = *overrides.PersistQueue
+		rt.Overrides = append(rt.Overrides, "middleware.persist_queue (cli)")
 	}
 }
 
@@ -774,6 +801,9 @@ func normalize(cfg *Config) {
 	}
 	if cfg.Middleware.HistorySize <= 0 {
 		cfg.Middleware.HistorySize = 200
+	}
+	if cfg.Middleware.PersistQueueFsyncMS < 0 {
+		cfg.Middleware.PersistQueueFsyncMS = PersistQueueFsyncDefaultMS
 	}
 	if cfg.Consumers.Web.PresentTTLSeconds <= 0 {
 		cfg.Consumers.Web.PresentTTLSeconds = 900
@@ -973,6 +1003,9 @@ func (c Config) Validate() error {
 	}
 	if _, err := ParseIPRanges(c.Server.TrustedProxies); err != nil {
 		problems = append(problems, "invalid trusted reverse proxy address: "+err.Error())
+	}
+	if c.Middleware.PersistQueueFsyncMS < 0 || c.Middleware.PersistQueueFsyncMS > PersistQueueFsyncMaxMS {
+		problems = append(problems, fmt.Sprintf("persist_queue_fsync_ms must be between 0 and %d", PersistQueueFsyncMaxMS))
 	}
 	certFileSet := strings.TrimSpace(c.Server.TLSCertFile) != ""
 	keyFileSet := strings.TrimSpace(c.Server.TLSKeyFile) != ""

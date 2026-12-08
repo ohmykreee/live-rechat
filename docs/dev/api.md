@@ -20,6 +20,7 @@
 | POST | `/api/update/check` | 立即检查 GitHub 最新 release，返回版本检查结果 |
 | GET | `/api/mappings` | 样式列表；支持 `platform`、`kind`、`q`、`limit`、`offset`、`include_demo` |
 | GET | `/api/mappings/stats` | 按消息类型统计样式数量；返回 `{kinds, total}`，不含 `demo` |
+| POST | `/api/queue/clear` | 立即清空已匹配的消息队列，返回实际清空的条数 |
 | PATCH | `/api/mappings` | 批量修改选中样式的名称和/或颜色，单事务 |
 | DELETE | `/api/mappings` | 批量删除选中样式，单事务 |
 | POST | `/api/mappings/import` | 导入样式：按 ID 更新，缺失时新建，单事务 |
@@ -45,6 +46,8 @@
 `PATCH /api/mappings` 接受 `{ids, name?, color?}`；`name` 与 `color` 至少提供一个，只改给出的字段，消息模板保持不变，`ids` 按去重后的顺序处理。`DELETE /api/mappings` 接受 `{ids}`。两个接口都在一个事务里完成；任一样式不存在时整批回滚并返回 400。成功时分别返回 `{ok, updated, undo}` 与 `{ok, deleted, undo}`，计数为实际传入的去重 ID 数。
 
 `POST /api/mappings/import` 接受 `{mappings: [...]}`，用于导入界面导出的样式列表。每项按 `id` 匹配后更新名称、颜色和消息模板；ID 不存在时按 `(platform, kind, source_key)` 匹配，仍不存在则用文件里的 ID 新建。已有样式不会被删除；更新已有记录时保留其 ID、内置/自动标记和创建时间。整个列表在一个事务里完成，成功返回 `{ok, created, updated, undo}`。
+
+`POST /api/queue/clear` 不需要请求体，成功返回 `{ok, cleared}`，`cleared` 是中间层队列里被移除的条数。它同时清空磁盘队列和网页消费层的历史（含醒目区），保留条数设置和之后收到的消息不变；清空不会写数据库，也不会重新触发 OSC 或 Webhook。
 
 `PATCH /api/mappings/{id}` 成功返回 `{ok, mapping, undo}`；`DELETE /api/mappings/{id}` 返回 `{ok, undo}`。`undo` 为 `{token, expires_in_ms}`，token 只对全局最近一次样式写入有效；空导入没有实际写入时 `undo` 为 `null`。写入本身已经提交，撤销窗口从提交后开始计算；程序重启或崩溃后旧 token 不再可用，但写入的数据保留。
 
@@ -121,7 +124,7 @@
 | `highlight_history` | 醒目区保留条数 |
 | `css_override` | 已清洗的 CSS 文本；空字符串表示关闭覆写 |
 
-`reset: true` 表示弹幕历史被清空（网页消费层重新启用或过滤条件变化）；`highlight_reset: true` 表示醒目区历史被清空（网页消费层重新启用、醒目开关或规则变化）。收到 `config` 后弹幕层整体替换设置，并按这两个标记清空对应列表；`present` / `stats` 缺失时保持原值。
+`reset: true` 表示弹幕历史被清空（网页消费层重新启用、过滤条件变化或队列被清空）；`highlight_reset: true` 表示醒目区历史被清空（网页消费层重新启用、醒目开关或规则变化，或队列被清空）。收到 `config` 后弹幕层整体替换设置，并按这两个标记清空对应列表；`present` / `stats` 缺失时保持原值。
 
 ### 弹幕层 → 服务端
 
@@ -134,6 +137,7 @@
 ### 语义
 
 - 消息按中间层顺序推送；网页消费层的 `max_messages` 只保留最近的消息，不提供分页或历史回放。重新连接时只依赖快照，不重放已断开期间的消息。
+- 快照里的消息可能来自中间层的队列恢复（开启 `middleware.persist_queue` 时）：恢复只填充历史，不重新推送给 OSC 或 Webhook。
 - 醒目消息由网页消费层按 `consumers.web.highlight.rules` 匹配，和 OSC 规则使用同一套字段；匹配不经过 `consumers.web.filters`，命中后进入右侧列表，左侧弹幕流仍按过滤条件决定是否显示。
 - 网页消费层关闭时仍可连接并收到 `config`（`enabled: false`），但不推送新消息和在场变化；弹幕层显示关闭提示。
 - 过滤条件只决定左侧弹幕流显示哪些消息，不影响醒目区、OSC 和 Webhook。

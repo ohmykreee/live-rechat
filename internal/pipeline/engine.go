@@ -30,12 +30,28 @@ type Presence interface {
 	Count() int
 }
 
+// QueueMirror is implemented by consumers that keep their own copy of the
+// matched message queue. Clearing or restoring the queue is announced so an
+// overlay never shows entries the middle layer no longer has.
+type QueueMirror interface {
+	QueueSeeded(messages []domain.Message)
+	QueueCleared()
+}
+
 type inbound struct {
 	event   domain.Event
 	arrival uint64
 }
 
-// Engine is the middle layer: ordering, mapping, enrichment, presence, history.
+// queueEntry is one matched message. line is the encoded form used by the
+// optional disk queue; it is nil when persistence is off.
+type queueEntry struct {
+	message domain.Message
+	line    []byte
+}
+
+// Engine is the middle layer: ordering, mapping, enrichment, presence, the
+// matched message queue and its optional disk copy.
 type Engine struct {
 	store  *store.Store
 	logger *slog.Logger
@@ -60,8 +76,12 @@ type Engine struct {
 	sinksMu sync.RWMutex
 	sinks   map[string]Sink
 
-	historyMu sync.RWMutex
-	history   []domain.Message
+	// historyMu guards the queue and every write to the disk queue, so a
+	// rewrite always sees exactly the entries it replaces.
+	historyMu  sync.RWMutex
+	queue      []queueEntry
+	queueBytes int
+	queueLog   *queueLog
 
 	presence Presence
 
@@ -94,7 +114,7 @@ func NewEngine(repo *store.Store, language string, historySize int, window time.
 		language:       language,
 		mappingCache:   map[string]domain.Mapping{},
 		sinks:          map[string]Sink{},
-		history:        make([]domain.Message, 0, historySize),
+		queue:          make([]queueEntry, 0, historySize),
 		presence:       presence,
 		kindCounts:     map[string]uint64{},
 		platformCounts: map[string]uint64{},
@@ -111,6 +131,10 @@ func (e *Engine) Start(ctx context.Context) {
 	e.ctx, e.cancel = context.WithCancel(ctx)
 	e.wg.Add(1)
 	go e.loop()
+	if e.queueLog != nil {
+		e.wg.Add(1)
+		go e.persistLoop()
+	}
 }
 
 func (e *Engine) Stop() {
@@ -122,6 +146,13 @@ func (e *Engine) Stop() {
 	if started && cancel != nil {
 		cancel()
 		e.wg.Wait()
+	}
+	if e.queueLog != nil {
+		// Every queued entry has been handed to the log by now; flush and close
+		// it so a clean shutdown loses nothing.
+		if err := e.queueLog.close(); err != nil {
+			e.logger.Warn("queue log close failed", "error", err)
+		}
 	}
 }
 
@@ -270,7 +301,7 @@ func (e *Engine) process(event domain.Event) {
 		}
 		return
 	}
-	e.appendHistory(message)
+	e.appendQueue(message)
 	e.metricsMu.Lock()
 	e.totalOut++
 	e.kindCounts[string(event.Kind)]++

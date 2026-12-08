@@ -145,6 +145,7 @@ The program does not fabricate messages a platform does not provide. Limits for 
 | Settings | `config.toml` in the program folder |
 | Data | `data/` in the program folder |
 | Database | `live-rechat.db` in the data folder |
+| Message queue | `persist/` next to the database, created when persistence is on |
 | Logs | `logs/` in the program folder |
 
 The program looks for `config.toml` next to the executable, then in the current directory; if neither exists, it creates one next to the executable. The Settings page shows the actual paths.
@@ -162,6 +163,19 @@ Changing the listen address, port, HTTPS, certificate, trusted reverse proxy or 
 - The log level applies as soon as you save; the output mode, log folder and size limit need a restart.
 - Under "Browser automation" you can choose the browser used to sign in and the wait time; when the path is empty, the default browser, Chrome and Edge are tried in order.
 - The "System diagnostics" page shows runtime status, actual paths and troubleshooting information.
+
+### Message queue persistence
+
+The overlay fills its history from the recent messages kept in memory. With persistence on, those matched messages are also written to `persist/` next to the database, so after a crash or restart the overlay still shows recent messages instead of an empty screen.
+
+There is no switch for this on the Settings page. Either option enables it:
+
+- Add `persist_queue = true` under `[middleware]` in `config.toml`, save and restart.
+- Start with `--persist-queue`, or set `LIVE_RECHAT_PERSIST_QUEUE=true`. Precedence is the same as for other settings: command line > environment > configuration file.
+
+The persisted file keeps only the number of messages set under "Message styles → Message processing → Messages to keep" and does not grow without bound. `persist_queue_fsync_ms` caps how long a received message may stay unflushed, 1000 ms by default; a larger value writes less often but can lose more on a crash, and 0 leaves the schedule to the operating system. A normal exit loses nothing; a crash loses at most about one second of messages. Restored messages are only displayed and never trigger VRChat interactions or webhook pushes again.
+
+The "Clear" button under "Message styles → Message handling" clears both the memory and the disk copy right away and empties the overlay. It asks for no confirmation, and new messages keep arriving.
 
 ### Let LAN devices connect
 
@@ -198,6 +212,7 @@ Once enabled, the console and overlay use `https://` addresses, so update OBS or
 | `--log <stdout\|directory>` | Console only, or write to the given folder |
 | `--log-max-mb <MB>` | Total size limit for log files |
 | `--browser <path>` | Browser used to sign in |
+| `--persist-queue` | Persist the message queue next to the database |
 | `--version` | Show the version |
 | `version` | Show the version |
 
@@ -218,6 +233,7 @@ Environment variables:
 | `LIVE_RECHAT_LOG` | `stdout` or a log folder |
 | `LIVE_RECHAT_LOG_MAX_MB` | Total size limit for logs (MB) |
 | `LIVE_RECHAT_BROWSER` | Browser path for signing in |
+| `LIVE_RECHAT_PERSIST_QUEUE` | Persist the message queue next to the database when `true` |
 
 When both are set, command-line options take precedence over environment variables, and environment variables take precedence over the configuration file.
 
@@ -250,7 +266,7 @@ Access logs record the request method, path, status, duration, direct connection
 - The Bilibili official identity code has no viewer count, and entry messages are rate-limited by the platform; the identity code is sent to the signing service you enter.
 - The YouTube official method uses 5 quota units per read, 10,000 per day by default, which may run out during a long stream; Google does not provide a remaining-quota query. The API key can read public chat only; members-only chat is not supported yet. The web method needs no key but depends on the YouTube web page; when the channel is not live there are no messages, and it provides no viewer count.
 - Both Twitch methods need a user access token; some EventSub events also need extra scopes, and the related content is not shown when they are missing. Neither method provides a viewer count, and IRC does not have channel points or follows yet.
-- History is cleared on restart; message styles and the gift list are stored in the local database.
+- History is cleared on restart by default; with message queue persistence on, the overlay restores recent messages instead. Message styles and the gift list are stored in the local database.
 - Style undo is available only for 5 seconds after the most recent style write. After the program exits or crashes, saved writes remain, but they can no longer be undone.
 - The overlay page still opens after the web overlay is turned off, but it has no new messages; custom CSS changes appearance only, and content such as tags, scripts or `@import` is rejected.
 - Webhook failures are not retried; new messages are skipped when the receiver responds slowly or too many are pending.

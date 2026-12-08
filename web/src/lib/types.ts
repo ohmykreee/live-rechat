@@ -68,6 +68,10 @@ export interface AppConfig {
   middleware: {
     reorder_window_ms: number;
     history_size: number;
+    // Disk queue settings are edited in config.toml or with startup options; the
+    // console only reads and saves them back so a save never turns the feature off.
+    persist_queue: boolean;
+    persist_queue_fsync_ms: number;
   };
   consumers: {
     web: {
@@ -362,6 +366,11 @@ export interface UndoResult {
   operation: string;
   restored: number;
   deleted: number;
+}
+
+export interface QueueClearResponse {
+  ok: boolean;
+  cleared: number;
 }
 
 export interface MappingUpdateResponse {

@@ -15,7 +15,7 @@
   import { setLanguage, t } from '$lib/i18n';
   import PlatformIcon from '$lib/components/platform-icon.svelte';
   import type { ChatMessage, Kind, OverlayConfig, Platform, Present, RoomStats } from '$lib/types';
-  import { initials } from '$lib/utils';
+  import { clockTime, initials } from '$lib/utils';
 
   const defaultConfig: OverlayConfig = {
     enabled: true,
@@ -419,6 +419,7 @@
                 {#each messages as message (message.id)}
                 {@const Icon = kindIcons[message.kind] ?? MessageCircle}
                 {@const color = colorOf(message)}
+                {@const clock = clockTime(message.time)}
                 {#if isSpecial(message)}
                   <article
                     class="lr-message-card lr-kind-{message.kind} lr-platform-{message.platform}"
@@ -430,6 +431,9 @@
                     </div>
                     <div class="lr-message-main">
                       <div class="lr-message-heading">
+                        {#if clock}
+                          <time class="lr-message-time" datetime={message.time}>{clock}</time>
+                        {/if}
                         <span class="lr-user-name">{message.user.name}</span>
                         {#if message.user.role_label}
                           <span class="lr-role-tag">{message.user.role_label}</span>
@@ -451,6 +455,9 @@
                     <span class="lr-chat-glow"></span>
                     <div class="lr-chat-body">
                       <div class="lr-chat-meta">
+                        {#if clock}
+                          <time class="lr-chat-time" datetime={message.time}>{clock}</time>
+                        {/if}
                         <span class="lr-chat-name">{message.user.name}</span>
                         {#if message.user.role_label}
                           <span class="lr-chat-role">{message.user.role_label}</span>
@@ -488,6 +495,7 @@
                   {#each highlights as message (message.id)}
                   {@const Icon = kindIcons[message.kind] ?? MessageCircle}
                   {@const color = colorOf(message)}
+                  {@const clock = clockTime(message.time)}
                   <article
                     class="lr-highlight-card lr-kind-{message.kind} lr-platform-{message.platform}"
                     in:fly={{ y: 10, duration: config.animation ? 260 : 0 }}
@@ -498,6 +506,9 @@
                     </div>
                     <div class="lr-message-main">
                       <div class="lr-message-heading">
+                        {#if clock}
+                          <time class="lr-message-time" datetime={message.time}>{clock}</time>
+                        {/if}
                         <span class="lr-user-name">{message.user.name}</span>
                         {#if message.user.role_label}
                           <span class="lr-role-tag">{message.user.role_label}</span>

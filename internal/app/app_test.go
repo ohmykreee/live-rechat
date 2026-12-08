@@ -266,3 +266,59 @@ func TestUpdateConfigKeepsStorageFieldsEmpty(t *testing.T) {
 		t.Fatalf("UpdateConfig wrote resolved paths to the file: %+v", persisted.Storage)
 	}
 }
+
+func TestQueuePersistenceRestoresOverlayHistory(t *testing.T) {
+	dir := t.TempDir()
+	cfg := config.Default()
+	cfg.Middleware.PersistQueue = true
+	cfg.Middleware.PersistQueueFsyncMS = 10
+	runtime := config.Runtime{
+		ConfigPath:   filepath.Join(dir, "config.toml"),
+		ConfigDir:    dir,
+		DataDir:      filepath.Join(dir, "data"),
+		DatabasePath: filepath.Join(dir, "data", "live-rechat.db"),
+	}
+	if err := os.MkdirAll(filepath.Dir(runtime.DatabasePath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	first, err := New(cfg, runtime, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	first.Start(ctx)
+	first.EmitEvent(domain.Event{
+		Platform: domain.PlatformBilibili, Source: "test", Kind: domain.KindMessage,
+		Content: "persisted message", User: domain.User{ID: "u1", Name: "viewer"}, OccurredAt: time.Now(),
+	})
+	deadline := time.Now().Add(2 * time.Second)
+	for first.EngineStats().History != 1 {
+		if time.Now().After(deadline) {
+			cancel()
+			first.Stop()
+			t.Fatal("the message never reached the queue")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancel()
+	first.Stop()
+
+	path := filepath.Join(filepath.Dir(runtime.DatabasePath), "persist", "queue.aof")
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("queue persistence should create %s: %v", path, err)
+	}
+
+	second, err := New(cfg, runtime, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Stop()
+	if stats := second.EngineStats(); stats.History != 1 {
+		t.Fatalf("the restored queue should hold one entry, got %d", stats.History)
+	}
+	if status := second.WebConsumer().Status(); status.Messages != 1 {
+		t.Fatalf("the overlay history should be seeded from the disk queue, got %d", status.Messages)
+	}
+}

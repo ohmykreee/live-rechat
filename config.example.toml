@@ -96,8 +96,16 @@ refresh_token = ""
 [middleware]
 # 多平台消息同时到达时，等待多久再按时间排序（毫秒）。
 reorder_window_ms = 30
-# 保存最近多少条消息。
+# 保存最近多少条消息。开启下面的队列持久化时，磁盘上也只保留这么多条。
 history_size = 200
+# 把已匹配的消息队列写入数据库所在目录下的 persist 文件夹，程序崩溃或重启后
+# 弹幕层仍能显示最近的消息。设置页没有这个开关；也可以用环境变量
+# LIVE_RECHAT_PERSIST_QUEUE 或启动参数 --persist-queue 开启，启动参数优先于
+# 环境变量，两者都优先于本文件。默认关闭。
+persist_queue = false
+# 队列写入磁盘后，最长多少毫秒同步一次（0–60000）。0 表示完全交给系统决定。
+# 默认 1000；值越大写入越少，程序崩溃时可能丢失的消息也越多。
+persist_queue_fsync_ms = 1000
 
 [consumers.web]
 enabled = true

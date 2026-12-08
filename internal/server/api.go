@@ -138,6 +138,14 @@ func (s *Server) handleMappingStats(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"kinds": kinds, "total": total})
 }
 
+// handleClearQueue empties the matched message queue right away. The overlay is
+// refreshed through the same reset frame that a filter change uses.
+func (s *Server) handleClearQueue(w http.ResponseWriter, _ *http.Request) {
+	cleared := s.app.ClearQueue()
+	s.logger.Info("message queue cleared", "entries", cleared)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "cleared": cleared})
+}
+
 func (s *Server) handleUpdateMapping(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
 	if id == "" {

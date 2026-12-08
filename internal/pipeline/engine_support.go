@@ -89,18 +89,41 @@ func (e *Engine) ephemeralMapping(event domain.Event) *domain.Mapping {
 	}
 }
 
-func (e *Engine) appendHistory(message domain.Message) {
-	e.historyMu.Lock()
-	defer e.historyMu.Unlock()
-	e.history = append(e.history, message)
-	e.settingsMu.RLock()
-	limit := e.historySize
-	e.settingsMu.RUnlock()
-	if len(e.history) > limit {
-		drop := len(e.history) - limit
-		copy(e.history, e.history[drop:])
-		e.history = e.history[:limit]
+// appendQueue adds one matched message to the bounded in-memory queue. The
+// entry is written to the disk queue in the same critical section, so a
+// concurrent rewrite can never drop an entry it has not seen yet.
+func (e *Engine) appendQueue(message domain.Message) {
+	entry := queueEntry{message: message}
+	if e.queueLog != nil {
+		line, err := encodeQueueEntry(message)
+		if err != nil {
+			e.logger.Warn("queue entry encode failed", "id", message.ID, "error", err)
+		} else {
+			entry.line = line
+		}
 	}
+	limit := e.queueLimit()
+	e.historyMu.Lock()
+	e.queue = append(e.queue, entry)
+	e.queueBytes += len(entry.line)
+	if drop := len(e.queue) - limit; drop > 0 {
+		for _, old := range e.queue[:drop] {
+			e.queueBytes -= len(old.line)
+		}
+		copy(e.queue, e.queue[drop:])
+		clear(e.queue[len(e.queue)-drop:])
+		e.queue = e.queue[:limit]
+	}
+	if e.queueLog != nil && len(entry.line) > 0 {
+		e.queueLog.append(entry.line)
+	}
+	e.historyMu.Unlock()
+}
+
+func (e *Engine) queueLimit() int {
+	e.settingsMu.RLock()
+	defer e.settingsMu.RUnlock()
+	return e.historySize
 }
 
 func (e *Engine) deliver(message domain.Message) {
@@ -152,11 +175,13 @@ func (e *Engine) AddSink(id string, sink Sink) {
 	e.sinks[id] = sink
 }
 
-// Snapshot returns the current middle-layer history and presence.
+// Snapshot returns the current middle-layer queue and presence.
 func (e *Engine) Snapshot() ([]domain.Message, []domain.Present) {
 	e.historyMu.RLock()
-	messages := make([]domain.Message, len(e.history))
-	copy(messages, e.history)
+	messages := make([]domain.Message, len(e.queue))
+	for i, entry := range e.queue {
+		messages[i] = entry.message
+	}
 	e.historyMu.RUnlock()
 	return messages, e.presence.Snapshot()
 }
@@ -210,26 +235,35 @@ func (e *Engine) InvalidateMappingCache() {
 	e.cacheMu.Unlock()
 }
 
-// SetConfig updates ordering, history limits and the language used for new
+// SetConfig updates ordering, queue size and the language used for new
 // mappings. Existing mappings and the mapping cache are left untouched.
 func (e *Engine) SetConfig(reorderWindow time.Duration, historySize int, language string) {
 	e.settingsMu.Lock()
 	if reorderWindow >= 0 {
 		e.window = reorderWindow
 	}
-	if historySize > 0 {
+	retentionChanged := false
+	if historySize > 0 && historySize != e.historySize {
 		e.historySize = historySize
+		retentionChanged = true
 	}
 	if language != "" {
 		e.language = language
 	}
+	limit := e.historySize
 	e.settingsMu.Unlock()
 	e.historyMu.Lock()
-	e.settingsMu.RLock()
-	limit := e.historySize
-	e.settingsMu.RUnlock()
-	if len(e.history) > limit {
-		e.history = e.history[len(e.history)-limit:]
+	if drop := len(e.queue) - limit; drop > 0 {
+		for _, old := range e.queue[:drop] {
+			e.queueBytes -= len(old.line)
+		}
+		copy(e.queue, e.queue[drop:])
+		clear(e.queue[len(e.queue)-drop:])
+		e.queue = e.queue[:limit]
+	}
+	if e.queueLog != nil && retentionChanged {
+		// The disk copy must not keep entries the queue has dropped.
+		e.queueLog.requestRewrite()
 	}
 	e.historyMu.Unlock()
 }
@@ -258,7 +292,7 @@ func (e *Engine) Stats() Stats {
 	}
 	e.metricsMu.Unlock()
 	e.historyMu.RLock()
-	stats.History = len(e.history)
+	stats.History = len(e.queue)
 	e.historyMu.RUnlock()
 	stats.Present = e.presence.Count()
 	return stats

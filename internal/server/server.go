@@ -62,6 +62,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("PATCH /api/mappings", s.handleBatchUpdateMappings)
 	mux.HandleFunc("DELETE /api/mappings", s.handleBatchDeleteMappings)
 	mux.HandleFunc("GET /api/mappings/stats", s.handleMappingStats)
+	mux.HandleFunc("POST /api/queue/clear", s.handleClearQueue)
 	mux.HandleFunc("PATCH /api/mappings/{id}", s.handleUpdateMapping)
 	mux.HandleFunc("DELETE /api/mappings/{id}", s.handleDeleteMapping)
 	mux.HandleFunc("POST /api/sources/{id}/restart", s.handleRestartSource)

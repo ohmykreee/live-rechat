@@ -20,6 +20,7 @@
   import { Input } from '$lib/components/ui/input';
   import { Label } from '$lib/components/ui/label';
   import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '$lib/components/ui/select';
+  import { Separator } from '$lib/components/ui/separator';
 
   type Props = {
     config: AppConfig;
@@ -84,6 +85,7 @@
   let batchColorSaving = $state(false);
   let batchDeleteOpen = $state(false);
   let batchDeleteBusy = $state(false);
+  let clearingQueue = $state(false);
 
   const batchNameError = $derived(
     batchName.trim() === '' ? t('validation.name') : [...batchName.trim()].length > 100 ? t('validation.nameLong') : ''
@@ -327,6 +329,22 @@
     void load();
   }
 
+  // The queue lives in the middle layer; the overlay gets a reset frame and the
+  // list starts empty again. Retention and new messages are unaffected.
+  async function clearQueue(): Promise<void> {
+    if (clearingQueue) return;
+    clearingQueue = true;
+    try {
+      const result = await api.clearQueue();
+      notify('success', result.cleared > 0 ? t('middleware.queueCleared', { count: result.cleared }) : t('middleware.queueEmpty'));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      notify('error', `${t('middleware.queueClearFailed')}：${message}`);
+    } finally {
+      clearingQueue = false;
+    }
+  }
+
   let loadedRevision = -1;
   $effect(() => {
     const revision = mappingsRevision;
@@ -504,38 +522,55 @@
       <CardTitle>{t('middleware.settingsTitle')}</CardTitle>
       <CardDescription>{t('middleware.settingsDescription')}</CardDescription>
     </CardHeader>
-    <CardContent class="grid gap-4 sm:grid-cols-2">
-      <div class="space-y-2">
-        <Label for="reorder-window">{t('middleware.reorderWindow')}</Label>
-        <Input
-          id="reorder-window"
-          type="number"
-          min="0"
-          max="2000"
-          step="1"
-          bind:value={config.middleware.reorder_window_ms}
-          onblur={() => {
-            const value = config.middleware.reorder_window_ms;
-            if (Number.isFinite(value)) config.middleware.reorder_window_ms = Math.trunc(value);
-          }}
-        />
-        <p class="text-xs text-muted-foreground">{t('middleware.reorderWindowHint')}</p>
+    <CardContent class="space-y-4">
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div class="space-y-2">
+          <Label for="reorder-window">{t('middleware.reorderWindow')}</Label>
+          <Input
+            id="reorder-window"
+            type="number"
+            min="0"
+            max="2000"
+            step="1"
+            bind:value={config.middleware.reorder_window_ms}
+            onblur={() => {
+              const value = config.middleware.reorder_window_ms;
+              if (Number.isFinite(value)) config.middleware.reorder_window_ms = Math.trunc(value);
+            }}
+          />
+          <p class="text-xs text-muted-foreground">{t('middleware.reorderWindowHint')}</p>
+        </div>
+        <div class="space-y-2">
+          <Label for="history-size">{t('middleware.history')}</Label>
+          <Input
+            id="history-size"
+            type="number"
+            min="10"
+            max="5000"
+            step="1"
+            bind:value={config.middleware.history_size}
+            onblur={() => {
+              const value = config.middleware.history_size;
+              if (Number.isFinite(value)) config.middleware.history_size = Math.trunc(value);
+            }}
+          />
+          <p class="text-xs text-muted-foreground">{t('middleware.historyHint')}</p>
+        </div>
       </div>
-      <div class="space-y-2">
-        <Label for="history-size">{t('middleware.history')}</Label>
-        <Input
-          id="history-size"
-          type="number"
-          min="10"
-          max="5000"
-          step="1"
-          bind:value={config.middleware.history_size}
-          onblur={() => {
-            const value = config.middleware.history_size;
-            if (Number.isFinite(value)) config.middleware.history_size = Math.trunc(value);
-          }}
-        />
-        <p class="text-xs text-muted-foreground">{t('middleware.historyHint')}</p>
+      <Separator />
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0">
+          <p class="text-sm font-medium">{t('middleware.queueTitle')}</p>
+          <p class="mt-0.5 text-xs text-muted-foreground">{t('middleware.queueHint')}</p>
+        </div>
+        <Button variant="outline" size="sm" disabled={clearingQueue} onclick={() => void clearQueue()}>
+          {#if clearingQueue}
+            <LoaderCircle class="size-3.5 animate-spin" />
+          {:else}
+            <Trash2 class="size-3.5" />
+          {/if}
+          {t('middleware.queueClear')}
+        </Button>
       </div>
     </CardContent>
   </Card>

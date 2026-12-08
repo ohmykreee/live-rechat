@@ -105,6 +105,7 @@
 | `lr-chat-glow` | 左侧色条 | 背景使用 `--lr-accent`。 |
 | `lr-chat-body` | 内容容器 | |
 | `lr-chat-meta` | 名称行 | |
+| `lr-chat-time` | 发送时间 | 24 小时制 `HH:mm`，使用浏览器本地时区。 |
 | `lr-chat-name` | 发送者名称 | 使用 `--lr-accent`。 |
 | `lr-chat-role` | 身份标签 | |
 | `lr-chat-platform` | 平台名 | |
@@ -120,6 +121,7 @@
 | `lr-event-icon` | 事件图标容器 | 颜色使用 `--lr-accent`。 |
 | `lr-message-main` | 内容容器 | |
 | `lr-message-heading` | 名称行 | |
+| `lr-message-time` | 发送时间 | 24 小时制 `HH:mm`，使用浏览器本地时区。 |
 | `lr-user-name` | 发送者名称 | 使用 `--lr-accent`。 |
 | `lr-role-tag` | 身份标签 | |
 | `lr-mapping-tag` | 消息样式名 | 背景使用 `--lr-accent`。 |
@@ -174,6 +176,13 @@
 /* 礼物事件用金色边框 */
 .lr-message-card.lr-kind-gift {
   border-color: #f5c451;
+}
+
+/* 时间改用等宽数字并放大，弹幕流和醒目区一起生效 */
+.lr-chat-time,
+.lr-message-time {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 11px;
 }
 
 /* 浅色主题下加深正文 */
