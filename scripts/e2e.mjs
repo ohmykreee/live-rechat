@@ -265,8 +265,22 @@ async function main() {
 
     const overlay = await context.newPage();
     overlay.on('pageerror', (error) => browserErrors.push(error.message));
+    const overlayPaths = new Set();
+    const overlaySockets = [];
+    overlay.on('request', (request) => {
+      const url = new URL(request.url());
+      if (url.origin === new URL(baseURL).origin) overlayPaths.add(url.pathname);
+    });
+    overlay.on('websocket', (socket) => overlaySockets.push(new URL(socket.url()).pathname));
     await overlay.goto(`${baseURL}/overlay`, { waitUntil: 'networkidle' });
     await overlay.getByText('这个界面很适合放在副屏').waitFor({ timeout: 5000 });
+    const strayOverlayPaths = [...overlayPaths].filter((path) => path !== '/overlay' && !path.startsWith('/overlay/'));
+    if (strayOverlayPaths.length > 0) {
+      fail(`overlay requested resources outside /overlay: ${strayOverlayPaths.join(', ')}`);
+    }
+    if (!overlaySockets.includes('/overlay/ws')) {
+      fail(`overlay did not connect to /overlay/ws: ${overlaySockets.join(', ')}`);
+    }
     const backgrounds = await overlay.evaluate(() => ({
       html: getComputedStyle(document.documentElement).backgroundColor,
       body: getComputedStyle(document.body).backgroundColor

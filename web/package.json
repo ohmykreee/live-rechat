@@ -10,7 +10,7 @@
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
-    "build": "vite build",
+    "build": "vite build && vite build --config vite.overlay.config.ts",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "preview": "vite preview",
     "e2e": "node ../scripts/e2e.mjs"

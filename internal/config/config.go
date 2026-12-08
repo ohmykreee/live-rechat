@@ -61,9 +61,9 @@ type ServerConfig struct {
 	// allowlist. 0.0.0.0 and :: bind every interface.
 	Host string `toml:"host" json:"host"`
 	Port int    `toml:"port" json:"port"`
-	// HTTPS serves the UI and /ws over TLS. The certificate and private key are
-	// either stored inline by the settings page or read from files supplied by
-	// a startup flag or environment variable.
+	// HTTPS serves the UI and /overlay/ws over TLS. The certificate and private
+	// key are either stored inline by the settings page or read from files
+	// supplied by a startup flag or environment variable.
 	HTTPS      bool   `toml:"https" json:"https"`
 	TLSCertPEM string `toml:"tls_cert_pem" json:"tls_cert_pem"`
 	TLSKeyPEM  string `toml:"tls_key_pem" json:"tls_key_pem"`

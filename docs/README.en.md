@@ -48,6 +48,7 @@ Rules for all three outputs share the same amount handling: Bilibili gold seeds 
 **Web overlay: put it in OBS or on a web page**
 
 - Transparent background with messages stacked from bottom to top, and present viewers plus platform online information shown at the top. Use the overlay address in an OBS browser source, or embed it in a web page iframe.
+- The overlay page, its files and its connection all live under `/overlay/`; if a reverse proxy assigns permissions by path, allow only this path.
 - You can adjust the theme, message limit, text size, presence list, animations and compact layout; when the content exceeds the height, it follows the latest messages by default.
 - If the connection drops or stops responding for a long time, it reconnects automatically and then redraws with the current settings and the latest messages.
 - The comment stream on the left can be filtered by platform and type; the highlight area on the right keeps recent messages that match rules, independent of the left-side filter.

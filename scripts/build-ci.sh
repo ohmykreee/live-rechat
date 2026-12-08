@@ -52,8 +52,8 @@ if ! command -v go >/dev/null 2>&1; then
 fi
 
 if [[ "${SKIP_WEB:-0}" == "1" ]]; then
-  if [[ ! -f "$ROOT/web/dist/index.html" ]]; then
-    echo "web/dist has not been built; run pnpm --dir web build first." >&2
+  if [[ ! -f "$ROOT/web/dist/index.html" || ! -f "$ROOT/web/dist/overlay/overlay.html" ]]; then
+    echo "web/dist has not been fully built; run pnpm --dir web build first." >&2
     exit 1
   fi
 else

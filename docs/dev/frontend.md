@@ -35,7 +35,7 @@
 
 `web/dist` 是 Vite 构建产物，只提交 `.gitkeep` 作为 `go:embed` 占位；Vite 构建结束时会自动补回。发布前必须构建前端，否则二进制没有可用界面。
 
-Vite 以 `index.html` 和 `overlay.html` 两个 HTML 入口构建：控制台只加载自己的页面组件，弹幕层只加载弹幕层组件；两者共享 Svelte 运行时、图标与文案 chunk。`/overlay` 不会加载配置页代码。
+`pnpm build` 依次构建两个入口：控制台使用 `vite.config.ts`，输出 `web/dist/index.html`、`web/dist/assets` 和 `web/dist/favicon.svg`；弹幕层使用 `vite.overlay.config.ts`，以 `/overlay/` 为 base 输出 `web/dist/overlay/`。弹幕层页面只加载自己的组件，不会加载配置页代码；它引用的脚本、样式和图标都在 `/overlay/assets` 与 `/overlay/favicon.svg`，WebSocket 使用 `/overlay/ws`。
 
 ## 控制台
 
@@ -103,7 +103,7 @@ VRChat 互动、Webhook 推送和网页醒目区共用 `web/src/lib/match-rule.t
 
 控制台主题取 `app.theme`，弹幕层主题取 `consumers.web.theme`；`auto` 跟随浏览器 `prefers-color-scheme`，切换立即预览，保存后持久化。
 
-界面语言取 `app.language`，支持 `zh-Hans`、`zh-Hant`、`ja`、`en`，在设置页“应用主题”下方用单选胶囊切换。胶囊固定显示各语言自己的名称，不随界面语言翻译。`locale.svelte.ts` 用 `$state` 保存当前语言，初始值取浏览器语言；控制台读到配置后由 `App.svelte` 覆盖，弹幕层从 `/ws` 快照或 `config` 帧的 `language` 更新。语言匹配只认明确对应的标签，简体中文、繁体中文、日文之外的系统语言一律使用英文。
+界面语言取 `app.language`，支持 `zh-Hans`、`zh-Hant`、`ja`、`en`，在设置页“应用主题”下方用单选胶囊切换。胶囊固定显示各语言自己的名称，不随界面语言翻译。`locale.svelte.ts` 用 `$state` 保存当前语言，初始值取浏览器语言；控制台读到配置后由 `App.svelte` 覆盖，弹幕层从 `/overlay/ws` 快照或 `config` 帧的 `language` 更新。语言匹配只认明确对应的标签，简体中文、繁体中文、日文之外的系统语言一律使用英文。
 
 所有用户可见文字（包括按钮、标题、提示、空状态、错误辅助文字和无障碍标签）必须放在 `web/src/lib/i18n/messages.<语言>.ts`。四种字典的 key 集合必须完全一致，新增 key 时同步四份；使用稳定的扁平 key（例如 `input.bilibili.roomId`），参数用 `{name}` 占位，统一通过 `t(key, params)` 取用。`index.ts` 只负责组装字典、回退和时长格式化。组件中不得出现中文字符串；`LanguageSelect.svelte` 里的语言名称是唯一例外。后端返回的错误与平台状态是英文，直接展示，不进字典。
 
@@ -111,7 +111,7 @@ VRChat 互动、Webhook 推送和网页醒目区共用 `web/src/lib/match-rule.t
 
 ## 弹幕层
 
-`/overlay` 是独立构建入口（`web/overlay.html` + `web/src/overlay/main.ts`），只加载弹幕层与共享运行时，通过 `/ws` 接收快照和增量帧。帧格式见 [`api.md`](api.md#websocket)。显示要求：
+`/overlay` 是独立构建入口（`web/overlay.html` + `web/src/overlay/main.ts`），只加载弹幕层组件，通过 `/overlay/ws` 接收快照和增量帧。帧格式见 [`api.md`](api.md#websocket)。显示要求：
 
 - 透明背景；`html` / `body` 不填充画布颜色。
 - 消息从下往上排列，最多保留 `max_messages` 条；顶部显示在场名单和平台在线信息。

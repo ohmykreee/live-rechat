@@ -52,8 +52,13 @@ func newTestServer(t *testing.T) (*httptest.Server, *app.App) {
 	ctx, cancel := context.WithCancel(context.Background())
 	application.Start(ctx)
 	s := New(application, logger, fstest.MapFS{
-		"index.html":   &fstest.MapFile{Data: []byte("<!doctype html><title>console</title>")},
-		"overlay.html": &fstest.MapFile{Data: []byte("<!doctype html><title>overlay</title>")},
+		"index.html":                 &fstest.MapFile{Data: []byte("<!doctype html><title>console</title>")},
+		"favicon.svg":                &fstest.MapFile{Data: []byte("<svg></svg>")},
+		"assets/main.js":             &fstest.MapFile{Data: []byte("console asset")},
+		"overlay/overlay.html":       &fstest.MapFile{Data: []byte("<!doctype html><title>overlay</title>")},
+		"overlay/favicon.svg":        &fstest.MapFile{Data: []byte("<svg></svg>")},
+		"overlay/assets/overlay.js":  &fstest.MapFile{Data: []byte("overlay asset")},
+		"overlay/assets/overlay.css": &fstest.MapFile{Data: []byte("body{}")},
 	})
 	testServer := httptest.NewServer(s.handler)
 	t.Cleanup(func() {
@@ -320,9 +325,38 @@ func TestOverlayServesSeparateEntry(t *testing.T) {
 	}
 }
 
+func TestOverlayResourcesStayUnderOverlayPath(t *testing.T) {
+	ts, _ := newTestServer(t)
+	for _, tc := range []struct {
+		path string
+		want int
+		body string
+	}{
+		{path: "/overlay/assets/overlay.js", want: http.StatusOK, body: "overlay asset"},
+		{path: "/overlay/assets/overlay.css", want: http.StatusOK, body: "body{}"},
+		{path: "/overlay/favicon.svg", want: http.StatusOK, body: "<svg>"},
+		{path: "/assets/main.js", want: http.StatusOK, body: "console asset"},
+		{path: "/ws", want: http.StatusNotFound},
+		{path: "/assets/overlay.js", want: http.StatusNotFound},
+	} {
+		response, err := http.Get(ts.URL + tc.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(response.Body)
+		response.Body.Close()
+		if response.StatusCode != tc.want {
+			t.Fatalf("GET %s: status = %d, want %d", tc.path, response.StatusCode, tc.want)
+		}
+		if tc.body != "" && !strings.Contains(string(body), tc.body) {
+			t.Fatalf("GET %s: body %q does not contain %q", tc.path, body, tc.body)
+		}
+	}
+}
+
 func TestWebSocketSnapshotAndDemoEvent(t *testing.T) {
 	ts, _ := newTestServer(t)
-	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/ws"
+	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/overlay/ws"
 	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
 	if err != nil {
 		t.Fatal(err)

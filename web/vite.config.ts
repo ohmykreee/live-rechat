@@ -4,6 +4,8 @@ import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 
+// The console build. The overlay has its own config because every overlay
+// request must stay below /overlay/: see vite.overlay.config.ts.
 export default defineConfig({
   plugins: [
     tailwindcss(),
@@ -16,8 +18,8 @@ export default defineConfig({
       }
     },
     {
-      // The console and the overlay are separate HTML entries. The Go server
-      // maps /overlay to overlay.html; mirror that during `vite dev`.
+      // During `vite dev` both entries share this server. The Go server serves
+      // the overlay from /overlay using the built overlay entry.
       name: 'serve-overlay-entry',
       configureServer(server) {
         server.middlewares.use((request, _response, next) => {
@@ -41,15 +43,14 @@ export default defineConfig({
     assetsDir: 'assets',
     rollupOptions: {
       input: {
-        main: fileURLToPath(new URL('./index.html', import.meta.url)),
-        overlay: fileURLToPath(new URL('./overlay.html', import.meta.url))
+        main: fileURLToPath(new URL('./index.html', import.meta.url))
       }
     }
   },
   server: {
     proxy: {
       '/api': 'http://127.0.0.1:8420',
-      '/ws': { target: 'ws://127.0.0.1:8420', ws: true }
+      '/overlay/ws': { target: 'ws://127.0.0.1:8420', ws: true }
     }
   }
 });

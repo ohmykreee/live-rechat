@@ -2,7 +2,7 @@
 
 [← AGENTS.md](../../AGENTS.md)
 
-程序是一个进程：`main.go` 装配三层，`internal/server` 暴露控制台、HTTP API 与 `/ws`，前端构建产物通过 `go:embed` 嵌在二进制里。接口与帧格式见 [`api.md`](api.md)，构建与测试见 [`build-test.md`](build-test.md)。
+程序是一个进程：`main.go` 装配三层，`internal/server` 暴露控制台、HTTP API 与 `/overlay/ws`，前端构建产物通过 `go:embed` 嵌在二进制里。接口与帧格式见 [`api.md`](api.md)，构建与测试见 [`build-test.md`](build-test.md)。
 
 ## 数据流
 
@@ -13,7 +13,7 @@ source.Manager
   ├─ youtube（official | web）   ─┼─→ pipeline.Engine ─→ store（mappings / gift catalog）
   ├─ twitch（eventsub | irc）    ─┤          │
   └─ demo（仅调试）               ─┘          │
-                                            ├─ web.Consumer     → /ws → /overlay
+                                            ├─ web.Consumer     → /overlay/ws → /overlay
                                             ├─ osc.Consumer     → OSC UDP
                                             └─ webhook.Consumer → HTTP POST
 ```

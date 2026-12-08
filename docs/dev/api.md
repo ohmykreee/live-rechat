@@ -34,8 +34,9 @@
 | POST | `/api/browser/login` | 打开登录浏览器并等待凭证 |
 | POST | `/api/gifts/refresh` | 重连已开启平台并强制刷新礼物目录 |
 | POST | `/api/server/firewall/fix` | 临时放行当前网页端口；仅 Windows，需要管理员授权 |
-| GET | `/ws` | 弹幕层 WebSocket |
-| GET | `/`, `/overlay`, `/overlay/`, `/assets/*`, `/favicon.svg` | 控制台与弹幕层静态资源 |
+| GET | `/overlay/ws` | 弹幕层 WebSocket |
+| GET | `/overlay`, `/overlay/`, `/overlay/assets/*`, `/overlay/favicon.svg` | 弹幕层静态资源 |
+| GET | `/`, `/assets/*`, `/favicon.svg` | 控制台静态资源 |
 
 `POST /api/sources/kuaishou/companion/open` 返回 `{ok, executable, started}`；直播伴侣已经在运行时 `started=false`，没有开启注入方式却要求注入时返回可操作错误。
 
@@ -54,7 +55,7 @@
 - 带请求体的写接口使用 JSON。`PUT /api/config` 上限 2 MiB；单条样式编辑 64 KiB，批量样式接口 256 KiB，样式导入 16 MiB；测试、登录和演示接口 16 KiB，撤销接口 4 KiB。配置、样式、撤销、测试和登录接口会拒绝未知字段；保存配置不会接受旧页面拼出的多余字段。
 - 写接口检查 `Origin`：存在且与 `Host` 不同源时返回 403；没有 `Origin` 的请求放行。这是给非浏览器调用方的兼容口，不是完整的 CSRF 防护。
 - JSON 响应为 `{...}`；失败响应为 `{error: {code, message}}`，`message` 用英文，且必须能指导用户下一步操作。
-- API 和 `/ws` 响应带 `Cache-Control: no-store`。
+- API 和 `/overlay/ws` 响应带 `Cache-Control: no-store`。
 - `PUT /api/config` 返回 `{ok, restart_required, config}`。`restart_required` 非空时界面显示重启提示；配置仍然已保存。
 - `PUT /api/config` 的 JSON 类型错误会指出具体字段和收到的值（如 `config field consumers.webhook.timeout_ms has the wrong type: expected int, got number 100.5`），并同时写入日志；配置校验失败返回后端给出的英文原因。
 - `POST /api/browser/login` 是同步接口，默认最多等待 120 秒；浏览器窗口关闭或超时后返回失败。成功时只更新对应平台的登录字段，不覆盖页面中其他未保存修改。
@@ -68,7 +69,8 @@
 
 ### 静态资源与安全头
 
-- 控制台和弹幕层来自嵌入的 `web/dist`。根路径返回控制台入口 `index.html`；`/overlay` 与 `/overlay/` 返回弹幕层入口 `overlay.html`；`/assets/` 和 `/favicon.svg` 读取构建产物。
+- 控制台和弹幕层来自嵌入的 `web/dist`。根路径返回控制台入口 `index.html`；`/overlay` 与 `/overlay/` 返回弹幕层入口 `overlay/overlay.html`；`/assets/` 和 `/favicon.svg` 读取控制台构建产物；`/overlay/assets/` 和 `/overlay/favicon.svg` 读取弹幕层构建产物。
+- 弹幕层加载的脚本、样式、图标和 WebSocket 都在 `/overlay/` 下，不会请求 `/overlay/` 之外的路径（包括控制台的 `/assets`）；按路径划分反向代理权限时只放行这个前缀即可。
 - 静态页面不设置 `Cache-Control: no-store`；两个入口 HTML 都使用 `no-cache`，避免升级后仍打开旧入口。
 - 所有响应带 `X-Content-Type-Options: nosniff` 与 `Referrer-Policy: same-origin`；控制台带 `X-Frame-Options: SAMEORIGIN`，弹幕层不加该头，允许被第三方页面 iframe 嵌入。
 - 页面 CSP：`default-src 'self'`；图片允许 `https:` 和 `data:`；样式允许 `'unsafe-inline'`；脚本只允许 `'self'`；连接允许 `ws:` / `wss:` 和 `https://raw.githubusercontent.com`（总览页读取赞助名单）；字体允许 `'self'` 和 `data:`。
@@ -76,7 +78,7 @@
 
 ## WebSocket
 
-`GET /ws` 只服务于网页弹幕层，不承载配置操作。握手规则：
+`GET /overlay/ws` 只服务于网页弹幕层，不承载配置操作。握手规则：
 
 - 如果请求带 `Origin`，必须与 `Host` 同源；没有 `Origin` 时放行。
 - 没有令牌或登录要求；访问控制仅依赖监听地址和网络边界。

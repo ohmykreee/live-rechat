@@ -72,7 +72,11 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /api/browser/login", s.handleBrowserLogin)
 	mux.HandleFunc("POST /api/server/firewall/fix", s.handleFirewallFix)
 	mux.HandleFunc("POST /api/gifts/refresh", s.handleRefreshGiftCatalog)
-	mux.HandleFunc("GET /ws", s.handleWebSocket)
+	// The overlay owns everything below /overlay so it can be exposed through a
+	// reverse proxy without the console or its assets.
+	mux.HandleFunc("GET /overlay/ws", s.handleWebSocket)
+	mux.HandleFunc("GET /overlay/assets/", s.serveAsset)
+	mux.HandleFunc("GET /overlay/favicon.svg", s.serveAsset)
 	mux.HandleFunc("GET /overlay/", s.serveIndex)
 	mux.HandleFunc("GET /overlay", s.serveIndex)
 	mux.HandleFunc("GET /assets/", s.serveAsset)
@@ -110,7 +114,7 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 		if !isOverlayPath(r.URL.Path) {
 			recorder.Header().Set("X-Frame-Options", "SAMEORIGIN")
 		}
-		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/ws" {
+		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/overlay/ws" {
 			recorder.Header().Set("Cache-Control", "no-store")
 		}
 		next.ServeHTTP(recorder, r)
@@ -271,7 +275,7 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {
 	entry := "index.html"
 	if isOverlayPath(r.URL.Path) {
-		entry = "overlay.html"
+		entry = "overlay/overlay.html"
 	}
 	data, err := fs.ReadFile(s.assets, entry)
 	if err != nil {
@@ -288,8 +292,9 @@ func (s *Server) serveAsset(w http.ResponseWriter, r *http.Request) {
 	http.FileServer(http.FS(s.assets)).ServeHTTP(w, r)
 }
 
-// isOverlayPath reports whether path is served by the overlay entry, which is
-// meant to be embedded in frames owned by other origins.
+// isOverlayPath reports whether path is served by the overlay entry, which owns
+// the /overlay prefix and is meant to be embedded in frames owned by other
+// origins.
 func isOverlayPath(path string) bool {
 	return path == "/overlay" || strings.HasPrefix(path, "/overlay/")
 }

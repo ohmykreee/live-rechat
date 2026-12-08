@@ -182,7 +182,7 @@
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     let next: WebSocket;
     try {
-      next = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      next = new WebSocket(`${protocol}//${window.location.host}/overlay/ws`);
     } catch {
       connection = 'closed';
       scheduleReconnect();

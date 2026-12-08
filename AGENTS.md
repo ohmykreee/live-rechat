@@ -15,7 +15,7 @@
 7. 每个事件都带 `Metadata`。金额、数量、平台专有字段放这里；消费层按需读取，缺失时不得报错。在线人数、观看数等房间信息走 `domain.Event.Room`，只更新在场统计，不创建消息或样式。
 8. 配置写入 TOML，消息样式和礼物目录写入 SQLite。配置只有 `config.Config` 一份结构；不要为 API 另建重复结构。覆盖顺序固定为命令行 > 环境变量 > `config.toml` > 内置默认值。
 9. 配置字段变更必须同步：`internal/config/config.go` 的 TOML/JSON 标签、`web/src/lib/types.ts`、`config.example.toml`、相关文档和测试。监听地址、端口、HTTPS / 证书、可信反向代理和日志输出方式修改后需要重启；其余配置保存后立即生效。
-10. 本地 HTTP API 与 `/ws` 默认只监听 `127.0.0.1:8420`，没有登录保护。允许改为非回环监听，但文档必须说明风险；对用户展示的错误必须给出下一步操作。
+10. 本地 HTTP API 与 `/overlay/ws` 默认只监听 `127.0.0.1:8420`，没有登录保护。允许改为非回环监听，但文档必须说明风险；对用户展示的错误必须给出下一步操作。
 11. 前端使用 Svelte 5 runes + TypeScript + Vite + Tailwind CSS 4；组件取自 shadcn-svelte，图标使用 `@lucide/svelte`，平台标识使用 `simple-icons`。不要手写另一套按钮、卡片或图标。
 12. 所有用户可见文字放在 `web/src/lib/i18n` 的四种语言字典中，key 集合保持一致；不在组件里写死文案。语言选择胶囊上的语言名称是唯一例外。配置页不出现演示数据入口、演示消息按钮、OSC 模拟接收器命令或相关提示；调试接口只保留在后端。
 13. 登录信息、代理令牌、证书私钥和带令牌的 Webhook 地址只保存在本机配置中；诊断接口与日志不得输出完整凭据。浏览器登录使用独立的临时资料目录，不得改动用户日常浏览器的登录状态。
@@ -43,7 +43,7 @@
 |---|---|---|
 | 输入层 | `internal/source/`、`internal/source/bilibili/`、`internal/source/kuaishou/`、`internal/source/youtube/`、`internal/source/twitch/` | `domain.Event` 流 |
 | 中间层 | `internal/pipeline/`、`internal/store/` | 消息、样式、在场、历史 |
-| 消费层 | `internal/consumer/web/`、`internal/consumer/osc/`、`internal/consumer/webhook/` | `/ws` 弹幕层、OSC UDP、HTTP 推送 |
+| 消费层 | `internal/consumer/web/`、`internal/consumer/osc/`、`internal/consumer/webhook/` | `/overlay/ws` 弹幕层、OSC UDP、HTTP 推送 |
 | 运行与接口 | `main.go`、`internal/app/`、`internal/server/` | 网页控制台、HTTP API、嵌入式前端 |
 
 ```text
@@ -71,7 +71,7 @@ internal/source/twitch/       Twitch：EventSub、IRC
 internal/source/demo/         仅调试用演示输入
 internal/pipeline/            排序、消息样式、历史
 internal/store/               消息样式与礼物目录持久化
-internal/consumer/web/        网页弹幕消费层、在场名单与 /ws
+internal/consumer/web/        网页弹幕消费层、在场名单与 /overlay/ws
 internal/consumer/osc/        VRChat 角色参数触发
 internal/consumer/webhook/    规则命中时推送完整消息到 HTTP 地址
 internal/server/              HTTP API、静态页面、内嵌界面

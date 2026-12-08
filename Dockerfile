@@ -5,8 +5,9 @@
 # Both build stages and the runtime stage use Debian 13 (trixie): Node and Go
 # for the build, and the matching static distroless image at runtime.
 #
-# The `web` stage builds the Svelte console with the exact toolchain pinned in
-# web/package.json; the `build` stage embeds that output into the Go binary.
+# The `web` stage builds the Svelte console and overlay with the exact
+# toolchain pinned in web/package.json; the `build` stage embeds that output
+# into the Go binary.
 # Both run on the native build platform; the Go stage cross-compiles with
 # $TARGETARCH, so the amd64 and arm64 images never run Go under emulation. The
 # final stage is distroless: the image adds only the static binary, its license

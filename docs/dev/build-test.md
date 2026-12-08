@@ -103,7 +103,7 @@ pnpm --dir web check
 pnpm --dir web build
 ```
 
-`check` 运行 `svelte-check`，`build` 运行 Vite 并输出到 `web/dist`。Go 构建会嵌入该目录；未构建前端时，`web/dist/.gitkeep` 让 `go:embed` 仍能编译，但程序没有可用界面。
+`check` 运行 `svelte-check`，`build` 依次构建控制台和弹幕层，输出到 `web/dist` 与 `web/dist/overlay`。Go 构建会嵌入该目录；未构建前端时，`web/dist/.gitkeep` 让 `go:embed` 仍能编译，但程序没有可用界面。
 
 ### 端到端测试
 
@@ -119,7 +119,7 @@ node scripts/e2e.mjs
 
 - 五个一级标签可用，筛选项有可读名称；总览展示六类样式数量、系统状态和赞助等级，空等级不显示，赞助名单组内按名称首字母排序；
 - 配置页不出现演示数据、模拟接收器或架构术语；
-- 后端演示事件能进入弹幕层，透明背景、CSS 覆写、醒目区和滚动区域正常；
+- 后端演示事件能进入弹幕层，透明背景、CSS 覆写、醒目区和滚动区域正常；弹幕层的同源请求与连接都在 `/overlay/` 下；
 - 浏览器控制台没有错误；
 - 退出时清理临时目录。
 
