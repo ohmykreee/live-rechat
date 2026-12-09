@@ -1,0 +1,427 @@
+/* 霓虹风格。
+ *
+ * 参考 blivechat 的 neon 模板：消息在底部横向排列，正文在上、名字在下，
+ * 白色字配青色辉光；醒目留言使用黄色卡片。醒目消息区放在消息流上面一行，
+ * 同样横向排列；软件信息栏放在最下面独立一行。弹幕层背景保持透明。
+ * 把本文件全部内容粘贴到“显示与互动 → 网页弹幕 → 自定义 CSS”，保存后生效。
+ *
+ * 顶部在场栏按霓虹 HUD 风格重做，隐藏事件图标和醒目消息区标题；超出
+ * 一行宽度的旧消息会被裁掉，
+ * 不滚动循环。消息之间用青色细分隔线分开。
+ */
+
+.lr-overlay {
+  --neon-cyan: #25f4ff;
+  --neon-pink: #ff4ecd;
+  --neon-yellow: #ffd60a;
+  padding: 0 3vw clamp(18px, 3vw, 34px);
+  font-family: "Exo 2", "Bahnschrift", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  letter-spacing: 0.01em;
+  text-shadow: none;
+}
+
+.lr-present-bar {
+  max-width: 92vw;
+  min-height: 36px;
+  padding: 5px 12px;
+  border: 1px solid rgba(37, 244, 255, 0.38);
+  border-radius: 4px;
+  background: rgba(2, 10, 16, 0.72);
+  box-shadow: 0 0 12px rgba(37, 244, 255, 0.2);
+  backdrop-filter: none;
+}
+
+.lr-present-stats {
+  gap: 6px;
+}
+
+.lr-stat-pill {
+  padding: 3px 7px;
+  border-color: rgba(37, 244, 255, 0.25);
+  background: transparent;
+  color: rgba(191, 252, 255, 0.65);
+  font-size: 10px;
+}
+
+.lr-stat-platform {
+  color: rgba(191, 252, 255, 0.6);
+}
+
+.lr-stat-metric {
+  color: rgba(191, 252, 255, 0.4);
+}
+
+.lr-stat-value {
+  color: #fff;
+  text-shadow: 0 0 6px rgba(37, 244, 255, 0.6);
+}
+
+.lr-present-title {
+  color: #bffcff;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-shadow: 0 0 6px rgba(37, 244, 255, 0.6);
+}
+
+.lr-present-scroll {
+  gap: 10px;
+}
+
+.lr-present-chip {
+  padding: 3px 7px;
+  border: 1px solid rgba(37, 244, 255, 0.22);
+  border-radius: 4px;
+  background: transparent;
+}
+
+.lr-present-avatar {
+  width: 20px;
+  height: 20px;
+  border: 1px solid rgba(37, 244, 255, 0.4);
+  background: rgba(2, 10, 16, 0.8);
+  color: #bffcff;
+  font-size: 8px;
+  text-shadow: 0 0 4px rgba(37, 244, 255, 0.7);
+}
+
+.lr-present-name {
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  text-shadow: 0 0 7px rgba(37, 244, 255, 0.85);
+}
+
+.lr-present-role {
+  color: rgba(191, 252, 255, 0.5);
+  font-size: 9px;
+}
+
+.lr-present-more {
+  color: #bffcff;
+  font-size: 10px;
+  padding-inline: 8px;
+  text-shadow: 0 0 6px rgba(37, 244, 255, 0.5);
+}
+
+.lr-columns {
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.lr-stream {
+  flex: 0 0 auto;
+  justify-content: flex-end;
+}
+
+.lr-message-stack {
+  display: flex;
+  width: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: flex-end;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 6%);
+  mask-image: linear-gradient(to right, transparent, #000 6%);
+}
+
+.lr-message-stack-inner {
+  display: flex;
+  flex: none;
+  width: max-content;
+  flex-direction: row;
+  align-items: flex-end;
+  gap: clamp(16px, 2vw, 28px);
+  margin: 0;
+}
+
+.lr-message-stack-inner.lr-compact {
+  gap: 12px;
+}
+
+.lr-message-stack-inner > *,
+.lr-highlight-stack-inner > * {
+  position: relative;
+}
+
+.lr-message-stack-inner > * + *::before,
+.lr-highlight-stack-inner > * + *::before {
+  content: "";
+  position: absolute;
+  top: 8%;
+  bottom: 8%;
+  left: calc(-1 * clamp(8px, 1vw, 14px));
+  width: 1px;
+  background: linear-gradient(180deg, transparent, rgba(37, 244, 255, 0.55), transparent);
+  box-shadow: 0 0 6px rgba(37, 244, 255, 0.45);
+}
+
+.lr-message-stack-inner.lr-compact > * + *::before {
+  left: -6px;
+}
+
+.lr-chat-line {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  width: max-content;
+  max-width: min(46vw, 440px);
+  padding: 0;
+}
+
+.lr-chat-glow {
+  display: none;
+}
+
+.lr-chat-body {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  flex-direction: column;
+}
+
+.lr-chat-text {
+  order: 1;
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  color: #f4ffff;
+  font-size: calc(var(--lr-font-size) + 2px);
+  font-weight: 500;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow:
+    0 0 2px #fff,
+    0 0 8px var(--neon-cyan),
+    0 0 18px rgba(37, 244, 255, 0.75),
+    0 0 30px rgba(37, 244, 255, 0.4);
+}
+
+.lr-chat-meta {
+  order: 2;
+  display: flex;
+  max-width: 100%;
+  align-items: baseline;
+  gap: 7px;
+  margin-top: 4px;
+}
+
+.lr-chat-time,
+.lr-chat-platform,
+.lr-chat-role {
+  display: none;
+}
+
+.lr-chat-name {
+  overflow: hidden;
+  color: #fff;
+  font-size: calc(var(--lr-font-size) * 0.9);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-shadow:
+    0 0 2px #fff,
+    0 0 7px var(--neon-cyan),
+    0 0 14px rgba(37, 244, 255, 0.85);
+}
+
+.lr-message-card,
+.lr-highlight-card {
+  display: flex;
+  flex: 0 0 auto;
+  width: max-content;
+  max-width: min(46vw, 440px);
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.lr-event-icon {
+  display: none;
+}
+
+.lr-message-main {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  flex-direction: column;
+}
+
+.lr-message-heading {
+  order: 2;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin-top: 4px;
+}
+
+.lr-message-time,
+.lr-role-tag,
+.lr-mapping-tag {
+  display: none;
+}
+
+.lr-user-name {
+  color: var(--neon-cyan);
+  font-size: 13px;
+  font-weight: 600;
+  text-shadow: 0 0 6px rgba(37, 244, 255, 0.8);
+}
+
+.lr-amount-tag {
+  color: var(--neon-yellow);
+  font-size: 11px;
+  text-shadow: 0 0 6px rgba(255, 214, 0, 0.6);
+}
+
+.lr-message-text {
+  order: 1;
+  margin: 0;
+  color: #eaffff;
+  font-size: calc(var(--lr-font-size) + 2px);
+  line-height: 1.45;
+  text-shadow: 0 0 8px rgba(37, 244, 255, 0.5);
+}
+
+.lr-kind-gift .lr-user-name {
+  color: var(--neon-pink);
+  text-shadow: 0 0 6px rgba(255, 78, 205, 0.8);
+}
+
+/* 只有醒目留言保留卡片，其他事件和普通弹幕一样是发光的文字。 */
+.lr-kind-paid_top {
+  padding: 9px 14px;
+  border: 1px solid #fff3a0;
+  border-radius: 4px;
+  background: var(--neon-yellow);
+  box-shadow: 0 0 20px rgba(255, 214, 0, 0.5);
+}
+
+.lr-kind-paid_top .lr-message-heading {
+  order: 1;
+  margin-top: 0;
+}
+
+.lr-kind-paid_top .lr-message-text {
+  order: 2;
+  margin-top: 3px;
+}
+
+.lr-kind-paid_top .lr-user-name,
+.lr-kind-paid_top .lr-message-text,
+.lr-kind-paid_top .lr-amount-tag {
+  color: #141414;
+  text-shadow: none;
+}
+
+/* 醒目消息区：消息流下面一行，横向排列。 */
+.lr-highlight-panel {
+  display: flex;
+  order: -1;
+  width: 100%;
+  max-width: 100%;
+  min-height: 0;
+  flex: 0 0 auto;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.lr-highlight-head,
+.lr-highlight-empty {
+  display: none;
+}
+
+.lr-highlight-stack {
+  display: flex;
+  width: 100%;
+  max-height: none;
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 0;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 6%);
+  mask-image: linear-gradient(to right, transparent, #000 6%);
+}
+
+.lr-highlight-stack-inner {
+  display: flex;
+  flex: none;
+  width: max-content;
+  flex-direction: row;
+  align-items: flex-end;
+  gap: clamp(16px, 2vw, 28px);
+  margin: 0;
+}
+
+.lr-highlight-card .lr-user-name {
+  color: var(--neon-pink);
+  text-shadow: 0 0 6px rgba(255, 78, 205, 0.8);
+}
+
+/* 软件信息栏：最下面独立一行，右对齐，不占用消息流的宽度。 */
+.lr-info-bar {
+  padding: 6px 10px 6px 8px;
+  border: 1px solid rgba(37, 244, 255, 0.38);
+  border-radius: 4px;
+  background: rgba(2, 10, 16, 0.72);
+  box-shadow: 0 0 12px rgba(37, 244, 255, 0.2);
+  backdrop-filter: none;
+}
+
+.lr-info-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+}
+
+.lr-info-powered {
+  color: #bffcff;
+  font-size: 10px;
+  text-shadow: 0 0 6px rgba(37, 244, 255, 0.6);
+}
+
+.lr-info-link {
+  color: rgba(191, 252, 255, 0.65);
+  font-size: 9px;
+}
+
+.lr-info-link:hover {
+  color: #fff;
+}
+
+.lr-status-pill {
+  border-color: rgba(37, 244, 255, 0.38);
+  background: rgba(2, 10, 16, 0.72);
+  color: #bffcff;
+  box-shadow: 0 0 12px rgba(37, 244, 255, 0.2);
+  backdrop-filter: none;
+}
+
+.lr-status-error {
+  border-color: rgba(255, 78, 205, 0.45);
+  color: #ffb3dc;
+  box-shadow: 0 0 12px rgba(255, 78, 205, 0.22);
+}
+
+.lr-state-card {
+  border-color: rgba(37, 244, 255, 0.32);
+  background: rgba(2, 10, 16, 0.72);
+  box-shadow: 0 0 16px rgba(37, 244, 255, 0.15);
+}

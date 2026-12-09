@@ -1,0 +1,433 @@
+/* 仿 YouTube 风格，对齐 blivechat 的文字覆写结果（不显示头像）。
+ *
+ * 透明背景、白色粗体、2px 黑色描边，用户名与正文同一行；用户名使用后端
+ * 传入的匹配颜色。礼物和醒目留言使用 YouTube 留言卡的两段绿色，上舰消息
+ * 使用绿色卡片，普通弹幕、互动和进场是文字行。右侧醒目消息区复用同一套
+ * 文字和卡片样式；地址带 show_info 时，软件信息栏也沿用深色描边风格。
+ * 把本文件全部内容粘贴到“显示与互动 → 网页弹幕 → 自定义 CSS”，保存后生效。
+ *
+ * 顶部在场栏按同一深色描边风格重做。隐藏事件图标、发送时间、平台名、
+ * 事件身份标签和消息样式标签。
+ * 需要其中某个组件时，删除对应的 display: none 规则。
+ */
+
+.lr-overlay {
+  --yt-outline:
+    -2px -2px 0 #000, -1px -2px 0 #000, 0 -2px 0 #000, 1px -2px 0 #000, 2px -2px 0 #000,
+    -2px -1px 0 #000, -1px -1px 0 #000, 0 -1px 0 #000, 1px -1px 0 #000, 2px -1px 0 #000,
+    -2px 0 0 #000, -1px 0 0 #000, 1px 0 0 #000, 2px 0 0 #000,
+    -2px 1px 0 #000, -1px 1px 0 #000, 0 1px 0 #000, 1px 1px 0 #000, 2px 1px 0 #000,
+    -2px 2px 0 #000, -1px 2px 0 #000, 0 2px 0 #000, 1px 2px 0 #000, 2px 2px 0 #000;
+  padding: 24px 5vw;
+  font-family: "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  text-shadow: none;
+}
+
+.lr-present-bar {
+  max-width: 86vw;
+  min-height: 36px;
+  padding: 5px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.55);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.lr-present-stats {
+  gap: 6px;
+}
+
+.lr-stat-pill {
+  padding: 3px 7px;
+  border-color: rgba(255, 255, 255, 0.16);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 10px;
+}
+
+.lr-stat-platform {
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.lr-stat-metric {
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.lr-stat-value {
+  color: #fff;
+}
+
+.lr-present-title {
+  color: #fff;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-shadow: var(--yt-outline);
+}
+
+.lr-present-scroll {
+  gap: 8px;
+}
+
+.lr-present-chip {
+  padding: 3px 7px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.lr-present-avatar {
+  width: 20px;
+  height: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(0, 0, 0, 0.5);
+  color: var(--lr-accent, #ccc);
+  font-size: 8px;
+}
+
+.lr-present-name {
+  color: var(--lr-accent, #ccc);
+  font-size: 12px;
+  font-weight: 700;
+  text-shadow: var(--yt-outline);
+}
+
+.lr-present-role {
+  color: rgba(255, 255, 255, 0.54);
+  font-size: 9px;
+}
+
+.lr-present-more {
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 10px;
+  padding-inline: 8px;
+}
+
+.lr-columns {
+  gap: clamp(20px, 2.4vw, 34px);
+}
+
+.lr-stream {
+  justify-content: flex-end;
+}
+
+.lr-message-stack {
+  max-width: 86vw;
+  scrollbar-width: none;
+}
+
+.lr-message-stack::-webkit-scrollbar {
+  display: none;
+}
+
+.lr-message-stack-inner {
+  gap: 4px;
+}
+
+.lr-message-stack-inner.lr-compact {
+  gap: 1px;
+}
+
+.lr-chat-line {
+  display: block;
+  max-width: 100%;
+  padding: 1px 4px;
+}
+
+.lr-chat-glow {
+  display: none;
+}
+
+.lr-chat-body {
+  display: block;
+}
+
+.lr-chat-meta {
+  display: inline;
+}
+
+.lr-chat-time,
+.lr-chat-platform {
+  display: none;
+}
+
+.lr-chat-name {
+  display: inline;
+  color: var(--lr-accent, #ccc);
+  font-size: calc(var(--lr-font-size) + 2px);
+  font-weight: 700;
+  line-height: 1.2;
+  text-shadow: var(--yt-outline);
+}
+
+.lr-chat-meta::after {
+  content: ":";
+  margin-left: 1px;
+}
+
+.lr-chat-role {
+  display: inline-block;
+  vertical-align: 1px;
+  margin: 0 4px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--lr-accent, #0f9d58);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 15px;
+  opacity: 1;
+  text-shadow: none;
+}
+
+.lr-chat-text {
+  display: inline;
+  margin: 0 0 0 3px;
+  color: #fff;
+  font-size: calc(var(--lr-font-size) + 2px);
+  font-weight: 700;
+  line-height: 1.2;
+  text-shadow: var(--yt-outline);
+}
+
+.lr-message-card {
+  display: block;
+  max-width: 100%;
+  padding: 1px 4px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.lr-event-icon {
+  display: none;
+}
+
+.lr-message-heading {
+  display: inline;
+}
+
+.lr-message-heading::after {
+  content: ":";
+  margin-left: 1px;
+}
+
+.lr-message-time,
+.lr-role-tag,
+.lr-mapping-tag {
+  display: none;
+}
+
+.lr-user-name {
+  display: inline;
+  color: var(--lr-accent, #ccc);
+  font-size: calc(var(--lr-font-size) + 2px);
+  font-weight: 700;
+  line-height: 1.2;
+  text-shadow: var(--yt-outline);
+}
+
+.lr-amount-tag {
+  color: #fff;
+  font-size: calc(var(--lr-font-size) + 2px);
+  text-shadow: var(--yt-outline);
+}
+
+.lr-message-text {
+  display: inline;
+  margin: 0 0 0 3px;
+  color: #fff;
+  font-size: calc(var(--lr-font-size) + 2px);
+  font-weight: 700;
+  line-height: 1.2;
+  text-shadow: var(--yt-outline);
+}
+
+/* 礼物与醒目留言：参考 YouTube 留言卡，头部深绿、正文浅绿。 */
+.lr-message-card.lr-kind-gift,
+.lr-message-card.lr-kind-paid_top,
+.lr-highlight-card.lr-kind-gift,
+.lr-highlight-card.lr-kind-paid_top {
+  display: block;
+  max-width: 86vw;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #00e9b6;
+}
+
+.lr-kind-gift .lr-message-main,
+.lr-kind-paid_top .lr-message-main {
+  width: 100%;
+}
+
+.lr-kind-gift .lr-message-heading,
+.lr-kind-paid_top .lr-message-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 16px 8px;
+  background: #00bfa5;
+}
+
+.lr-kind-gift .lr-message-heading::after,
+.lr-kind-paid_top .lr-message-heading::after,
+.lr-kind-membership .lr-message-heading::after {
+  content: none;
+}
+
+.lr-kind-gift .lr-user-name,
+.lr-kind-paid_top .lr-user-name {
+  color: #fff;
+  font-size: calc(var(--lr-font-size) + 4px);
+  text-shadow: none;
+}
+
+.lr-kind-gift .lr-amount-tag,
+.lr-kind-paid_top .lr-amount-tag {
+  color: #fff;
+  text-shadow: none;
+}
+
+.lr-kind-gift .lr-message-text,
+.lr-kind-paid_top .lr-message-text {
+  display: block;
+  margin: 0;
+  padding: 8px 16px 10px;
+  text-shadow: none;
+}
+
+/* 上舰消息：参考 blivechat 的绿色会员卡。 */
+.lr-message-card.lr-kind-membership,
+.lr-highlight-card.lr-kind-membership {
+  display: block;
+  max-width: 86vw;
+  padding: 10px 16px;
+  border-radius: 4px;
+  background: #0f9d58;
+}
+
+.lr-kind-membership .lr-message-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.lr-kind-membership .lr-user-name {
+  color: #fff;
+  text-shadow: none;
+}
+
+.lr-kind-membership .lr-message-text {
+  display: block;
+  margin: 2px 0 0;
+  color: #fff;
+  text-shadow: none;
+}
+
+/* 右侧醒目消息区：与左侧共用文字、绿色卡片的样式，不做额外容器。 */
+.lr-highlight-panel {
+  align-self: flex-end;
+  width: clamp(260px, 24vw, 360px);
+  max-width: 34vw;
+  max-height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.lr-highlight-head {
+  padding: 0 4px 8px;
+  border-bottom: 0;
+}
+
+.lr-highlight-title {
+  color: #fff;
+  font-size: calc(var(--lr-font-size) - 2px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-shadow: var(--yt-outline);
+}
+
+.lr-highlight-count {
+  background: transparent;
+  color: var(--lr-accent, #ccc);
+  font-size: 11px;
+  text-shadow: var(--yt-outline);
+}
+
+.lr-highlight-empty {
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 12px;
+}
+
+.lr-highlight-empty-label {
+  text-shadow: 0 1px 3px #000;
+}
+
+.lr-highlight-stack {
+  padding-top: 8px;
+  scrollbar-width: none;
+}
+
+.lr-highlight-stack::-webkit-scrollbar {
+  display: none;
+}
+
+.lr-highlight-stack-inner {
+  gap: 4px;
+}
+
+.lr-highlight-card {
+  display: block;
+  max-width: 100%;
+  padding: 1px 4px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.lr-info-bar {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.55);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.lr-info-powered {
+  color: #fff;
+  text-shadow: 0 1px 3px #000;
+}
+
+.lr-info-link {
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.lr-info-link:hover {
+  color: #fff;
+}
+
+.lr-status-pill {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(0, 0, 0, 0.55);
+  color: rgba(255, 255, 255, 0.75);
+  backdrop-filter: none;
+}
+
+.lr-status-error {
+  border-color: rgba(255, 120, 100, 0.32);
+  color: #ffb4a8;
+}
+
+.lr-state-card {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.62);
+}
