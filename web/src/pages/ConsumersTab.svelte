@@ -52,6 +52,9 @@
   let mappings = $state<Mapping[]>([]);
   let testingRule = $state('');
   let linkCopied = $state(false);
+  // Link-only flags: they change the generated address and are never saved.
+  let linkHideHighlight = $state(false);
+  let linkShowInfo = $state(false);
   let linkCopyTimer: number | undefined;
   let ruleOpen = $state(false);
   let editingRule = $state(false);
@@ -602,7 +605,12 @@
     }
   }
 
-  const overlayURL = $derived(`${window.location.origin}/overlay`);
+  const overlayURL = $derived.by(() => {
+    const url = new URL('/overlay', window.location.origin);
+    if (linkHideHighlight) url.searchParams.set('hide_highlight', '1');
+    if (linkShowInfo) url.searchParams.set('show_info', '1');
+    return url.toString();
+  });
 
   async function copyOverlayLink(): Promise<void> {
     try {
@@ -874,15 +882,42 @@
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
-            <div class="min-w-0 flex-1 space-y-1.5">
-              <p class="text-sm font-medium">{t('consumers.web.linkTitle')}</p>
-              <code class="block break-all font-mono text-[11px] text-muted-foreground">{overlayURL}</code>
+          <div class="space-y-3 rounded-lg border p-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="min-w-0 flex-1 space-y-1.5">
+                <p class="text-sm font-medium">{t('consumers.web.linkTitle')}</p>
+                <code class="block break-all font-mono text-[11px] text-muted-foreground">{overlayURL}</code>
+              </div>
+              <Button variant="outline" size="sm" class="shrink-0" onclick={() => void copyOverlayLink()}>
+                {#if linkCopied}<Check class="size-3.5" />{:else}<Copy class="size-3.5" />{/if}
+                {linkCopied ? t('consumers.web.linkCopied') : t('consumers.web.copyLink')}
+              </Button>
             </div>
-            <Button variant="outline" size="sm" class="shrink-0" onclick={() => void copyOverlayLink()}>
-              {#if linkCopied}<Check class="size-3.5" />{:else}<Copy class="size-3.5" />{/if}
-              {linkCopied ? t('consumers.web.linkCopied') : t('consumers.web.copyLink')}
-            </Button>
+            <div class="space-y-1.5">
+              <div class="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={linkHideHighlight ? 'default' : 'outline'}
+                  class="h-7 rounded-full px-3 text-xs"
+                  aria-pressed={linkHideHighlight}
+                  onclick={() => (linkHideHighlight = !linkHideHighlight)}
+                >
+                  {t('consumers.web.linkHideHighlight')}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={linkShowInfo ? 'default' : 'outline'}
+                  class="h-7 rounded-full px-3 text-xs"
+                  aria-pressed={linkShowInfo}
+                  onclick={() => (linkShowInfo = !linkShowInfo)}
+                >
+                  {t('consumers.web.linkShowInfo')}
+                </Button>
+              </div>
+              <p class="text-xs text-muted-foreground">{t('consumers.web.linkOptionsHint')}</p>
+            </div>
           </div>
 
           <div class="rounded-lg border p-4">
@@ -1059,7 +1094,7 @@
                 </div>
               {/if}
             </div>
-            <p class="mt-3 text-xs text-muted-foreground">{t('consumers.web.highlightSaveHint')}{t('common.ruleOrderHint')}</p>
+            <p class="mt-3 text-xs text-muted-foreground">{t('consumers.web.highlightSaveHint')} {t('common.ruleOrderHint')}</p>
           </div>
 
           <div class="rounded-lg border p-4">
@@ -1269,7 +1304,7 @@
                 {#if dragTargetIndex === rules.length}{@render ruleDropPlaceholder()}{/if}
               </div>
             {/if}
-            <p class="text-xs text-muted-foreground">{t('rule.saveHint')}{t('common.ruleOrderHint')}</p>
+            <p class="text-xs text-muted-foreground">{t('rule.saveHint')} {t('common.ruleOrderHint')}</p>
           </div>
         </CardContent>
       </Card>
@@ -1446,7 +1481,7 @@
                 {#if dragTargetIndex === webhookRules.length}{@render ruleDropPlaceholder()}{/if}
               </div>
             {/if}
-            <p class="text-xs text-muted-foreground">{t('consumers.webhook.saveHint')}{t('common.ruleOrderHint')}</p>
+            <p class="text-xs text-muted-foreground">{t('consumers.webhook.saveHint')} {t('common.ruleOrderHint')}</p>
           </div>
         </CardContent>
       </Card>

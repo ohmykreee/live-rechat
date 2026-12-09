@@ -359,6 +359,31 @@ async function main() {
     }
     if (screenshots) await overlay.screenshot({ path: path.join(screenshotDir, 'overlay-highlight.png'), omitBackground: true });
 
+    // Link query parameters are read once and never saved: hide_highlight
+    // hides the panel even while the highlight area is enabled, show_info adds
+    // the software info bar at the bottom.
+    await overlay.goto(`${baseURL}/overlay?hide_highlight=1&show_info=1`, { waitUntil: 'networkidle' });
+    await overlay.locator('.lr-info-bar').waitFor({ timeout: 5000 });
+    if ((await overlay.locator('.lr-highlight-panel').count()) !== 0) {
+      fail('hide_highlight should hide the highlight panel.');
+    }
+    if ((await overlay.locator('.lr-message-stack article').count()) === 0) {
+      fail('hide_highlight should keep the left message stream.');
+    }
+    const infoText = ((await overlay.locator('.lr-info-bar').textContent()) ?? '').replace(/\s+/g, ' ').trim();
+    if (!infoText.includes('powered by ReChat') || !infoText.includes('github.com/ohmykreee/live-rechat')) {
+      fail(`software info bar is missing text: ${infoText}`);
+    }
+    if ((await overlay.locator('.lr-info-link').getAttribute('href')) !== 'https://github.com/ohmykreee/live-rechat') {
+      fail('software info bar should link to the project repository.');
+    }
+    if (screenshots) await overlay.screenshot({ path: path.join(screenshotDir, 'overlay-info.png'), omitBackground: true });
+    await overlay.goto(`${baseURL}/overlay`, { waitUntil: 'networkidle' });
+    await overlay.locator('.lr-highlight-panel').waitFor({ timeout: 5000 });
+    if ((await overlay.locator('.lr-info-bar').count()) !== 0) {
+      fail('the software info bar should only show with show_info.');
+    }
+
     await putConfig(baseURL, (config) => {
       config.consumers.web.highlight.enabled = false;
     });
@@ -377,6 +402,17 @@ async function main() {
     await page.getByText('醒目消息', { exact: true }).first().waitFor();
     const cssOverrideBox = page.getByLabel('自定义 CSS');
     await cssOverrideBox.waitFor();
+    // Link options only rebuild the address; they are never stored.
+    const hideHighlightPill = page.getByRole('button', { name: '隐藏醒目消息区' });
+    const showInfoPill = page.getByRole('button', { name: '显示软件信息' });
+    await hideHighlightPill.click();
+    await page.getByText('hide_highlight=1', { exact: false }).waitFor({ timeout: 5000 });
+    if ((await hideHighlightPill.getAttribute('aria-pressed')) !== 'true') {
+      fail('the hide highlighted pill should report its pressed state.');
+    }
+    await showInfoPill.click();
+    await page.getByText('hide_highlight=1&show_info=1', { exact: false }).waitFor({ timeout: 5000 });
+    if (screenshots) await page.screenshot({ path: path.join(screenshotDir, 'config-web-link.png'), fullPage: true });
     if (screenshots) await page.screenshot({ path: path.join(screenshotDir, 'config-web-css.png'), fullPage: true });
     await cssOverrideBox.fill('.lr-chat-text { color: red }</style><script>alert(1)</script>');
     await page.getByRole('button', { name: '保存', exact: true }).click();

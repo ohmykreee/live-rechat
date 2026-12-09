@@ -496,6 +496,51 @@
   border-color: rgba(255, 120, 100, 0.18);
 }
 
+.lr-info-bar {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-end;
+  gap: 9px;
+  padding: 7px 12px 7px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  background: rgba(5, 10, 14, 0.68);
+  backdrop-filter: blur(15px);
+  pointer-events: auto;
+}
+
+.lr-info-icon {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 8px;
+}
+
+.lr-info-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.lr-info-powered {
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.lr-info-link {
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 10px;
+  text-decoration: none;
+}
+
+.lr-info-link:hover {
+  color: rgba(255, 255, 255, 0.72);
+  text-decoration: underline;
+}
+
 .lr-sr-only {
   position: absolute;
   width: 1px;
@@ -514,6 +559,7 @@
 :where(.lr-theme-light) .lr-present-bar,
 :where(.lr-theme-light) .lr-highlight-panel,
 :where(.lr-theme-light) .lr-state-card,
+:where(.lr-theme-light) .lr-info-bar,
 :where(.lr-theme-light) .lr-status-pill {
   border-color: rgba(15, 23, 42, 0.12);
   background: rgba(255, 255, 255, 0.74);
@@ -532,6 +578,18 @@
 :where(.lr-theme-light) .lr-stat-metric,
 :where(.lr-theme-light) .lr-status-pill {
   color: rgba(15, 23, 42, 0.55);
+}
+
+:where(.lr-theme-light) .lr-info-powered {
+  color: rgba(15, 23, 42, 0.72);
+}
+
+:where(.lr-theme-light) .lr-info-link {
+  color: rgba(15, 23, 42, 0.55);
+}
+
+:where(.lr-theme-light) .lr-info-link:hover {
+  color: rgba(15, 23, 42, 0.8);
 }
 
 :where(.lr-theme-light) .lr-highlight-count {

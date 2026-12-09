@@ -150,6 +150,18 @@
 | `lr-status-error` | 状态修饰 | 与 `lr-status-pill` 叠加，表示已断开。 |
 | `lr-status-text` | 状态文字 | |
 
+### 软件信息栏
+
+地址带 `show_info` 参数时显示在页面右下角。
+
+| 类名 | 元素 | 说明 |
+|---|---|---|
+| `lr-info-bar` | `<footer>` | 软件信息栏，左侧图标、右侧文字。 |
+| `lr-info-icon` | 应用图标 | 读取 `/overlay/favicon.svg`。 |
+| `lr-info-text` | 文字容器 | |
+| `lr-info-powered` | “powered by ReChat” | |
+| `lr-info-link` | GitHub 链接 | 指向项目仓库。 |
+
 ### 修饰类
 
 | 类名 | 元素 | 说明 |

@@ -52,6 +52,7 @@ Rules for all three outputs share the same amount handling: Bilibili gold seeds 
 - You can adjust the theme, message limit, text size, presence list, animations and compact layout; when the content exceeds the height, it follows the latest messages by default.
 - If the connection drops or stops responding for a long time, it reconnects automatically and then redraws with the current settings and the latest messages.
 - The comment stream on the left can be filtered by platform and type; the highlight area on the right keeps recent messages that match rules, independent of the left-side filter.
+- Below the overlay link you can toggle “Hide highlighted area” and “Show software info”; this changes only the link and what gets copied. None of these are saved.
 - Custom CSS can change the appearance of the overlay only; class names start with `lr-`. See [Overlay CSS overrides](https://github.com/ohmykreee/live-rechat/blob/main/docs/dev/overlay-css.md).
 
 **VRChat interactions: let live messages trigger avatar parameters**

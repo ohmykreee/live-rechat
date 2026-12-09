@@ -13,6 +13,7 @@
   import Users from '@lucide/svelte/icons/users';
   import WifiOff from '@lucide/svelte/icons/wifi-off';
   import { setLanguage, t } from '$lib/i18n';
+  import { projectURL } from '$lib/project';
   import PlatformIcon from '$lib/components/platform-icon.svelte';
   import type { ChatMessage, Kind, OverlayConfig, Platform, Present, RoomStats } from '$lib/types';
   import { clockTime, initials } from '$lib/utils';
@@ -55,6 +56,14 @@
   const heartbeatTimeout = 10000;
   const retryBaseDelay = 1200;
   const retryMaxDelay = 10000;
+  const repositoryLabel = projectURL.replace(/^https?:\/\//, '');
+
+  // The console can add these query parameters to an overlay address for a
+  // one-off variant of the page. They are read from the address only and never
+  // saved, so the stored configuration stays unchanged.
+  const overlayQuery = new URLSearchParams(window.location.search);
+  const hideHighlight = overlayQuery.has('hide_highlight');
+  const showInfo = overlayQuery.has('show_info');
 
   let socket: WebSocket | null = null;
   let reconnectTimer: number | undefined;
@@ -474,7 +483,7 @@
           {/if}
         </div>
 
-        {#if config.highlight_enabled}
+        {#if config.highlight_enabled && !hideHighlight}
           <aside class="lr-highlight-panel" aria-label={t('overlay.highlightTitle')}>
             <header class="lr-highlight-head">
               <span class="lr-highlight-title">
@@ -541,5 +550,15 @@
         <span class="lr-status-text">{t('overlay.disconnected')}</span>
       {/if}
     </div>
+  {/if}
+
+  {#if showInfo}
+    <footer class="lr-info-bar">
+      <img class="lr-info-icon" src="/overlay/favicon.svg" alt="" width="28" height="28" />
+      <div class="lr-info-text">
+        <span class="lr-info-powered">powered by ReChat</span>
+        <a class="lr-info-link" href={projectURL} target="_blank" rel="noreferrer noopener">{repositoryLabel}</a>
+      </div>
+    </footer>
   {/if}
 </main>
