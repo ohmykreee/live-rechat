@@ -96,6 +96,21 @@ go vet ./...
 
 测试按包分布：平台协议帧、压缩、WBI 参数、事件解析在平台包；排序、样式、在场在 `internal/pipeline` 和 `internal/consumer/web`；OSC 编解码与规则、Webhook 推送、HTTP API、TLS、代理解析、CSS 清洗在各自包中。新增协议支持时优先加入固定的原始样例测试，不要把真实账号信息写进测试。
 
+### 哔哩哔哩直连联调探针
+
+`internal/source/bilibili/live_probe_test.go` 带 `bilibili_liveprobe` 构建标签：`go test ./...`、`go vet ./...` 和正式构建都不会编译它，只有显式加标签才可用。它需要一个真实直播间和登录 Cookie，只读消息，不发弹幕也不送礼。
+
+```powershell
+$env:BILI_CONFIG = "D:\StreamingTools\ReChat\config.toml"   # 读取 sources.bilibili.room_id 和 cookie
+$env:BILI_DURATION = "90s"                                  # 默认 90s
+go test -tags bilibili_liveprobe ./internal/source/bilibili -run TestLiveProbeEvents -v
+```
+
+- `TestLiveProbeEvents` 走正式输入层（`Source.Run`），打印每条 `domain.Event`，用来确认某个命令是否真的被解析成事件。
+- `TestLiveProbeRaw` 把每个 `op=5` 命令帧写成 NDJSON（默认 `.tmp-bili-raw.ndjson`，可用 `BILI_OUT` 指定），每行是 `{"cmd":"...","body":"<base64>"}`；`body` 是原始 JSON 或 protobuf，可以离线解码，适合核对新命令的字段。
+
+`BILI_ROOM` 和 `BILI_COOKIE` 可以直接覆盖配置里的值。Cookie 只从环境变量或配置文件读取，不写进测试文件，也不打印。
+
 ### 前端
 
 ```powershell

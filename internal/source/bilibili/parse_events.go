@@ -2,6 +2,7 @@ package bilibili
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"strconv"
 	"strings"
 
@@ -9,6 +10,10 @@ import (
 
 	"github.com/ohmykreee/live-rechat/internal/domain"
 )
+
+// dmInteractionFollow marks the aggregated follow card; other card types
+// repeat events that arrive on their own channel.
+const dmInteractionFollow = 103
 
 func (p *parser) guard(root map[string]any) []domain.Event {
 	data := mapAt(root, "data")
@@ -247,6 +252,329 @@ func parseInteractMedal(raw []byte) (int64, string) {
 		}
 	}
 	return level, name
+}
+
+// dmFollow turns the aggregated follow card into one interaction event. The
+// card carries a count but no user identity, so the event uses a generated
+// name and keeps the regular follow style instead of inventing followers.
+// Other aggregate types duplicate events that arrive on their own channel.
+func (p *parser) dmFollow(root map[string]any) []domain.Event {
+	data := mapAt(root, "data")
+	if data == nil {
+		return nil
+	}
+	if int(intAt(data, "type")) != dmInteractionFollow {
+		return nil
+	}
+	if p.seenAggregate(stringify(data["id"])) {
+		return nil
+	}
+	count := int(intAt(interactionPayload(data), "cnt"))
+	if count <= 0 {
+		count = 1
+	}
+	event := p.base(domain.KindInteraction)
+	event.SourceID = "follow"
+	event.Descriptor = "关注主播"
+	event.Action = "关注了主播"
+	event.Count = count
+	event.User.Name = "有 " + strconv.Itoa(count) + " 个人"
+	event.Metadata["cnt"] = count
+	event.Metadata["aggregate"] = true
+	return []domain.Event{event}
+}
+
+// seenAggregate reports whether this aggregate card was already reported and
+// records it otherwise. The set is capped so a long session cannot grow
+// without bound; a reset at worst repeats one older card.
+func (p *parser) seenAggregate(id string) bool {
+	if id == "" {
+		return false
+	}
+	if p.aggregates == nil {
+		p.aggregates = map[string]struct{}{}
+	}
+	if _, exists := p.aggregates[id]; exists {
+		return true
+	}
+	if len(p.aggregates) >= 512 {
+		p.aggregates = map[string]struct{}{}
+	}
+	p.aggregates[id] = struct{}{}
+	return false
+}
+
+// interactionPayload reads the inner data of an interaction card, which the
+// platform sends either as a JSON string or as a nested object.
+func interactionPayload(data map[string]any) map[string]any {
+	if inner := mapAt(data, "data"); inner != nil {
+		return inner
+	}
+	raw, _ := data["data"].(string)
+	if raw == "" {
+		return nil
+	}
+	var decoded map[string]any
+	if json.Unmarshal([]byte(raw), &decoded) != nil {
+		return nil
+	}
+	return decoded
+}
+
+// giftV2 decodes the protobuf gift body that rooms push after migrating from
+// SEND_GIFT to SEND_GIFT_V2. Field numbers follow the wire format observed in
+// live rooms; unknown fields are skipped.
+func (p *parser) giftV2(root map[string]any) []domain.Event {
+	encoded := stringAt(root, "data", "pb")
+	if encoded == "" {
+		return nil
+	}
+	raw, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return nil
+	}
+	decoded := decodeGiftV2(raw)
+	giftName := strings.TrimSpace(decoded.gift.name)
+	giftID := decoded.gift.id
+	if giftID <= 0 && giftName == "" {
+		return nil
+	}
+	event := p.base(domain.KindGift)
+	if giftID > 0 {
+		event.SourceID = strconv.FormatInt(giftID, 10)
+	} else {
+		event.SourceID = giftName
+	}
+	event.Descriptor = giftName
+	event.Item = giftName
+	event.Action = "赠送礼物"
+	sender := decoded.sender
+	if sender.uid == 0 {
+		sender.uid = decoded.uid
+	}
+	if sender.uname == "" {
+		sender.uname = decoded.uname
+	}
+	if sender.face == "" {
+		sender.face = decoded.face
+	}
+	if sender.uid > 0 {
+		event.User.ID = strconv.FormatUint(sender.uid, 10)
+	}
+	event.User.Name = sender.uname
+	event.User.Avatar = sender.face
+	medal := decoded.medal
+	if sender.medal.name != "" || sender.medal.level > 0 {
+		medal = sender.medal
+	}
+	event.User.RoleLabel = roleLabel(0, medal.level, medal.name)
+	event.Count = decoded.gift.num
+	if event.Count <= 0 {
+		event.Count = 1
+	}
+	totalCoin := decoded.gift.totalCoin
+	if totalCoin <= 0 {
+		totalCoin = decoded.gift.price * int64(event.Count)
+	}
+	amount := 0.0
+	if decoded.gift.coinType != "silver" {
+		amount = float64(totalCoin) / 1000
+	}
+	event.Amount = amount
+	event.Currency = "CNY"
+	event.Metadata["gift_id"] = event.SourceID
+	event.Metadata["gift_name"] = giftName
+	event.Metadata["total_coin"] = totalCoin
+	event.Metadata["coin_type"] = decoded.gift.coinType
+	event.Metadata["timestamp"] = decoded.gift.timestamp
+	if decoded.gift.batch != "" {
+		event.Metadata["batch"] = decoded.gift.batch
+	}
+	return []domain.Event{event}
+}
+
+type giftV2Medal struct {
+	level int
+	name  string
+}
+
+type giftV2User struct {
+	uid   uint64
+	uname string
+	face  string
+	medal giftV2Medal
+}
+
+type giftV2Gift struct {
+	id        int64
+	name      string
+	num       int
+	price     int64
+	totalCoin int64
+	coinType  string
+	timestamp int64
+	batch     string
+}
+
+type giftV2Message struct {
+	uid    uint64
+	uname  string
+	face   string
+	medal  giftV2Medal
+	gift   giftV2Gift
+	sender giftV2User
+}
+
+func decodeGiftV2(raw []byte) giftV2Message {
+	var message giftV2Message
+	forEachProtoField(raw, func(field int, number uint64, data []byte, isBytes bool) {
+		if !isBytes {
+			if field == 1 {
+				message.uid = number
+			}
+			return
+		}
+		switch field {
+		case 2:
+			message.uname = string(data)
+		case 3:
+			message.face = string(data)
+		case 8:
+			message.medal = decodeGiftV2Medal(data)
+		case 10:
+			message.gift = decodeGiftV2Gift(data)
+		case 15:
+			message.sender = decodeGiftV2User(data)
+		}
+	})
+	return message
+}
+
+func decodeGiftV2User(raw []byte) giftV2User {
+	var user giftV2User
+	forEachProtoField(raw, func(field int, number uint64, data []byte, isBytes bool) {
+		if !isBytes {
+			if field == 1 {
+				user.uid = number
+			}
+			return
+		}
+		switch field {
+		case 2:
+			forEachProtoField(data, func(baseField int, _ uint64, baseData []byte, baseIsBytes bool) {
+				if !baseIsBytes {
+					return
+				}
+				switch baseField {
+				case 1:
+					user.uname = string(baseData)
+				case 2:
+					user.face = string(baseData)
+				}
+			})
+		case 3:
+			user.medal = decodeGiftV2SenderMedal(data)
+		}
+	})
+	return user
+}
+
+func decodeGiftV2Medal(raw []byte) giftV2Medal {
+	var medal giftV2Medal
+	forEachProtoField(raw, func(field int, number uint64, data []byte, isBytes bool) {
+		if isBytes {
+			if field == 6 {
+				medal.name = string(data)
+			}
+			return
+		}
+		if field == 5 {
+			medal.level = int(number)
+		}
+	})
+	return medal
+}
+
+// decodeGiftV2SenderMedal reads the medal embedded in the sender profile,
+// which numbers its fields differently from the gift-level medal.
+func decodeGiftV2SenderMedal(raw []byte) giftV2Medal {
+	var medal giftV2Medal
+	forEachProtoField(raw, func(field int, number uint64, data []byte, isBytes bool) {
+		if isBytes {
+			if field == 1 {
+				medal.name = string(data)
+			}
+			return
+		}
+		if field == 2 {
+			medal.level = int(number)
+		}
+	})
+	return medal
+}
+
+func decodeGiftV2Gift(raw []byte) giftV2Gift {
+	var gift giftV2Gift
+	forEachProtoField(raw, func(field int, number uint64, data []byte, isBytes bool) {
+		if isBytes {
+			switch field {
+			case 2:
+				gift.name = string(data)
+			case 8:
+				gift.coinType = string(data)
+			case 12:
+				gift.batch = string(data)
+			}
+			return
+		}
+		switch field {
+		case 1:
+			gift.id = int64(number)
+		case 3:
+			gift.num = int(number)
+		case 5:
+			gift.price = int64(number)
+		case 6:
+			gift.totalCoin = int64(number)
+		case 10:
+			gift.timestamp = int64(number)
+		}
+	})
+	return gift
+}
+
+// forEachProtoField walks one protobuf message and reports every readable
+// field. A malformed field ends the walk, matching the other protobuf paths.
+func forEachProtoField(raw []byte, visit func(field int, number uint64, data []byte, isBytes bool)) {
+	for len(raw) > 0 {
+		field, wireType, n := protowire.ConsumeTag(raw)
+		if n < 0 {
+			return
+		}
+		raw = raw[n:]
+		switch wireType {
+		case protowire.VarintType:
+			number, size := protowire.ConsumeVarint(raw)
+			if size < 0 {
+				return
+			}
+			visit(int(field), number, nil, false)
+			raw = raw[size:]
+		case protowire.BytesType:
+			data, size := protowire.ConsumeBytes(raw)
+			if size < 0 {
+				return
+			}
+			visit(int(field), 0, data, true)
+			raw = raw[size:]
+		default:
+			size := protowire.ConsumeFieldValue(field, wireType, raw)
+			if size < 0 {
+				return
+			}
+			raw = raw[size:]
+		}
+	}
 }
 
 func (p *parser) welcome(root map[string]any) []domain.Event {

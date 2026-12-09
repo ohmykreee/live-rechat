@@ -251,6 +251,141 @@ func TestParseInteractWordV2(t *testing.T) {
 	}
 }
 
+func TestParseGiftV2(t *testing.T) {
+	var senderMedal []byte
+	senderMedal = protowire.AppendTag(senderMedal, 1, protowire.BytesType)
+	senderMedal = protowire.AppendString(senderMedal, "粉丝牌")
+	senderMedal = protowire.AppendTag(senderMedal, 2, protowire.VarintType)
+	senderMedal = protowire.AppendVarint(senderMedal, 8)
+	var senderBase []byte
+	senderBase = protowire.AppendTag(senderBase, 1, protowire.BytesType)
+	senderBase = protowire.AppendString(senderBase, "送礼人")
+	senderBase = protowire.AppendTag(senderBase, 2, protowire.BytesType)
+	senderBase = protowire.AppendString(senderBase, "https://example.com/u.png")
+	var sender []byte
+	sender = protowire.AppendTag(sender, 1, protowire.VarintType)
+	sender = protowire.AppendVarint(sender, 7)
+	sender = protowire.AppendTag(sender, 2, protowire.BytesType)
+	sender = protowire.AppendBytes(sender, senderBase)
+	sender = protowire.AppendTag(sender, 3, protowire.BytesType)
+	sender = protowire.AppendBytes(sender, senderMedal)
+	var gift []byte
+	gift = protowire.AppendTag(gift, 1, protowire.VarintType)
+	gift = protowire.AppendVarint(gift, 31164)
+	gift = protowire.AppendTag(gift, 2, protowire.BytesType)
+	gift = protowire.AppendString(gift, "粉丝团灯牌")
+	gift = protowire.AppendTag(gift, 3, protowire.VarintType)
+	gift = protowire.AppendVarint(gift, 2)
+	gift = protowire.AppendTag(gift, 5, protowire.VarintType)
+	gift = protowire.AppendVarint(gift, 100)
+	gift = protowire.AppendTag(gift, 6, protowire.VarintType)
+	gift = protowire.AppendVarint(gift, 200)
+	gift = protowire.AppendTag(gift, 8, protowire.BytesType)
+	gift = protowire.AppendString(gift, "gold")
+	gift = protowire.AppendTag(gift, 10, protowire.VarintType)
+	gift = protowire.AppendVarint(gift, 1700000002)
+	var payload []byte
+	payload = protowire.AppendTag(payload, 1, protowire.VarintType)
+	payload = protowire.AppendVarint(payload, 7)
+	payload = protowire.AppendTag(payload, 2, protowire.BytesType)
+	payload = protowire.AppendString(payload, "送礼人")
+	payload = protowire.AppendTag(payload, 10, protowire.BytesType)
+	payload = protowire.AppendBytes(payload, gift)
+	payload = protowire.AppendTag(payload, 15, protowire.BytesType)
+	payload = protowire.AppendBytes(payload, sender)
+
+	raw, err := json.Marshal(map[string]any{
+		"cmd":  "SEND_GIFT_V2",
+		"data": map[string]any{"dmscore": 84, "pb": base64.StdEncoding.EncodeToString(payload)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := newParser("web")
+	events := p.parseRaw(raw)
+	if len(events) != 1 || events[0].Kind != domain.KindGift {
+		t.Fatalf("expected one gift event, got %+v", events)
+	}
+	event := events[0]
+	if event.SourceID != "31164" || event.Item != "粉丝团灯牌" || event.Count != 2 {
+		t.Fatalf("unexpected gift: %+v", event)
+	}
+	if event.Amount != 0.2 || event.Currency != "CNY" {
+		t.Fatalf("unexpected amount %v %s", event.Amount, event.Currency)
+	}
+	if event.User.ID != "7" || event.User.Name != "送礼人" {
+		t.Fatalf("unexpected user: %+v", event.User)
+	}
+	if event.User.RoleLabel != "粉丝牌 8" {
+		t.Fatalf("unexpected role %q", event.User.RoleLabel)
+	}
+	if event.Metadata["gift_id"] != "31164" || event.Metadata["coin_type"] != "gold" {
+		t.Fatalf("unexpected metadata: %#v", event.Metadata)
+	}
+
+	var freeGift []byte
+	freeGift = protowire.AppendTag(freeGift, 1, protowire.VarintType)
+	freeGift = protowire.AppendVarint(freeGift, 9)
+	freeGift = protowire.AppendTag(freeGift, 2, protowire.BytesType)
+	freeGift = protowire.AppendString(freeGift, "小心心")
+	freeGift = protowire.AppendTag(freeGift, 3, protowire.VarintType)
+	freeGift = protowire.AppendVarint(freeGift, 5)
+	freeGift = protowire.AppendTag(freeGift, 6, protowire.VarintType)
+	freeGift = protowire.AppendVarint(freeGift, 500)
+	freeGift = protowire.AppendTag(freeGift, 8, protowire.BytesType)
+	freeGift = protowire.AppendString(freeGift, "silver")
+	var freePayload []byte
+	freePayload = protowire.AppendTag(freePayload, 2, protowire.BytesType)
+	freePayload = protowire.AppendString(freePayload, "白嫖党")
+	freePayload = protowire.AppendTag(freePayload, 10, protowire.BytesType)
+	freePayload = protowire.AppendBytes(freePayload, freeGift)
+	freeRaw, err := json.Marshal(map[string]any{
+		"cmd":  "SEND_GIFT_V2",
+		"data": map[string]any{"pb": base64.StdEncoding.EncodeToString(freePayload)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	free := p.parseRaw(freeRaw)
+	if len(free) != 1 || free[0].SourceID != "9" || free[0].Amount != 0 || free[0].Count != 5 {
+		t.Fatalf("unexpected free gift: %+v", free)
+	}
+	if free[0].User.Name != "白嫖党" {
+		t.Fatalf("unexpected free gift user: %+v", free[0].User)
+	}
+}
+
+func TestParseAggregatedFollow(t *testing.T) {
+	p := newParser("web")
+	raw := []byte(`{"cmd":"DM_INTERACTION","data":{"id":204420222554624,"status":5,"type":103,"data":"{\"fade_duration\":10000,\"cnt\":5,\"suffix_text\":\"人关注了主播\",\"display_flag\":1}"}}`)
+	events := p.parseRaw(raw)
+	if len(events) != 1 || events[0].Kind != domain.KindInteraction {
+		t.Fatalf("expected one interaction event, got %+v", events)
+	}
+	event := events[0]
+	if event.SourceID != "follow" || event.Count != 5 || event.User.Name != "有 5 个人" {
+		t.Fatalf("unexpected aggregate: %+v", event)
+	}
+	if repeat := p.parseRaw(raw); len(repeat) != 0 {
+		t.Fatalf("aggregate card should report once, got %+v", repeat)
+	}
+
+	object := []byte(`{"cmd":"DM_INTERACTION","data":{"id":7,"type":103,"data":{"cnt":2}}}`)
+	events = p.parseRaw(object)
+	if len(events) != 1 || events[0].Count != 2 || events[0].User.Name != "有 2 个人" {
+		t.Fatalf("unexpected object payload: %+v", events)
+	}
+
+	for _, ignored := range []string{
+		`{"cmd":"DM_INTERACTION","data":{"id":8,"type":104,"data":"{\"cnt\":3}"}}`,
+		`{"cmd":"DM_INTERACTION","data":{"id":9,"type":106,"data":"{\"cnt\":3}"}}`,
+	} {
+		if got := p.parseRaw([]byte(ignored)); len(got) != 0 {
+			t.Fatalf("card %s should be ignored, got %+v", ignored, got)
+		}
+	}
+}
+
 func TestParseOnlineStats(t *testing.T) {
 	p := newParser("web")
 	p.now = func() time.Time { return time.Unix(1700000000, 0) }

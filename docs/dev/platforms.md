@@ -20,10 +20,12 @@
 2. 准备 `buvid3` / `buvid4`（优先用 Cookie，缺失时匿名获取），再用 WBI 签名请求 `getDanmuInfo`。WBI 密钥会轮换，不能写死。
 3. 连接返回的 `wss://<host>:<wss_port>/sub`，发送 JSON 认证包，之后每 25 秒发送一次协议心跳。
 4. 认证包的 `uid` 取登录 Cookie 中的 `DedeUserID`。带登录 Cookie 却发送 `uid=0` 会被服务端断开，表现为连接后一两秒开始重连。
-5. 解析 `DANMU_MSG`、`SUPER_CHAT_MESSAGE*`、`SEND_GIFT`、`GUARD_BUY`、`INTERACT_WORD*`、`WELCOME*`、`ENTRY_EFFECT`、`LIKE_INFO_V3_CLICK`、`ONLINE_RANK_COUNT`。
-6. 支持协议版本 2（zlib）和 3（brotli）的压缩帧；`INTERACT_WORD_V2` 的 `data.pb` 是 base64 protobuf，解码后用于进场和关注。
-7. 礼物金额按金瓜子 `total_coin / 1000` 折算为 CNY；银瓜子礼物金额为 0；醒目留言按原价。大航海价格按平台返回值折算。
-8. `ONLINE_RANK_COUNT` 作为平台在线人数写入房间统计，不创建消息。
+5. 解析 `DANMU_MSG`、`SUPER_CHAT_MESSAGE*`、`SEND_GIFT`、`SEND_GIFT_V2`、`GUARD_BUY`、`INTERACT_WORD*`、`WELCOME*`、`ENTRY_EFFECT`、`LIKE_INFO_V3_CLICK`、`ONLINE_RANK_COUNT`。
+6. `SEND_GIFT_V2` 的礼物字段在 `data.pb`（base64 protobuf）里，语义与 `SEND_GIFT` 的 JSON 字段相同：顶层是送礼人及其粉丝勋章，field 10 是礼物 ID、名称、数量、单价、实付总额、瓜子类型和时间戳。部分直播间只推 `SEND_GIFT_V2`，两种礼物命令都要处理；`COMBO_SEND` 只是连击的汇总状态，忽略它可避免同一笔连击重复计入。
+7. 支持协议版本 2（zlib）和 3（brotli）的压缩帧；`INTERACT_WORD_V2` 的 `data.pb` 是 base64 protobuf，解码后用于进场和关注。
+8. 礼物金额按金瓜子 `total_coin / 1000` 折算为 CNY；银瓜子礼物金额为 0；醒目留言按原价。大航海价格按平台返回值折算。
+9. `ONLINE_RANK_COUNT` 作为平台在线人数写入房间统计，不创建消息。
+10. `DM_INTERACTION` 只有 `type=103`（关注聚合）会转成事件：卡片只有人数、没有用户身份，每次卡片生成一条 `interaction` 事件，`source_id` 仍用 `follow` 复用现有样式，用户名写成「有 N 个人」，同一个 `id` 只报一次。`102`、`104`、`105`、`106` 分别是弹幕、送礼、分享、点赞的聚合，与各自的单独事件重复，忽略。
 
 `-352` 通常表示风控或未登录，应提示用户更新登录信息，而不是无限重试。
 
@@ -155,4 +157,4 @@
 
 ## 测试边界
 
-`go test ./...` 覆盖协议帧、压缩、解析器、WBI 参数、YouTube continuation/渲染器、Twitch IRC/EventSub 事件和礼物目录解析等离线逻辑。真实直播间、官方身份码、快手登录、YouTube 配额与 Twitch 令牌需要可用账号或房间，只能手工联调；测试和提交中不得出现账号 Cookie、身份码、签名服务凭据或私密直播间地址。
+`go test ./...` 覆盖协议帧、压缩、解析器、WBI 参数、YouTube continuation/渲染器、Twitch IRC/EventSub 事件和礼物目录解析等离线逻辑。真实直播间、官方身份码、快手登录、YouTube 配额与 Twitch 令牌需要可用账号或房间，只能手工联调；哔哩哔哩直连可用 `-tags bilibili_liveprobe` 的联调探针抓真实命令和事件，见 [`build-test.md`](build-test.md)。测试和提交中不得出现账号 Cookie、身份码、签名服务凭据或私密直播间地址。

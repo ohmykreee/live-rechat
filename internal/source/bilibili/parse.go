@@ -13,6 +13,8 @@ const biliSource = "bilibili"
 type parser struct {
 	source string
 	now    func() time.Time
+	// aggregates remembers interaction cards already turned into one message.
+	aggregates map[string]struct{}
 }
 
 func newParser(method string) *parser { return &parser{source: method, now: time.Now} }
@@ -36,14 +38,18 @@ func (p *parser) parseRaw(raw []byte) []domain.Event {
 		return p.danmu(root)
 	}
 	switch cmd {
-	case "SUPER_CHAT_MESSAGE", "SUPER_CHAT_MESSAGE_JP":
+	case "SUPER_CHAT_MESSAGE", "SUPER_CHAT_MESSAGE_JPN", "SUPER_CHAT_MESSAGE_JP":
 		return p.superChat(root)
 	case "SEND_GIFT":
 		return p.gift(root)
+	case "SEND_GIFT_V2":
+		return p.giftV2(root)
 	case "GUARD_BUY":
 		return p.guard(root)
 	case "INTERACT_WORD", "INTERACT_WORD_V2":
 		return p.interact(root)
+	case "DM_INTERACTION":
+		return p.dmFollow(root)
 	case "WELCOME_GUARD", "WELCOME":
 		return p.welcome(root)
 	case "ENTRY_EFFECT":
