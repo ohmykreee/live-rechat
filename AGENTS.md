@@ -33,6 +33,7 @@
 | [`docs/dev/frontend.md`](docs/dev/frontend.md) | Svelte 控制台、页面结构、状态、i18n、弹幕层 | 改 `web/src` 时 |
 | [`docs/dev/overlay-css.md`](docs/dev/overlay-css.md) | 弹幕层 CSS 覆写、安全边界、类名契约 | 改弹幕层结构、样式或覆写功能时 |
 | [`docs/dev/osc.md`](docs/dev/osc.md) | OSC 编码、规则匹配、金额换算、恢复与测试 | 改 VRChat 互动时 |
+| [`docs/dev/dglab.md`](docs/dev/dglab.md) | 郊狼控制、局域网 V4 配对、设备操作与波形 | 改郊狼控制时 |
 | [`docs/dev/webhook.md`](docs/dev/webhook.md) | 推送行为、JSON 格式、接收端示例与排障 | 改 Webhook 推送时 |
 
 用户文档：`README.md` 是中文用户文档，`docs/README.en.md` 是对应的英文文档；两者都包含下载、启动、配置、日志、平台支持与用户能感知的限制，内容需要同步。不要把开发细节或 CI 命令搬进用户文档。
@@ -43,7 +44,7 @@
 |---|---|---|
 | 输入层 | `internal/source/`、`internal/source/bilibili/`、`internal/source/kuaishou/`、`internal/source/youtube/`、`internal/source/twitch/` | `domain.Event` 流 |
 | 中间层 | `internal/pipeline/`、`internal/store/` | 消息、样式、在场、历史 |
-| 消费层 | `internal/consumer/web/`、`internal/consumer/osc/`、`internal/consumer/webhook/` | `/overlay/ws` 弹幕层、OSC UDP、HTTP 推送 |
+| 消费层 | `internal/consumer/web/`、`internal/consumer/osc/`、`internal/consumer/dglab/`、`internal/consumer/webhook/` | `/overlay/ws` 弹幕层、OSC UDP、DG-LAB V4 控制、HTTP 推送 |
 | 运行与接口 | `main.go`、`internal/app/`、`internal/server/` | 网页控制台、HTTP API、嵌入式前端 |
 
 ```text
@@ -51,7 +52,7 @@ main.go ── internal/app ── internal/server ── web/dist（go:embed）
                 │
                 ├─ internal/source/{bilibili,kuaishou,youtube,twitch,demo} ── domain.Event
                 ├─ internal/pipeline ── internal/store（SQLite）
-                └─ internal/consumer/{web,osc,webhook}
+                └─ internal/consumer/{web,osc,dglab,webhook}
 ```
 
 ```text
@@ -73,10 +74,11 @@ internal/pipeline/            排序、消息样式、历史
 internal/store/               消息样式与礼物目录持久化
 internal/consumer/web/        网页弹幕消费层、在场名单与 /overlay/ws
 internal/consumer/osc/        VRChat 角色参数触发
+internal/consumer/dglab/      郊狼控制：/dglab 局域网 V4 端点与设备操作
 internal/consumer/webhook/    规则命中时推送完整消息到 HTTP 地址
 internal/server/              HTTP API、静态页面、内嵌界面
 internal/logging/             日志级别、控制台 / 文件输出
-internal/matcher/             三处规则共用的匹配语义
+internal/matcher/             多处规则共用的匹配语义
 internal/version/             版本元数据
 web/                          Svelte 5 前端源码；web/dist 为 Vite 构建产物
 assets/                       应用图标源文件、PNG/ICO 与 Windows 资源

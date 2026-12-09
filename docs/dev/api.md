@@ -13,7 +13,7 @@
 | 方法 | 路径 | 处理 |
 |---|---|---|
 | GET | `/api/health` | 返回 `{ok, time}`，不需要认证 |
-| GET | `/api/state` | 源状态、处理统计、网页 / OSC / Webhook 状态、版本检查、路径与覆盖项 |
+| GET | `/api/state` | 源状态、处理统计、网页 / OSC / 郊狼 / Webhook 状态、版本检查、路径与覆盖项 |
 | GET | `/api/config` | `{config, runtime}`；包含登录信息、证书私钥等敏感字段 |
 | PUT | `/api/config` | 应用并保存整份配置 |
 | GET | `/api/diagnostics` | 诊断信息；配置为脱敏副本 |
@@ -30,12 +30,16 @@
 | POST | `/api/sources/{id}/restart` | 重启一个输入层（`bilibili`、`kuaishou`、`youtube`、`twitch`、`demo`） |
 | POST | `/api/sources/kuaishou/companion/open` | 启动已安装的快手直播伴侣；已运行时直接返回 |
 | POST | `/api/consumers/osc/test` | 按已保存规则发送一次 OSC 测试 |
+| GET | `/api/consumers/dglab/pairing` | 郊狼配对 ID 与可用局域网地址 |
+| POST | `/api/consumers/dglab/refresh` | 强制探测应用连接并请求最新设备列表 |
+| POST | `/api/consumers/dglab/test` | 按已保存规则触发一次郊狼操作 |
 | POST | `/api/consumers/webhook/test` | 按已保存规则同步发送一次 Webhook 测试 |
 | POST | `/api/demo/event` | 注入一条后端演示事件；Web 界面不暴露 |
 | POST | `/api/browser/login` | 打开登录浏览器并等待凭证 |
 | POST | `/api/gifts/refresh` | 重连已开启平台并强制刷新礼物目录 |
 | POST | `/api/server/firewall/fix` | 临时放行当前网页端口；仅 Windows，需要管理员授权 |
 | GET | `/overlay/ws` | 弹幕层 WebSocket |
+| GET | `/dglab` | DG-LAB 4 应用的 V4 配对与控制端点 |
 | GET | `/overlay`, `/overlay/`, `/overlay/assets/*`, `/overlay/favicon.svg` | 弹幕层静态资源 |
 | GET | `/`, `/assets/*`, `/favicon.svg` | 控制台静态资源 |
 
@@ -69,6 +73,10 @@
 - 版本检查由后端请求 `https://api.github.com`，前端不直接访问，因此不需要修改页面 CSP。
 - `POST /api/server/firewall/fix` 使用监听器实际绑定的端口，而不是页面上尚未保存的端口。只接受本机发起的请求；远程调用返回 `firewall_local_only`，避免局域网设备让主机弹出授权窗口。只监听回环地址时返回 `loopback_only`，不会弹出授权；仅 Windows amd64 / arm64 返回 `{ok, port}`，其他系统返回 `firewall_unsupported`。用户取消授权返回 `firewall_cancelled`。规则在持有 WFP 动态会话的提权助手退出时自动删除，所以主进程退出或系统重启后不再放行。`GET /api/state` 的 `server.firewall_fix` 表示当前系统是否支持这个操作；界面据此显示按钮，监听地址为回环地址时只禁用按钮。
 - `POST /api/demo/event` 接受可选的 `{index}`，用于固定演示事件。仅用于后端调试，配置页不显示入口。
+
+`GET /api/consumers/dglab/pairing` 返回 `{target_id, urls, loopback, https}`。`urls` 是当前监听端口上可用的配对地址，优先当前访问地址，其次所有 IPv4 网卡地址；只监听本机时返回回环地址并把 `loopback` 置为 `true`。该接口不写入日志或诊断，配对 ID 只在内存中生成。协议与行为见 [`dglab.md`](dglab.md)。
+
+`POST /api/consumers/dglab/test` 接受 `{rule_id}`，同步返回是否已下发。功能未开启、配置未保存、没有已连接设备或规则不存在时返回 400 和可操作的英文原因。
 
 ### 静态资源与安全头
 
@@ -144,6 +152,15 @@
 - `presence` 中的平台统计按哔哩哔哩、快手顺序排列；在场人员按最近出现时间倒序，受 `present_limit` 限制。`present` 是跨平台合并后的人员列表。
 - 服务端不做消息压缩和分片扩展；新增帧仍应保持单条 JSON，避免依赖浏览器的特殊能力。
 
+### 郊狼端点
+
+`GET /dglab?tid=<配对 ID>` 是 DG-LAB 4 应用的 V4 控制端点，和网页控制台共用监听端口。配对 ID 不匹配或功能关闭时在升级前返回 404。应用连接后由程序发送 `hello`、`controller_attached`，再按 `device.op` 下发设备和波形操作；帧格式与设备操作细节见 [`dglab.md`](dglab.md)。
+
+- 这个端点不使用 `Origin` 校验：应用是原生客户端，配对 ID 是一次性能力凭证。
+- 读上限 1 MiB，消息为 JSON 文本帧；程序每 30 秒发送 `heartbeat`，并每 10 秒发送 WebSocket ping，连续 3 次没有 pong 就关闭连接。应用退出没有单独的协议帧，连接关闭和 ping/pong 是判断离线的依据。
+- 每个应用连接有 32 条待发送队列；队列满时丢弃本次操作并写入 `last_error`。
+- 端点只在功能开启时接受连接；关闭功能会断开已配对的应用。
+
 ## 改动清单
 
 改接口或帧时同时检查：
@@ -152,4 +169,4 @@
 2. `internal/consumer/web/web.go`（连接、广播、快照、帧）
 3. `web/src/lib/types.ts`（前端类型）
 4. `web/src/overlay/Overlay.svelte`（消费帧）
-5. 本文件与相关测试（`internal/server/server_test.go`、`internal/consumer/web/web_test.go`）
+5. 本文件与相关测试（`internal/server/server_test.go`、`internal/consumer/web/web_test.go`；郊狼端点同时看 `internal/consumer/dglab`）

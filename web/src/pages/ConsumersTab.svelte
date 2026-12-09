@@ -2,6 +2,7 @@
   import { onDestroy, untrack } from 'svelte';
   import { flip } from 'svelte/animate';
   import { fade } from 'svelte/transition';
+  import QRCode from 'qrcode';
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';
   import ExternalLink from '@lucide/svelte/icons/external-link';
@@ -11,18 +12,29 @@
   import MessagesSquare from '@lucide/svelte/icons/messages-square';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
+  import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Send from '@lucide/svelte/icons/send';
   import Trash2 from '@lucide/svelte/icons/trash-2';
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  import Upload from '@lucide/svelte/icons/upload';
   import Webhook from '@lucide/svelte/icons/webhook';
+  import Zap from '@lucide/svelte/icons/zap';
   import { api } from '$lib/api';
   import { t } from '$lib/i18n';
+  import {
+    DGLAB_PULSE_MAX_BYTES,
+    dglabCustomSlotID,
+    dglabCustomWaveformAvailable,
+    parseDGLabPulse
+  } from '$lib/dglab-pulse';
   import { projectURL } from '$lib/project';
   import type { MatchRuleFields } from '$lib/match-rule';
   import { contentRegexApplies, validateMatchFields } from '$lib/match-rule';
-  import type { AppConfig, ImportedSettings, Kind, Mapping, Notify, OSCRule, Platform, RuleScope, StateResponse, WebHighlightRule, WebhookRule } from '$lib/types';
+  import type { AppConfig, DGLabDevice, DGLabPairing, DGLabRule, ImportedSettings, Kind, Mapping, Notify, OSCRule, Platform, RuleScope, StateResponse, WebHighlightRule, WebhookRule } from '$lib/types';
   import { KINDS, PLATFORMS } from '$lib/types';
   import { takeRuleForUndo } from '$lib/rule-undo';
   import { cn, moveItemToIndex, moveItemToPosition } from '$lib/utils';
+  import DGLabRuleEditor from '$lib/components/DGLabRuleEditor.svelte';
   import HighlightRuleEditor from '$lib/components/HighlightRuleEditor.svelte';
   import ImportExportDialog from '$lib/components/ImportExportDialog.svelte';
   import RuleDeleteDialog from '$lib/components/RuleDeleteDialog.svelte';
@@ -34,6 +46,7 @@
   import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
   import { Input } from '$lib/components/ui/input';
   import { Label } from '$lib/components/ui/label';
+  import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '$lib/components/ui/select';
   import { Switch } from '$lib/components/ui/switch';
   import { Tabs, TabsContent, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
   import { Textarea } from '$lib/components/ui/textarea';
@@ -45,10 +58,11 @@
     dirty: boolean;
     mappingsRevision: number;
     onImported: (outcome: ImportedSettings) => void;
+    onRefreshState?: () => Promise<void> | void;
   };
 
 
-  let { config, liveState, notify, dirty, mappingsRevision, onImported }: Props = $props();
+  let { config, liveState, notify, dirty, mappingsRevision, onImported, onRefreshState }: Props = $props();
 
   let sectionTab = $state('web');
   let mappings = $state<Mapping[]>([]);
@@ -69,6 +83,19 @@
   let highlightDraft = $state<WebHighlightRule>(blankHighlightRule());
   let highlightDeleteOpen = $state(false);
   let highlightDeleteTarget = $state<WebHighlightRule | null>(null);
+  let dglabOpen = $state(false);
+  let editingDGLab = $state(false);
+  let dglabDraft = $state<DGLabRule>(blankDGLabRule());
+  let dglabDeleteOpen = $state(false);
+  let dglabDeleteTarget = $state<DGLabRule | null>(null);
+  let testingDGLab = $state('');
+  let dglabRefreshing = $state(false);
+  let dglabPairing = $state<DGLabPairing | null>(null);
+  let dglabPairIndex = $state(0);
+  let dglabQR = $state('');
+  let dglabPairingLoading = $state(false);
+  let dglabLinkCopied = $state(false);
+  let dglabCopyTimer: number | undefined;
   let webhookOpen = $state(false);
   let editingWebhook = $state(false);
   let webhookDraft = $state<WebhookRule>(blankWebhookRule());
@@ -82,13 +109,27 @@
   let orderDraft = $state('');
   let oscRulesEl = $state<HTMLDivElement | undefined>(undefined);
   let highlightRulesEl = $state<HTMLDivElement | undefined>(undefined);
+  let dglabRulesEl = $state<HTMLDivElement | undefined>(undefined);
   let webhookRulesEl = $state<HTMLDivElement | undefined>(undefined);
   let dragGhost: HTMLImageElement | undefined;
 
   const rules = $derived(config.consumers.osc.rules);
   const highlightRules = $derived(config.consumers.web.highlight.rules);
+  const dglabRules = $derived(config.consumers.dglab.rules);
   const webhookRules = $derived(config.consumers.webhook.rules);
   const oscStatus = $derived(liveState?.osc);
+  const dglabStatus = $derived(liveState?.dglab);
+  const dglabDevices = $derived(dglabStatus?.devices ?? []);
+  const dglabCustomWaveforms = $derived(config.consumers.dglab.custom_waveforms);
+  const dglabCustomSummaries = $derived(
+    dglabCustomWaveforms.map((text) => {
+      const trimmed = text.trim();
+      if (!trimmed) return null;
+      const result = parseDGLabPulse(trimmed);
+      return result.ok ? result.summary : null;
+    })
+  );
+  const dglabPairURL = $derived(dglabPairing?.urls[dglabPairIndex] ?? '');
   const webhookStatus = $derived(liveState?.webhook);
   const cssOverrideActive = $derived((config.consumers.web.css_override ?? '').trim().length > 0);
 
@@ -274,6 +315,8 @@
     const target = Math.trunc(value) - 1;
     if (scope === 'osc') {
       config.consumers.osc.rules = moveItemToPosition(config.consumers.osc.rules, id, target);
+    } else if (scope === 'dglab') {
+      config.consumers.dglab.rules = moveItemToPosition(config.consumers.dglab.rules, id, target);
     } else if (scope === 'webhook') {
       config.consumers.webhook.rules = moveItemToPosition(config.consumers.webhook.rules, id, target);
     } else {
@@ -283,12 +326,14 @@
 
   function activeDragRulesEl(): HTMLDivElement | undefined {
     if (dragScope === 'osc') return oscRulesEl;
+    if (dragScope === 'dglab') return dglabRulesEl;
     if (dragScope === 'webhook') return webhookRulesEl;
     return highlightRulesEl;
   }
 
   function activeDragRuleCount(): number {
     if (dragScope === 'osc') return config.consumers.osc.rules.length;
+    if (dragScope === 'dglab') return config.consumers.dglab.rules.length;
     if (dragScope === 'webhook') return config.consumers.webhook.rules.length;
     return config.consumers.web.highlight.rules.length;
   }
@@ -337,6 +382,7 @@
 
   function dropActiveRule(): void {
     if (dragScope === 'osc') dropOSCRule();
+    else if (dragScope === 'dglab') dropDGLabRule();
     else if (dragScope === 'webhook') dropWebhookRule();
     else dropHighlightRule();
   }
@@ -370,6 +416,16 @@
     if (!draggingRuleId || dragTargetIndex < 0) return;
     config.consumers.webhook.rules = moveItemToIndex(
       config.consumers.webhook.rules,
+      draggingRuleId,
+      dragTargetIndex
+    );
+    endRuleDrag();
+  }
+
+  function dropDGLabRule(): void {
+    if (!draggingRuleId || dragTargetIndex < 0) return;
+    config.consumers.dglab.rules = moveItemToIndex(
+      config.consumers.dglab.rules,
       draggingRuleId,
       dragTargetIndex
     );
@@ -474,6 +530,308 @@
 
   function highlightRuleName(rule: WebHighlightRule): string {
     return rule.name.trim() || (rule.kind ? t(`kind.${rule.kind}`) : t('consumers.web.highlightTitle'));
+  }
+
+  function nextDGLabID(): string {
+    const suffix = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID().slice(0, 8) : String(Date.now());
+    return `dglab-${suffix}`;
+  }
+
+  function blankDGLabRule(): DGLabRule {
+    return {
+      id: nextDGLabID(),
+      name: t('consumers.dglab.defaultRuleName'),
+      enabled: true,
+      platforms: [...PLATFORMS],
+      kind: 'gift',
+      mapping_id: '',
+      mapping_name: '',
+      content_regex: '',
+      min_amount: 0,
+      max_amount: 0,
+      device_slots: [],
+      channel: 'A',
+      intensity: 20,
+      duration_ms: 3000,
+      waveform: 'breathe'
+    };
+  }
+
+  function openNewDGLab(): void {
+    dglabDraft = blankDGLabRule();
+    editingDGLab = false;
+    dglabOpen = true;
+  }
+
+  function openEditDGLab(rule: DGLabRule): void {
+    dglabDraft = {
+      ...rule,
+      platforms: rule.platforms.length > 0 ? [...rule.platforms] : [...PLATFORMS],
+      kind: rule.kind || 'gift',
+      content_regex: rule.content_regex ?? '',
+      device_slots: [...(rule.device_slots ?? [])],
+      channel: rule.channel === 'B' ? 'B' : 'A',
+      waveform: rule.waveform ?? ''
+    };
+    editingDGLab = true;
+    dglabOpen = true;
+  }
+
+  function validateDGLabRule(rule: DGLabRule): string | null {
+    const matchError = validateMatchFields(rule);
+    if (matchError) return matchErrorText(matchError);
+    if (!Number.isFinite(rule.intensity) || rule.intensity < 0 || rule.intensity > 200) {
+      return t('consumers.dglab.intensityInvalid');
+    }
+    if (!Number.isFinite(rule.duration_ms) || rule.duration_ms < 100 || rule.duration_ms > 60000) {
+      return t('consumers.dglab.durationInvalid');
+    }
+    if (rule.intensity === 0 && !rule.waveform) {
+      return t('consumers.dglab.actionRequired');
+    }
+    if (rule.waveform.startsWith('custom') && !dglabCustomWaveformAvailable(config.consumers.dglab.custom_waveforms, rule.waveform)) {
+      return t('consumers.dglab.customWaveformMissing');
+    }
+    return null;
+  }
+
+  function saveDGLab(): void {
+    const error = validateDGLabRule(dglabDraft);
+    if (error) {
+      notify('error', error);
+      return;
+    }
+    const fallbackName = dglabDraft.kind ? t(`kind.${dglabDraft.kind}`) : t('consumers.dglab.defaultRuleName');
+    const normalized: DGLabRule = {
+      ...dglabDraft,
+      name: dglabDraft.name.trim() || fallbackName,
+      platforms: [...dglabDraft.platforms],
+      content_regex: contentRegexApplies(dglabDraft.kind) ? dglabDraft.content_regex : '',
+      device_slots: [...dglabDraft.device_slots],
+      intensity: Math.trunc(dglabDraft.intensity),
+      duration_ms: Math.trunc(dglabDraft.duration_ms)
+    };
+    const existing = config.consumers.dglab.rules.some((rule) => rule.id === normalized.id);
+    if (existing) {
+      config.consumers.dglab.rules = config.consumers.dglab.rules.map((rule) =>
+        rule.id === normalized.id ? normalized : rule
+      );
+      notify('info', t('consumers.dglab.ruleUpdated'));
+    } else {
+      config.consumers.dglab.rules = [...config.consumers.dglab.rules, normalized];
+      notify('info', t('consumers.dglab.ruleAdded'));
+    }
+    dglabOpen = false;
+  }
+
+  function copyDGLabRule(rule: DGLabRule): void {
+    const copy: DGLabRule = {
+      ...rule,
+      id: nextDGLabID(),
+      name: t('consumers.dglab.ruleCopyName', { name: dglabRuleName(rule) }),
+      platforms: [...rule.platforms],
+      device_slots: [...rule.device_slots],
+      content_regex: rule.content_regex ?? ''
+    };
+    config.consumers.dglab.rules = [...config.consumers.dglab.rules, copy];
+    dglabDraft = copy;
+    editingDGLab = true;
+    dglabOpen = true;
+    notify('info', t('consumers.dglab.ruleCopied'));
+  }
+
+  function askDeleteDGLab(rule: DGLabRule): void {
+    dglabDeleteTarget = { ...rule };
+    dglabDeleteOpen = true;
+    dglabOpen = false;
+  }
+
+  function confirmDeleteDGLab(): void {
+    if (!dglabDeleteTarget) return;
+    const id = dglabDeleteTarget.id;
+    dglabDeleteOpen = false;
+    dglabDeleteTarget = null;
+    deleteRule('dglab', id, t('consumers.dglab.ruleDeleted'));
+  }
+
+  function dglabRuleName(rule: DGLabRule): string {
+    return rule.name.trim() || (rule.kind ? t(`kind.${rule.kind}`) : t('consumers.dglab.unnamedRule'));
+  }
+
+  function dglabWaveformLabel(value: string): string {
+    if (!value) return t('consumers.dglab.waveformNone');
+    const key = value.charAt(0).toUpperCase() + value.slice(1);
+    return t(`consumers.dglab.waveform${key}`);
+  }
+
+  function dglabCustomSlotName(index: number): string {
+    return t(`consumers.dglab.waveformCustom${index + 1}`);
+  }
+
+  async function uploadDGLabWaveform(index: number, event: Event): Promise<void> {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    if (file.size > DGLAB_PULSE_MAX_BYTES) {
+      notify('error', t('consumers.dglab.customWaveformTooLarge', { limit: DGLAB_PULSE_MAX_BYTES / 1024 }));
+      return;
+    }
+    let text = '';
+    try {
+      text = await file.text();
+    } catch {
+      notify('error', t('consumers.dglab.customWaveformReadFailed'));
+      return;
+    }
+    const result = parseDGLabPulse(text);
+    if (!result.ok) {
+      notify('error', t('consumers.dglab.customWaveformInvalid', { message: t(result.error.key, result.error.params) }));
+      return;
+    }
+    config.consumers.dglab.custom_waveforms[index] = text.trim();
+    notify(
+      'success',
+      t('consumers.dglab.customWaveformSaved', {
+        index: index + 1,
+        sections: result.summary.sections,
+        seconds: (result.summary.duration_ms / 1000).toFixed(1)
+      })
+    );
+  }
+
+  function clearDGLabWaveform(index: number): void {
+    config.consumers.dglab.custom_waveforms[index] = '';
+    const id = dglabCustomSlotID(index);
+    let affected = 0;
+    config.consumers.dglab.rules = config.consumers.dglab.rules.map((rule) => {
+      if (rule.waveform !== id) return rule;
+      affected += 1;
+      return { ...rule, waveform: '' };
+    });
+    notify(
+      'info',
+      affected > 0
+        ? t('consumers.dglab.customWaveformClearRules', { index: index + 1, count: affected })
+        : t('consumers.dglab.customWaveformCleared', { index: index + 1 })
+    );
+  }
+
+  function dglabDeviceLabel(device: DGLabDevice): string {
+    return `${device.name.trim() || device.slot_id} ${device.device_index}`;
+  }
+
+  function dglabClientLabel(clientSeq: number): string {
+    return t('consumers.dglab.appNumber', { index: clientSeq });
+  }
+
+  function dglabMultipleClients(): boolean {
+    return new Set(dglabDevices.map((device) => device.client_seq)).size > 1;
+  }
+
+  function dglabRuleSummary(rule: DGLabRule): string {
+    const multipleClients = dglabMultipleClients();
+    const devices = rule.device_slots.length > 0
+      ? rule.device_slots.map((slot) => {
+          const device = dglabDevices.find((item) => item.slot_id === slot);
+          if (!device) return slot;
+          const label = dglabDeviceLabel(device);
+          return multipleClients ? `${label} · ${dglabClientLabel(device.client_seq)}` : label;
+        })
+      : [t('consumers.dglab.deviceAutomatic')];
+    const parts = [devices.join(' · '), t('consumers.dglab.summaryChannel', { channel: rule.channel })];
+    if (rule.intensity > 0) parts.push(t('consumers.dglab.summaryIntensity', { intensity: rule.intensity }));
+    parts.push(t('consumers.dglab.summaryDuration', { seconds: String(rule.duration_ms / 1000) }));
+    if (rule.waveform) parts.push(dglabWaveformLabel(rule.waveform));
+    return parts.join(' · ');
+  }
+
+  async function testDGLabRule(rule: DGLabRule): Promise<void> {
+    if (dirty) {
+      notify('error', t('consumers.dglab.testNeedsSave'));
+      return;
+    }
+    testingDGLab = rule.id;
+    try {
+      await api.testDGLab(rule);
+      notify('success', t('consumers.dglab.testSent'));
+    } catch (error) {
+      notify('error', t('consumers.dglab.testFailedDetail', { message: error instanceof Error ? error.message : String(error) }));
+    } finally {
+      testingDGLab = '';
+    }
+  }
+
+  async function renderDGLabQR(url: string): Promise<void> {
+    if (!url) {
+      dglabQR = '';
+      return;
+    }
+    // The app scanner expects the official socket page rather than the raw
+    // WebSocket address, matching the documented pairing flow.
+    const content = `https://dungeon-lab.cn/s/?v=1&action=socket&url=${encodeURIComponent(url)}`;
+    try {
+      dglabQR = await QRCode.toDataURL(content, { margin: 1, width: 220, errorCorrectionLevel: 'M' });
+    } catch {
+      dglabQR = '';
+    }
+  }
+
+  async function refreshDGLabState(): Promise<void> {
+    if (dglabRefreshing) return;
+    dglabRefreshing = true;
+    try {
+      await api.refreshDGLab();
+      await onRefreshState?.();
+    } catch (error) {
+      notify('error', t('consumers.dglab.refreshFailed', { message: error instanceof Error ? error.message : String(error) }));
+    } finally {
+      dglabRefreshing = false;
+    }
+  }
+
+  async function refreshDGLabPairing(): Promise<void> {
+    dglabPairingLoading = true;
+    try {
+      const pairing = await api.dglabPairing();
+      dglabPairing = pairing;
+      if (dglabPairIndex >= pairing.urls.length) dglabPairIndex = 0;
+      await renderDGLabQR(pairing.urls[dglabPairIndex] ?? '');
+    } catch (error) {
+      notify('error', error instanceof Error ? error.message : String(error));
+    } finally {
+      dglabPairingLoading = false;
+    }
+  }
+
+  function selectDGLabPairURL(index: number): void {
+    dglabPairIndex = index;
+    void renderDGLabQR(dglabPairing?.urls[index] ?? '');
+  }
+
+  function pairingHost(url: string): string {
+    try {
+      return new URL(url).host;
+    } catch {
+      return url;
+    }
+  }
+
+  async function copyDGLabLink(): Promise<void> {
+    const url = dglabPairURL;
+    if (!url) {
+      notify('error', t('consumers.dglab.pairingMissing'));
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      dglabLinkCopied = true;
+      if (dglabCopyTimer !== undefined) window.clearTimeout(dglabCopyTimer);
+      dglabCopyTimer = window.setTimeout(() => (dglabLinkCopied = false), 1600);
+      notify('success', t('consumers.dglab.linkCopySuccess'));
+    } catch {
+      notify('error', t('consumers.dglab.linkCopyFailed'));
+    }
   }
 
   function nextWebhookID(): string {
@@ -701,7 +1059,17 @@
     untrack(() => void loadMappings());
   });
 
-  onDestroy(() => window.clearTimeout(linkCopyTimer));
+  $effect(() => {
+    if (sectionTab !== 'dglab') return;
+    // Refresh on every visit so a server restart with a new pairing id cannot
+    // leave an outdated QR code on screen.
+    untrack(() => void refreshDGLabPairing());
+  });
+
+  onDestroy(() => {
+    window.clearTimeout(linkCopyTimer);
+    if (dglabCopyTimer !== undefined) window.clearTimeout(dglabCopyTimer);
+  });
 </script>
 
 {#snippet ruleDropPlaceholder()}
@@ -761,6 +1129,17 @@
   </div>
 {/snippet}
 
+{#snippet dglabRefreshButton()}
+  <Button size="sm" variant="outline" class="shrink-0" disabled={dglabPairingLoading} onclick={() => void refreshDGLabPairing()}>
+    {#if dglabPairingLoading}
+      <LoaderCircle class="size-3.5 animate-spin" />
+    {:else}
+      <RefreshCw class="size-3.5" />
+    {/if}
+    {t('consumers.dglab.refresh')}
+  </Button>
+{/snippet}
+
 <div class="space-y-5">
   <Tabs bind:value={sectionTab} class="gap-4">
     <TabsList variant="line" class="w-full justify-start overflow-x-auto overflow-y-hidden border-b pb-[5px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -773,6 +1152,11 @@
         <Gamepad2 class="size-3.5" />
         {t('consumers.osc.title')}
         <span class={cn('size-2 rounded-full', liveState?.osc.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={liveState?.osc.enabled ? t('common.enabled') : t('status.disabled')} title={liveState?.osc.enabled ? t('common.enabled') : t('status.disabled')}></span>
+      </TabsTrigger>
+      <TabsTrigger value="dglab" class="flex-none gap-2 px-3">
+        <Zap class="size-3.5" />
+        {t('consumers.dglab.title')}
+        <span class={cn('size-2 rounded-full', liveState?.dglab.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={liveState?.dglab.enabled ? t('common.enabled') : t('status.disabled')} title={liveState?.dglab.enabled ? t('common.enabled') : t('status.disabled')}></span>
       </TabsTrigger>
       <TabsTrigger value="webhook" class="flex-none gap-2 px-3">
         <Webhook class="size-3.5" />
@@ -1331,6 +1715,378 @@
       </Card>
     </TabsContent>
 
+    <TabsContent value="dglab">
+      <Card>
+        <CardHeader>
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-3">
+              <CardTitle>{t('consumers.dglab.title')}</CardTitle>
+              <Switch bind:checked={config.consumers.dglab.enabled} aria-label={t('consumers.dglab.enabled')} />
+              <Button
+                size="sm"
+                variant="outline"
+                class="ml-auto"
+                disabled={dglabRefreshing}
+                onclick={() => void refreshDGLabState()}
+              >
+                {#if dglabRefreshing}
+                  <LoaderCircle class="size-3.5 animate-spin" />
+                {:else}
+                  <RefreshCw class="size-3.5" />
+                {/if}
+                {t('consumers.dglab.refreshDevices')}
+              </Button>
+            </div>
+            <CardDescription>{t('consumers.dglab.description')}</CardDescription>
+          </div>
+        </CardHeader>
+        <CardContent class="space-y-5">
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+            <Badge variant={liveState?.dglab.enabled ? 'secondary' : 'outline'}>
+              {liveState?.dglab.enabled ? t('common.enabled') : t('status.disabled')}
+            </Badge>
+            <span>·</span>
+            <span>{t('consumers.dglab.pairedStatus', { count: dglabStatus?.paired ?? 0 })}</span>
+            <span>·</span>
+            <span>{t('consumers.dglab.sentStatus', { count: dglabStatus?.sent ?? 0 })}</span>
+            {#if (dglabStatus?.missed ?? 0) > 0}
+              <span>·</span>
+              <span class="text-destructive">{t('consumers.dglab.missedStatus', { count: dglabStatus?.missed ?? 0 })}</span>
+            {/if}
+          </div>
+
+          <div class="rounded-lg border p-4">
+            <div class="min-w-0">
+              <p class="text-sm font-medium">{t('consumers.dglab.pairingTitle')}</p>
+              <p class="mt-1 max-w-2xl text-xs text-muted-foreground">{t('consumers.dglab.pairingDescription')}</p>
+            </div>
+
+            <div class="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center">
+              <div class="flex size-[220px] shrink-0 items-center justify-center rounded-lg border bg-white p-2">
+                {#if dglabQR}
+                  <img src={dglabQR} alt={t('consumers.dglab.pairingQR')} class="size-full" />
+                {:else if dglabPairingLoading}
+                  <LoaderCircle class="size-5 animate-spin text-muted-foreground" />
+                {:else}
+                  <span class="px-3 text-center text-xs text-muted-foreground">{t('consumers.dglab.pairingMissing')}</span>
+                {/if}
+              </div>
+              <div class="min-w-0 flex-1 space-y-3">
+                {#if dglabPairURL}
+                  <div class="flex flex-wrap items-center gap-2">
+                    {#if (dglabPairing?.urls.length ?? 0) > 1}
+                      <Select
+                        type="single"
+                        value={String(dglabPairIndex)}
+                        onValueChange={(next) => selectDGLabPairURL(Number(next))}
+                      >
+                        <SelectTrigger class="w-full sm:w-72">
+                          <SelectValue>{pairingHost(dglabPairURL)}</SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {#each dglabPairing?.urls ?? [] as url, index (url)}
+                            <SelectItem value={String(index)} label={pairingHost(url)}>{pairingHost(url)}</SelectItem>
+                          {/each}
+                        </SelectContent>
+                      </Select>
+                    {:else}
+                      <p class="min-w-0 break-all font-mono text-xs text-muted-foreground">{dglabPairURL}</p>
+                    {/if}
+                    {@render dglabRefreshButton()}
+                    {#if (dglabPairing?.urls.length ?? 0) > 1}
+                      <p class="w-full break-all font-mono text-xs text-muted-foreground">{dglabPairURL}</p>
+                    {/if}
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <Button size="sm" variant="outline" onclick={() => void copyDGLabLink()}>
+                      {#if dglabLinkCopied}
+                        <Check class="size-3.5" />
+                      {:else}
+                        <Copy class="size-3.5" />
+                      {/if}
+                      {dglabLinkCopied ? t('consumers.dglab.linkCopied') : t('consumers.dglab.copyLink')}
+                    </Button>
+                    <Badge variant={(dglabStatus?.paired ?? 0) > 0 ? 'secondary' : 'outline'}>
+                      {(dglabStatus?.paired ?? 0) > 0
+                        ? t('consumers.dglab.pairedStatus', { count: dglabStatus?.paired ?? 0 })
+                        : t('consumers.dglab.pairingWaiting')}
+                    </Badge>
+                  </div>
+                {:else if !dglabPairingLoading}
+                  <div class="flex flex-wrap items-center gap-2">
+                    <p class="min-w-0 text-xs text-muted-foreground">{t('consumers.dglab.pairingMissing')}</p>
+                    {@render dglabRefreshButton()}
+                  </div>
+                {/if}
+                {#if dglabPairing?.loopback}
+                  <div class="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs">
+                    <TriangleAlert class="mt-0.5 size-4 shrink-0 text-warning" />
+                    <div>
+                      <p class="font-medium">{t('consumers.dglab.pairingLoopbackTitle')}</p>
+                      <p class="mt-1 text-muted-foreground">{t('consumers.dglab.pairingLoopbackHint')}</p>
+                    </div>
+                  </div>
+                {/if}
+                <p class="text-xs text-muted-foreground">{t('consumers.dglab.pairingHint')}</p>
+              </div>
+            </div>
+
+            {#if dglabPairing?.https}
+              <div class="mt-4 flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs">
+                <TriangleAlert class="mt-0.5 size-4 shrink-0 text-warning" />
+                <p class="text-muted-foreground">{t('consumers.dglab.pairingHTTPSHint')}</p>
+              </div>
+            {/if}
+          </div>
+
+          <div class="grid gap-4">
+            <div class="rounded-lg border p-3">
+              <div class="space-y-2">
+                <Label for="dglab-max-intensity" class="text-sm font-medium">{t('consumers.dglab.maxIntensity')}</Label>
+                <Input
+                  id="dglab-max-intensity"
+                  class="w-full"
+                  type="number"
+                  min="1"
+                  max="200"
+                  step="1"
+                  bind:value={config.consumers.dglab.max_intensity}
+                  onblur={() => {
+                    const value = config.consumers.dglab.max_intensity;
+                    if (Number.isFinite(value)) {
+                      config.consumers.dglab.max_intensity = Math.min(200, Math.max(1, Math.trunc(value)));
+                    }
+                  }}
+                />
+                <p class="text-xs text-muted-foreground">{t('consumers.dglab.maxIntensityHint')}</p>
+              </div>
+            </div>
+            <div class="rounded-lg border p-3">
+              <p class="text-sm font-medium">{t('consumers.dglab.customWaveformTitle')}</p>
+              <p class="mt-1 text-xs text-muted-foreground">{t('consumers.dglab.customWaveformHint')}</p>
+              <ul class="mt-2 space-y-2">
+                {#each dglabCustomWaveforms as text, index (index)}
+                  <li class="rounded-md border bg-muted/20 p-2">
+                    <div class="flex items-center gap-2">
+                      <span class="min-w-0 flex-1">
+                        <span class="block text-xs font-medium">{dglabCustomSlotName(index)}</span>
+                        <span class="block text-[11px] text-muted-foreground">
+                          {#if dglabCustomSummaries[index]}
+                            {t('consumers.dglab.customWaveformSet', {
+                              sections: dglabCustomSummaries[index]?.sections,
+                              seconds: ((dglabCustomSummaries[index]?.duration_ms ?? 0) / 1000).toFixed(1)
+                            })}
+                          {:else if text.trim()}
+                            {t('consumers.dglab.customWaveformBroken')}
+                          {:else}
+                            {t('consumers.dglab.customWaveformEmpty')}
+                          {/if}
+                        </span>
+                      </span>
+                      <input
+                        id={`dglab-custom-file-${index}`}
+                        type="file"
+                        accept=".pulse,text/plain"
+                        class="hidden"
+                        onchange={(event) => void uploadDGLabWaveform(index, event)}
+                      />
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        class="h-7 gap-1 px-2 text-xs"
+                        onclick={() => document.getElementById(`dglab-custom-file-${index}`)?.click()}
+                      >
+                        <Upload class="size-3" />
+                        {text.trim() ? t('consumers.dglab.customWaveformReplace') : t('consumers.dglab.customWaveformUpload')}
+                      </Button>
+                      {#if text.trim()}
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          class="size-7"
+                          aria-label={t('consumers.dglab.customWaveformClear')}
+                          onclick={() => clearDGLabWaveform(index)}
+                        >
+                          <Trash2 class="size-3.5" />
+                        </Button>
+                      {/if}
+                    </div>
+                  </li>
+                {/each}
+              </ul>
+              <p class="mt-2 text-[11px] text-muted-foreground">{t('consumers.dglab.customWaveformHardwareHint')}</p>
+            </div>
+          </div>
+
+          <div class="rounded-lg border p-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p class="text-sm font-medium">{t('consumers.dglab.connectedDevices')}</p>
+              <Badge variant="outline">{dglabDevices.length}</Badge>
+            </div>
+            {#if dglabDevices.length > 0}
+              <ul class="mt-2 grid gap-x-6 gap-y-2 text-xs text-muted-foreground sm:grid-cols-2">
+                {#each dglabDevices as device (device.slot_id)}
+                  <li class="flex items-start gap-2">
+                    <span
+                      class={cn(
+                        'mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md',
+                        device.connected ? 'bg-success/10 text-success' : 'bg-muted text-muted-foreground'
+                      )}
+                    >
+                      <Zap class="size-3.5" />
+                    </span>
+                    <span class="min-w-0 flex-1 space-y-0.5">
+                      <span class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span class={cn('font-medium text-foreground', !device.connected && 'text-muted-foreground')}>
+                          {dglabDeviceLabel(device)}
+                        </span>
+                        <Badge variant="outline" class="h-4 px-1.5 text-[11px] font-normal">
+                          {dglabClientLabel(device.client_seq)}
+                        </Badge>
+                      </span>
+                      <span class="block">{device.type} · {t('consumers.dglab.deviceIntensity', { a: device.intensity_a, b: device.intensity_b })} · {t('consumers.dglab.deviceBattery', { battery: device.battery })}{#if !device.connected} · {t('consumers.dglab.deviceDisconnected')}{/if}</span>
+                    </span>
+                  </li>
+                {/each}
+              </ul>
+            {:else}
+              <p class="mt-2 text-xs text-muted-foreground">{t('consumers.dglab.noDevices')}</p>
+            {/if}
+          </div>
+
+          {#if dglabStatus?.last_error}
+            <p class="rounded-lg border border-destructive/30 px-3 py-2 text-xs text-destructive">
+              {t('consumers.dglab.lastError', { message: dglabStatus.last_error })}
+            </p>
+          {/if}
+
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p class="text-sm font-medium">{t('consumers.dglab.rulesTitle')}</p>
+                <p class="mt-1 text-xs text-muted-foreground">{t('consumers.dglab.rulesDescription')}</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <Badge variant="outline">{t('consumers.dglab.totalRules', { count: dglabRules.length })}</Badge>
+                <ImportExportDialog scope="rule:dglab" {config} {liveState} {dirty} {notify} onImported={onImported} />
+                <Button size="sm" variant="outline" onclick={openNewDGLab}>
+                  <Plus class="size-3.5" />
+                  {t('consumers.dglab.addRule')}
+                </Button>
+              </div>
+            </div>
+
+            {#if dglabRules.length === 0}
+              <div class="rounded-lg border border-dashed px-6 py-10 text-center text-sm text-muted-foreground">
+                {t('consumers.dglab.empty')}
+              </div>
+            {:else}
+              <div
+                class="space-y-2"
+                role="list"
+                bind:this={dglabRulesEl}
+                ondragover={onRuleListDragOver}
+                ondrop={(event) => {
+                  event.preventDefault();
+                  dropDGLabRule();
+                }}
+              >
+                {#each dglabRules as rule, index (rule.id)}
+                  <div
+                    class={cn('space-y-2', draggingRuleId === rule.id && 'h-0 overflow-hidden')}
+                    animate:flip={{ duration: 160 }}
+                  >
+                    {#if dragTargetIndex === index}{@render ruleDropPlaceholder()}{/if}
+                    <div
+                      role="listitem"
+                      class={cn(
+                        'rounded-lg border p-3',
+                        !rule.enabled && 'opacity-60'
+                      )}
+                    >
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                      <div class="flex min-w-0 flex-1 items-start gap-2">
+                        {@render ruleHandle('dglab', rule.id, index, dglabRuleName(rule))}
+                        <div class="min-w-0 flex-1">
+                        <div class="flex flex-wrap items-center gap-2">
+                          <span class="text-sm font-medium">{dglabRuleName(rule)}</span>
+                          <Badge
+                            variant={rule.enabled ? 'secondary' : 'outline'}
+                            class={rule.enabled ? 'border-success/30 bg-success/10 text-success' : ''}
+                          >
+                            {rule.enabled ? t('common.enabled') : t('consumers.dglab.ruleDisabled')}
+                          </Badge>
+                        </div>
+                        <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                          <span>{ruleFilter(rule)}</span>
+                          <span>·</span>
+                          <span>{amountLabel(rule)}</span>
+                          {#if rule.content_regex}
+                            <span>·</span>
+                            <span class="max-w-48 truncate font-mono" title={rule.content_regex}>/{rule.content_regex}/</span>
+                          {/if}
+                          {#if rule.mapping_name || rule.mapping_id}
+                            <span>·</span>
+                            <span class="truncate">{t('rule.mappingSummary', { name: rule.mapping_name || mappingByID(rule.mapping_id)?.name || rule.mapping_id })}</span>
+                          {/if}
+                        </div>
+                        <p class="mt-1.5 text-xs text-muted-foreground">{dglabRuleSummary(rule)}</p>
+                        </div>
+                      </div>
+                      <div class="flex shrink-0 items-center gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={dirty || testingDGLab === rule.id || !rule.enabled}
+                          title={dirty ? t('consumers.dglab.testNeedsSave') : t('consumers.dglab.ruleTest')}
+                          onclick={() => void testDGLabRule(rule)}
+                        >
+                          {#if testingDGLab === rule.id}
+                            <LoaderCircle class="size-3.5 animate-spin" />
+                          {:else}
+                            <Send class="size-3.5" />
+                          {/if}
+                          {t('consumers.dglab.ruleTest')}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          onclick={() => copyDGLabRule(rule)}
+                          aria-label={t('consumers.dglab.copyRuleAria', { name: dglabRuleName(rule) })}
+                        >
+                          <Copy class="size-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          onclick={() => openEditDGLab(rule)}
+                          aria-label={t('consumers.dglab.editRuleAria', { name: dglabRuleName(rule) })}
+                        >
+                          <Pencil class="size-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          class="text-muted-foreground hover:text-destructive"
+                          onclick={() => askDeleteDGLab(rule)}
+                          aria-label={t('consumers.dglab.deleteRuleAria', { name: dglabRuleName(rule) })}
+                        >
+                          <Trash2 class="size-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                    </div>
+                  </div>
+                {/each}
+                {#if dragTargetIndex === dglabRules.length}{@render ruleDropPlaceholder()}{/if}
+              </div>
+            {/if}
+            <p class="text-xs text-muted-foreground">{t('consumers.dglab.saveHint')} {t('common.ruleOrderHint')}</p>
+          </div>
+        </CardContent>
+      </Card>
+    </TabsContent>
+
     <TabsContent value="webhook">
       <Card>
         <CardHeader>
@@ -1546,6 +2302,29 @@
   onDelete={() => {
     if (webhookDraft) askDeleteWebhook(webhookDraft);
   }}
+/>
+
+<DGLabRuleEditor
+  bind:open={dglabOpen}
+  rule={dglabDraft}
+  {mappings}
+  devices={dglabDevices}
+  customWaveforms={dglabCustomWaveforms}
+  editing={editingDGLab}
+  onSave={saveDGLab}
+  onCancel={() => (dglabOpen = false)}
+  onDelete={() => {
+    if (dglabDraft) askDeleteDGLab(dglabDraft);
+  }}
+/>
+
+<RuleDeleteDialog
+  bind:open={dglabDeleteOpen}
+  title={t('consumers.dglab.ruleDeleteTitle')}
+  description={t('consumers.dglab.ruleDeleteDescription')}
+  name={dglabDeleteTarget ? dglabRuleName(dglabDeleteTarget) : ''}
+  meta={dglabDeleteTarget ? dglabRuleSummary(dglabDeleteTarget) : ''}
+  onConfirm={confirmDeleteDGLab}
 />
 
 <RuleDeleteDialog

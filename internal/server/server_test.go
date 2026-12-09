@@ -617,6 +617,60 @@ func TestWebhookTestEndpoint(t *testing.T) {
 	}
 }
 
+func TestDGLabPairingEndpoint(t *testing.T) {
+	ts, _ := newTestServer(t)
+	var pairing struct {
+		TargetID string   `json:"target_id"`
+		URLs     []string `json:"urls"`
+		Loopback bool     `json:"loopback"`
+		HTTPS    bool     `json:"https"`
+	}
+	getJSON(t, ts.URL+"/api/consumers/dglab/pairing", &pairing)
+	if pairing.TargetID == "" {
+		t.Fatal("pairing id is empty")
+	}
+	if len(pairing.URLs) != 1 || !strings.HasPrefix(pairing.URLs[0], "ws://127.0.0.1:") {
+		t.Fatalf("unexpected pairing urls: %+v", pairing.URLs)
+	}
+	if !strings.Contains(pairing.URLs[0], "/dglab?tid="+pairing.TargetID) {
+		t.Fatalf("pairing url does not carry the id: %s", pairing.URLs[0])
+	}
+	if !pairing.Loopback || pairing.HTTPS {
+		t.Fatalf("unexpected pairing state: %+v", pairing)
+	}
+
+	response, err := http.Get(ts.URL + "/dglab?tid=wrong")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusNotFound {
+		t.Fatalf("unknown pairing id must be rejected, got %d", response.StatusCode)
+	}
+
+	var state struct {
+		DGLab struct {
+			Enabled bool `json:"enabled"`
+		} `json:"dglab"`
+	}
+	getJSON(t, ts.URL+"/api/state", &state)
+	if state.DGLab.Enabled {
+		t.Fatal("dglab is disabled by default")
+	}
+}
+
+func TestDGLabRefreshEndpoint(t *testing.T) {
+	ts, _ := newTestServer(t)
+	var result struct {
+		OK      bool `json:"ok"`
+		Clients int  `json:"clients"`
+	}
+	postJSON(t, ts.URL+"/api/consumers/dglab/refresh", map[string]any{}, &result)
+	if !result.OK || result.Clients != 0 {
+		t.Fatalf("unexpected refresh result: %+v", result)
+	}
+}
+
 func TestCheckUpdateRefreshesState(t *testing.T) {
 	ts, application := newTestServer(t)
 	tag, latest := newerRelease(t)

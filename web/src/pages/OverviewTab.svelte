@@ -17,6 +17,7 @@
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import Webhook from '@lucide/svelte/icons/webhook';
+  import Zap from '@lucide/svelte/icons/zap';
   import { api } from '$lib/api';
   import { t } from '$lib/i18n';
   import { sponsorURL } from '$lib/project';
@@ -74,6 +75,7 @@
   );
   const webEnabled = $derived(liveState?.web.enabled ?? config.consumers.web.enabled);
   const oscEnabled = $derived(liveState?.osc.enabled ?? config.consumers.osc.enabled);
+  const dglabEnabled = $derived(liveState?.dglab.enabled ?? config.consumers.dglab.enabled);
   const webhookEnabled = $derived(liveState?.webhook.enabled ?? config.consumers.webhook.enabled);
   const sponsorCount = $derived(
     sponsors ? sponsors.diamond.length + sponsors.platinum.length + sponsors.gold.length : 0
@@ -294,6 +296,13 @@
                 <span class="truncate text-sm">{t('consumers.osc.title')}</span>
               </div>
               {@render statusPill(oscEnabled ? t('common.enabled') : t('status.disabled'), oscEnabled ? 'secondary' : 'outline', oscEnabled)}
+            </li>
+            <li class="flex items-center justify-between gap-2">
+              <div class="flex min-w-0 items-center gap-2">
+                <Zap class="size-3.5 shrink-0" />
+                <span class="truncate text-sm">{t('consumers.dglab.title')}</span>
+              </div>
+              {@render statusPill(dglabEnabled ? t('common.enabled') : t('status.disabled'), dglabEnabled ? 'secondary' : 'outline', dglabEnabled)}
             </li>
             <li class="flex items-center justify-between gap-2">
               <div class="flex min-w-0 items-center gap-2">

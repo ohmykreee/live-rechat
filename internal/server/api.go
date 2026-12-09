@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -32,6 +34,7 @@ func (s *Server) handleState(w http.ResponseWriter, _ *http.Request) {
 		"engine":          s.app.EngineStats(),
 		"web":             s.app.WebConsumer().Status(),
 		"osc":             s.app.OSC().Snapshot(),
+		"dglab":           s.app.DGLab().Snapshot(),
 		"webhook":         s.app.Webhook().Snapshot(),
 		"update":          s.app.UpdateStatus(),
 		"server": map[string]any{
@@ -354,6 +357,131 @@ func (s *Server) handleOSCTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "sent": 1})
+}
+
+func (s *Server) handleDGLabRefresh(w http.ResponseWriter, r *http.Request) {
+	clients := s.app.DGLab().RefreshDevices()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "clients": clients})
+}
+
+func (s *Server) handleDGLabTest(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		RuleID string `json:"rule_id"`
+	}
+	if err := readJSON(w, r, &body, 16<<10); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_json", "invalid test request body")
+		return
+	}
+	if strings.TrimSpace(body.RuleID) == "" {
+		writeError(w, http.StatusBadRequest, "missing_rule", "select a rule to test")
+		return
+	}
+	if err := s.app.DGLab().Test(body.RuleID); err != nil {
+		writeError(w, http.StatusBadRequest, "dglab_test_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "sent": 1})
+}
+
+// handleDGLabPairing returns pairing links the phone can reach. The address
+// uses the current listener, so a saved port change is visible only after the
+// restart that applies it.
+func (s *Server) handleDGLabPairing(w http.ResponseWriter, r *http.Request) {
+	cfg := s.app.Config()
+	port := cfg.Server.Port
+	loopback := config.HostIsLoopback(cfg.Server.Host)
+	if current, currentLoopback, err := s.listenPort(); err == nil {
+		port = current
+		loopback = currentLoopback
+	}
+	scheme := "ws"
+	if cfg.Server.HTTPS {
+		scheme = "wss"
+	}
+	targetID := s.app.DGLab().TargetID()
+	hosts := pairingHosts(r, loopback)
+	urls := make([]string, 0, len(hosts))
+	for _, host := range hosts {
+		urls = append(urls, fmt.Sprintf("%s://%s/dglab?tid=%s", scheme, net.JoinHostPort(host, strconv.Itoa(port)), targetID))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"target_id": targetID,
+		"urls":      urls,
+		"loopback":  loopback,
+		"https":     cfg.Server.HTTPS,
+	})
+}
+
+// pairingHosts lists addresses a phone on the same network can dial. The
+// request host comes first when the console is already open through the LAN,
+// then every interface IPv4 address. IPv6 is intentionally omitted: the
+// pairing link is meant to work on a plain home network without extra setup.
+func pairingHosts(r *http.Request, loopback bool) []string {
+	seen := map[string]bool{}
+	hosts := make([]string, 0, 4)
+	add := func(host string) {
+		host = strings.TrimSpace(host)
+		key := strings.ToLower(host)
+		if host == "" || seen[key] {
+			return
+		}
+		seen[key] = true
+		hosts = append(hosts, host)
+	}
+	if !loopback {
+		if host := requestHostName(r.Host); host != "" && !config.HostIsLoopback(host) {
+			add(host)
+		}
+		for _, host := range interfaceIPv4Hosts() {
+			add(host)
+		}
+	}
+	if len(hosts) == 0 {
+		add("127.0.0.1")
+	}
+	return hosts
+}
+
+func requestHostName(hostport string) string {
+	host := strings.TrimSpace(hostport)
+	if host == "" {
+		return ""
+	}
+	if parsed, _, err := net.SplitHostPort(host); err == nil {
+		host = parsed
+	}
+	host = strings.Trim(host, "[]")
+	if ip := net.ParseIP(host); ip != nil {
+		if ip.IsUnspecified() {
+			return ""
+		}
+		if strings.Contains(host, ":") {
+			// IPv6 literals are skipped; the pairing link stays IPv4-only.
+			return ""
+		}
+	}
+	return host
+}
+
+func interfaceIPv4Hosts() []string {
+	addresses, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil
+	}
+	hosts := make([]string, 0, len(addresses))
+	for _, address := range addresses {
+		network, ok := address.(*net.IPNet)
+		if !ok {
+			continue
+		}
+		ip := network.IP.To4()
+		if ip == nil || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
+			continue
+		}
+		hosts = append(hosts, ip.String())
+	}
+	sort.Strings(hosts)
+	return hosts
 }
 
 func (s *Server) handleWebhookTest(w http.ResponseWriter, r *http.Request) {

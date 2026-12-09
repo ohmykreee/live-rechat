@@ -18,6 +18,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/ohmykreee/live-rechat/internal/dglabwave"
 	"github.com/ohmykreee/live-rechat/internal/domain"
 	"github.com/ohmykreee/live-rechat/internal/i18n"
 )
@@ -32,6 +33,16 @@ const (
 	webhookTimeoutDefault = 5000
 	webhookTimeoutMin     = 100
 	webhookTimeoutMax     = 60000
+
+	// DG-LAB channel intensity uses the 0-200 device range. A rule may raise
+	// the temporary intensity for at most one minute so a stalled trigger
+	// cannot leave the channel boosted for long.
+	DGLabMaxIntensityDefault = 100
+	DGLabMaxIntensityMax     = 200
+	DGLabIntensityMax        = 200
+	DGLabDurationDefaultMS   = 3000
+	DGLabDurationMinMS       = 100
+	DGLabDurationMaxMS       = 60000
 
 	// PersistQueueFsyncDefaultMS caps how long a queued entry may stay in the
 	// operating system cache before it is flushed to disk.
@@ -180,6 +191,7 @@ type MiddlewareConfig struct {
 type ConsumersConfig struct {
 	Web     WebConfig     `toml:"web" json:"web"`
 	OSC     OSCConfig     `toml:"osc" json:"osc"`
+	DGLab   DGLabConfig   `toml:"dglab" json:"dglab"`
 	Webhook WebhookConfig `toml:"webhook" json:"webhook"`
 }
 
@@ -269,6 +281,108 @@ type WebhookRule struct {
 	MinAmount    float64  `toml:"min_amount" json:"min_amount"`
 	MaxAmount    float64  `toml:"max_amount" json:"max_amount"`
 	URL          string   `toml:"url" json:"url"`
+}
+
+// DG-LAB waveform preset identifiers. The controller generates the Pulse
+// frames for these presets locally, so a rule only stores the preset name.
+const (
+	DGLabWaveformSteady    = "steady"
+	DGLabWaveformBreathe   = "breathe"
+	DGLabWaveformTide      = "tide"
+	DGLabWaveformPulse     = "pulse"
+	DGLabWaveformTap       = "tap"
+	DGLabWaveformHeartbeat = "heartbeat"
+)
+
+// DGLabWaveforms lists the built-in preset identifiers in display order.
+func DGLabWaveforms() []string {
+	return []string{
+		DGLabWaveformSteady, DGLabWaveformBreathe, DGLabWaveformTide,
+		DGLabWaveformPulse, DGLabWaveformTap, DGLabWaveformHeartbeat,
+	}
+}
+
+// DGLabWaveformValid reports whether id names a built-in preset.
+func DGLabWaveformValid(id string) bool {
+	return slices.Contains(DGLabWaveforms(), id)
+}
+
+// DGLabCustomWaveformCount is the number of uploadable custom waveform slots.
+const DGLabCustomWaveformCount = dglabwave.SlotCount
+
+// DGLabConfig controls a Coyote device through the DG-LAB 4 app. The program
+// hosts the V4 socket endpoint itself, so the app pairs over the LAN without a
+// relay server or an internet connection.
+type DGLabConfig struct {
+	Enabled bool `toml:"enabled" json:"enabled"`
+	// MaxIntensity caps the final channel intensity: the base intensity reported
+	// by the app plus any temporary boost. A channel already at the limit gets
+	// no boost.
+	MaxIntensity int `toml:"max_intensity" json:"max_intensity"`
+	// CustomWaveforms stores the .pulse text for the three upload slots. Rules
+	// reference them as custom1, custom2 and custom3.
+	CustomWaveforms []string    `toml:"custom_waveforms" json:"custom_waveforms"`
+	Rules           []DGLabRule `toml:"rules" json:"rules"`
+}
+
+// DGLabRule mirrors the matching fields of an OSC rule and adds the device
+// action. The first matching rule owns the message, like OSC and webhook.
+type DGLabRule struct {
+	ID           string   `toml:"id" json:"id"`
+	Name         string   `toml:"name" json:"name"`
+	Enabled      bool     `toml:"enabled" json:"enabled"`
+	Platforms    []string `toml:"platforms,omitempty" json:"platforms"`
+	Kind         string   `toml:"kind,omitempty" json:"kind"`
+	ContentRegex string   `toml:"content_regex,omitempty" json:"content_regex"`
+	MappingID    string   `toml:"mapping_id" json:"mapping_id"`
+	MappingName  string   `toml:"mapping_name,omitempty" json:"mapping_name"`
+	MinAmount    float64  `toml:"min_amount" json:"min_amount"`
+	MaxAmount    float64  `toml:"max_amount" json:"max_amount"`
+	// DeviceSlots selects the devices exposed by the app. Empty uses the first
+	// Coyote device that is currently connected.
+	DeviceSlots []string `toml:"device_slots" json:"device_slots"`
+	// Channel is "A" or "B".
+	Channel string `toml:"channel" json:"channel"`
+	// Intensity is the temporary intensity added for DurationMS, clamped so the
+	// final intensity stays within the configured limit. Zero leaves the current
+	// intensity untouched.
+	Intensity int `toml:"intensity" json:"intensity"`
+	// DurationMS is how long the pulse and the temporary intensity stay active.
+	DurationMS int `toml:"duration_ms" json:"duration_ms"`
+	// Waveform is a built-in preset id or custom1-custom3; empty sends no pulse
+	// data.
+	Waveform string `toml:"waveform" json:"waveform"`
+}
+
+// CustomWaveform returns one upload slot, or an empty string when the slot was
+// never normalized.
+func (c DGLabConfig) CustomWaveform(index int) string {
+	if index < 0 || index >= len(c.CustomWaveforms) {
+		return ""
+	}
+	return strings.TrimSpace(c.CustomWaveforms[index])
+}
+
+// WaveformValid reports whether id names a built-in preset or a filled custom
+// slot.
+func (c DGLabConfig) WaveformValid(id string) bool {
+	if DGLabWaveformValid(id) {
+		return true
+	}
+	index, ok := dglabwave.SlotIndex(id)
+	return ok && c.CustomWaveform(index) != ""
+}
+
+// normalizeCustomWaveforms pads or trims the configured slots to the fixed
+// count so the page always shows three entries.
+func normalizeCustomWaveforms(values []string) []string {
+	out := make([]string, DGLabCustomWaveformCount)
+	for i := range out {
+		if i < len(values) {
+			out[i] = strings.TrimSpace(values[i])
+		}
+	}
+	return out
 }
 
 type BrowserConfig struct {
@@ -366,6 +480,11 @@ func Default() Config {
 				Port:          9000,
 				AddressPrefix: "/avatar/parameters/",
 				Rules:         []OSCRule{},
+			},
+			DGLab: DGLabConfig{
+				MaxIntensity:    DGLabMaxIntensityDefault,
+				CustomWaveforms: make([]string, DGLabCustomWaveformCount),
+				Rules:           []DGLabRule{},
 			},
 			Webhook: WebhookConfig{
 				TimeoutMS: webhookTimeoutDefault,
@@ -908,6 +1027,31 @@ func normalize(cfg *Config) {
 		rule.MappingName = strings.TrimSpace(rule.MappingName)
 		rule.URL = strings.TrimSpace(rule.URL)
 	}
+	if cfg.Consumers.DGLab.MaxIntensity <= 0 || cfg.Consumers.DGLab.MaxIntensity > DGLabMaxIntensityMax {
+		cfg.Consumers.DGLab.MaxIntensity = DGLabMaxIntensityDefault
+	}
+	cfg.Consumers.DGLab.CustomWaveforms = normalizeCustomWaveforms(cfg.Consumers.DGLab.CustomWaveforms)
+	if cfg.Consumers.DGLab.Rules == nil {
+		cfg.Consumers.DGLab.Rules = []DGLabRule{}
+	}
+	for i := range cfg.Consumers.DGLab.Rules {
+		rule := &cfg.Consumers.DGLab.Rules[i]
+		if rule.ID == "" {
+			rule.ID = fmt.Sprintf("dglab-%d", i+1)
+		}
+		rule.Platforms = normalizePlatforms(rule.Platforms)
+		rule.Kind = strings.TrimSpace(rule.Kind)
+		rule.MappingName = strings.TrimSpace(rule.MappingName)
+		rule.DeviceSlots = normalizePlatforms(rule.DeviceSlots)
+		rule.Channel = strings.ToUpper(strings.TrimSpace(rule.Channel))
+		if rule.Channel == "" {
+			rule.Channel = "A"
+		}
+		rule.Waveform = strings.ToLower(strings.TrimSpace(rule.Waveform))
+		if rule.DurationMS == 0 {
+			rule.DurationMS = DGLabDurationDefaultMS
+		}
+	}
 	if cfg.Browser.LoginTimeoutMS <= 0 {
 		cfg.Browser.LoginTimeoutMS = 120000
 	}
@@ -1314,6 +1458,79 @@ func (c Config) Validate() error {
 			}
 		} else if rule.Kind == string(domain.KindMessage) {
 			problems = append(problems, fmt.Sprintf("webhook rule \"%s\" chat messages require a regular expression", label))
+		}
+	}
+	dglab := c.Consumers.DGLab
+	if dglab.MaxIntensity < 1 || dglab.MaxIntensity > DGLabMaxIntensityMax {
+		problems = append(problems, fmt.Sprintf("dglab maximum intensity must be between 1 and %d", DGLabMaxIntensityMax))
+	}
+	if len(dglab.CustomWaveforms) > DGLabCustomWaveformCount {
+		problems = append(problems, fmt.Sprintf("dglab accepts at most %d custom waveforms", DGLabCustomWaveformCount))
+	}
+	for index := 0; index < len(dglab.CustomWaveforms) && index < DGLabCustomWaveformCount; index++ {
+		text := strings.TrimSpace(dglab.CustomWaveforms[index])
+		if text == "" {
+			continue
+		}
+		if _, err := dglabwave.Parse(text); err != nil {
+			problems = append(problems, fmt.Sprintf("dglab custom waveform %d is invalid: %v", index+1, err))
+		}
+	}
+	for i, rule := range dglab.Rules {
+		label := strings.TrimSpace(rule.Name)
+		if label == "" {
+			label = fmt.Sprintf("rule %d", i+1)
+		}
+		if rule.Channel != "A" && rule.Channel != "B" {
+			problems = append(problems, fmt.Sprintf("dglab rule \"%s\" channel must be A or B", label))
+		}
+		if rule.Intensity < 0 || rule.Intensity > DGLabIntensityMax {
+			problems = append(problems, fmt.Sprintf("dglab rule \"%s\" intensity must be between 0 and %d", label, DGLabIntensityMax))
+		}
+		if rule.DurationMS < DGLabDurationMinMS || rule.DurationMS > DGLabDurationMaxMS {
+			problems = append(problems, fmt.Sprintf("dglab rule \"%s\" duration must be between %d and %d ms", label, DGLabDurationMinMS, DGLabDurationMaxMS))
+		}
+		if rule.Waveform != "" && !dglab.WaveformValid(rule.Waveform) {
+			if _, custom := dglabwave.SlotIndex(rule.Waveform); custom {
+				problems = append(problems, fmt.Sprintf("dglab rule \"%s\" uses custom waveform %q, but that slot is empty", label, rule.Waveform))
+			} else {
+				problems = append(problems, fmt.Sprintf("dglab rule \"%s\" has an unknown waveform preset", label))
+			}
+		}
+		if rule.Intensity == 0 && rule.Waveform == "" {
+			problems = append(problems, fmt.Sprintf("dglab rule \"%s\" must set a waveform or an intensity", label))
+		}
+		if !finiteAmounts(rule.MinAmount, rule.MaxAmount) {
+			problems = append(problems, fmt.Sprintf("dglab rule \"%s\" amount must be a finite number", label))
+		}
+		if rule.MinAmount < 0 || rule.MaxAmount < 0 {
+			problems = append(problems, fmt.Sprintf("dglab rule \"%s\" amount must not be negative", label))
+		}
+		if rule.MaxAmount > 0 && rule.MinAmount > rule.MaxAmount {
+			problems = append(problems, fmt.Sprintf("dglab rule \"%s\" minimum amount must not exceed maximum amount", label))
+		}
+		for _, platform := range rule.Platforms {
+			valid := false
+			for _, p := range domain.AllPlatforms {
+				if p == platform {
+					valid = true
+					break
+				}
+			}
+			if !valid {
+				problems = append(problems, fmt.Sprintf("dglab rule \"%s\" has an invalid platform", label))
+				break
+			}
+		}
+		if rule.Kind != "" && !domain.Kind(rule.Kind).Valid() {
+			problems = append(problems, fmt.Sprintf("dglab rule \"%s\" has an invalid message kind", label))
+		}
+		if strings.TrimSpace(rule.ContentRegex) != "" {
+			if _, err := regexp.Compile(rule.ContentRegex); err != nil {
+				problems = append(problems, fmt.Sprintf("dglab rule \"%s\" has an invalid regular expression", label))
+			}
+		} else if rule.Kind == string(domain.KindMessage) {
+			problems = append(problems, fmt.Sprintf("dglab rule \"%s\" chat messages require a regular expression", label))
 		}
 	}
 	if len(problems) > 0 {

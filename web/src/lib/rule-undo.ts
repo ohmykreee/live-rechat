@@ -7,6 +7,7 @@ import type { AppConfig, LocalUndo, RuleScope, WebRule } from './types';
 function rulesFor(config: AppConfig, scope: RuleScope): WebRule[] {
   if (scope === 'osc') return config.consumers.osc.rules;
   if (scope === 'highlight') return config.consumers.web.highlight.rules;
+  if (scope === 'dglab') return config.consumers.dglab.rules;
   return config.consumers.webhook.rules;
 }
 
@@ -15,6 +16,8 @@ function setRules(config: AppConfig, scope: RuleScope, rules: WebRule[]): void {
     config.consumers.osc.rules = rules as AppConfig['consumers']['osc']['rules'];
   } else if (scope === 'highlight') {
     config.consumers.web.highlight.rules = rules as AppConfig['consumers']['web']['highlight']['rules'];
+  } else if (scope === 'dglab') {
+    config.consumers.dglab.rules = rules as AppConfig['consumers']['dglab']['rules'];
   } else {
     config.consumers.webhook.rules = rules as AppConfig['consumers']['webhook']['rules'];
   }

@@ -6,8 +6,10 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import { api } from '$lib/api';
   import { t } from '$lib/i18n';
+  import { dglabCustomWaveformAvailable } from '$lib/dglab-pulse';
   import type {
     AppConfig,
+    DGLabRule,
     ImportedSettings,
     Mapping,
     Notify,
@@ -27,11 +29,12 @@
   const TRANSFER_FORMAT = 'live-rechat-transfer';
   const TRANSFER_FORMAT_VERSION = 1;
   const MAX_FILE_BYTES = 16 * 1024 * 1024;
-  const TRANSFER_SCOPES: TransferScope[] = ['styles', 'rule:highlight', 'rule:osc', 'rule:webhook'];
+  const TRANSFER_SCOPES: TransferScope[] = ['styles', 'rule:highlight', 'rule:osc', 'rule:dglab', 'rule:webhook'];
   const scopeLabelKeys: Record<TransferScope, string> = {
     styles: 'transfer.scope.styles',
     'rule:highlight': 'transfer.scope.highlight',
     'rule:osc': 'transfer.scope.osc',
+    'rule:dglab': 'transfer.scope.dglab',
     'rule:webhook': 'transfer.scope.webhook'
   };
 
@@ -127,6 +130,8 @@
         return config.consumers.web.highlight.rules;
       case 'rule:osc':
         return config.consumers.osc.rules;
+      case 'rule:dglab':
+        return config.consumers.dglab.rules;
       case 'rule:webhook':
         return config.consumers.webhook.rules;
     }
@@ -247,6 +252,7 @@
   function collectRuleIDs(cfg: AppConfig, seen: Set<string>): void {
     for (const rule of cfg.consumers.web.highlight.rules) seen.add(rule.id);
     for (const rule of cfg.consumers.osc.rules) seen.add(rule.id);
+    for (const rule of cfg.consumers.dglab.rules) seen.add(rule.id);
     for (const rule of cfg.consumers.webhook.rules) seen.add(rule.id);
   }
 
@@ -287,7 +293,8 @@
       collectRuleIDs(config, seen);
       const count = pending.items.length;
       const addedIDs: string[] = [];
-      const ruleScope: RuleScope = scope === 'rule:highlight' ? 'highlight' : scope === 'rule:osc' ? 'osc' : 'webhook';
+      const ruleScope: RuleScope =
+        scope === 'rule:highlight' ? 'highlight' : scope === 'rule:osc' ? 'osc' : scope === 'rule:dglab' ? 'dglab' : 'webhook';
       if (scope === 'rule:highlight') {
         next.consumers.web.highlight.rules = [
           ...next.consumers.web.highlight.rules,
@@ -297,6 +304,17 @@
         next.consumers.osc.rules = [
           ...next.consumers.osc.rules,
           ...assignRuleIDs(pending.items as OSCRule[], seen, addedIDs)
+        ];
+      } else if (scope === 'rule:dglab') {
+        const imported = assignRuleIDs(pending.items as DGLabRule[], seen, addedIDs);
+        next.consumers.dglab.rules = [
+          ...next.consumers.dglab.rules,
+          ...imported.map((rule) =>
+            rule.waveform.startsWith('custom') &&
+            !dglabCustomWaveformAvailable(next.consumers.dglab.custom_waveforms, rule.waveform)
+              ? { ...rule, waveform: '' as const }
+              : rule
+          )
         ];
       } else {
         next.consumers.webhook.rules = [

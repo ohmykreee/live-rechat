@@ -15,6 +15,7 @@ source.Manager
   └─ demo（仅调试）               ─┘          │
                                             ├─ web.Consumer     → /overlay/ws → /overlay
                                             ├─ osc.Consumer     → OSC UDP
+                                            ├─ dglab.Consumer   → /dglab（DG-LAB 4）
                                             └─ webhook.Consumer → HTTP POST
 ```
 
@@ -37,12 +38,13 @@ source.Manager
 | `internal/store` | SQLite：样式与礼物目录持久化 |
 | `internal/consumer/web` | 网页弹幕历史、过滤、醒目消息、在场名单、WebSocket |
 | `internal/consumer/osc` | 规则匹配与 OSC UDP 发送 |
+| `internal/consumer/dglab` | 规则匹配、DG-LAB 4 局域网端点、设备操作与内置波形 |
 | `internal/consumer/webhook` | 规则匹配、异步 HTTP 推送与状态 |
 | `internal/server` | 路由、同源检查、静态资源、HTTPS、访问日志 |
 | `internal/browser` | 启动 Chromium 系浏览器并通过调试接口读取登录信息 |
 | `internal/firewall` | Windows 临时防火墙规则：提权助手持有 WFP 动态会话，助手退出即删除规则 |
 | `internal/logging` | 日志级别、控制台 / 文件输出与清理 |
-| `internal/matcher` | 网页醒目区、OSC、Webhook 共用的匹配语义 |
+| `internal/matcher` | 网页醒目区、OSC、郊狼、Webhook 共用的匹配语义 |
 | `internal/version` | 版本、渠道、提交与构建时间 |
 | `internal/update` | 读取 GitHub 最新 release、版本比较与检查结果 |
 
@@ -82,7 +84,7 @@ source.Manager
 
 默认关闭。开启方式同样按固定顺序生效：启动参数 `--persist-queue` > 环境变量 `LIVE_RECHAT_PERSIST_QUEUE` > `[middleware] persist_queue = true`（修改后需要重启）。控制台没有开关，但保存设置时会把当前生效的值写回配置文件，与其他非路径字段一致。`persist_queue_fsync_ms` 只能在配置文件里修改。
 
-开启后程序在数据库所在文件夹下创建 `persist/queue.aof`，按到达顺序追加已经匹配好的消息；保留条数与 `history_size` 相同。启动时读回最后 `history_size` 条，填回中间层队列和网页消费层的可见历史，避免程序重启或崩溃后弹幕层整屏清空。恢复的消息只进入历史，不重新分发，因此 OSC 和 Webhook 不会因为重启再次触发。
+开启后程序在数据库所在文件夹下创建 `persist/queue.aof`，按到达顺序追加已经匹配好的消息；保留条数与 `history_size` 相同。启动时读回最后 `history_size` 条，填回中间层队列和网页消费层的可见历史，避免程序重启或崩溃后弹幕层整屏清空。恢复的消息只进入历史，不重新分发，因此 OSC、郊狼和 Webhook 不会因为重启再次触发。
 
 写入参考 Redis AOF 的形状，目的是减少 IO 次数和写入量：
 
@@ -95,11 +97,12 @@ source.Manager
 
 ## 消费层
 
-- 三个消费层由 `Engine.AddSink` 注册，可以独立开关。单个消费层 panic 会被捕获，不得阻断其他消费层或中间层。
-- **网页**：维护自己的消息历史、醒目消息历史、在场名单和平台统计；按 `consumers.web.filters` 过滤左侧弹幕流，醒目区按规则独立匹配、不受过滤条件影响。过滤只影响网页，不影响 OSC 和 Webhook。连接、广播、慢客户端处理与帧格式见 [`api.md`](api.md)。
+- 四个消费层由 `Engine.AddSink` 注册，可以独立开关。单个消费层 panic 会被捕获，不得阻断其他消费层或中间层。
+- **网页**：维护自己的消息历史、醒目消息历史、在场名单和平台统计；按 `consumers.web.filters` 过滤左侧弹幕流，醒目区按规则独立匹配、不受过滤条件影响。过滤只影响网页，不影响 OSC、郊狼和 Webhook。连接、广播、慢客户端处理与帧格式见 [`api.md`](api.md)。
 - **OSC**：每条消息按规则顺序匹配，命中第一条后停止；发送一个 OSC 参数，必要时按规则恢复。细节见 [`osc.md`](osc.md)。
+- **郊狼**：每条消息按规则顺序匹配，命中第一条后停止；命中后通过 `/dglab` 向 DG-LAB 4 应用下发临时强度和波形帧，应用在任务结束时自动归零。细节见 [`dglab.md`](dglab.md)。
 - **Webhook**：每条消息按规则顺序匹配，命中第一条后停止；完整消息进入独立队列异步 POST，队列满时丢弃新消息，不自动重试。细节见 [`webhook.md`](webhook.md)。
-- 网页醒目区、OSC、Webhook 共用 `internal/matcher` 的匹配字段：平台、消息类型、样式 ID、内容正则、金额范围。空平台或空类型表示不限；内容正则只对普通弹幕和付费置顶生效；金额优先取消息顶层金额，缺失时取 `metadata.amount`。
+- 网页醒目区、OSC、郊狼、Webhook 共用 `internal/matcher` 的匹配字段：平台、消息类型、样式 ID、内容正则、金额范围。空平台或空类型表示不限；内容正则只对普通弹幕和付费置顶生效；金额优先取消息顶层金额，缺失时取 `metadata.amount`。
 
 ## 生命周期
 
@@ -107,7 +110,7 @@ source.Manager
 
 1. 先处理 `version` / `--version`。
 2. 解析命令行，调用 `config.Load`：定位配置、读取或创建默认配置、应用环境变量和命令行覆盖、规范化、校验。
-3. 初始化日志，创建 `app.App`：打开 SQLite、写入内置样式、创建三个消费层、引擎和输入层管理器；开启磁盘队列时在读回队列之后再启动引擎，使恢复的消息进入消费层的初始快照。
+3. 初始化日志，创建 `app.App`：打开 SQLite、写入内置样式、创建四个消费层、引擎和输入层管理器；开启磁盘队列时在读回队列之后再启动引擎，使恢复的消息进入消费层的初始快照。
 4. 创建 HTTP 服务并监听。启用 HTTPS 时从内嵌 PEM 或启动参数 / 环境变量指定的证书文件加载证书；TLS 失败直接返回可操作的启动错误。
 5. 启动引擎与输入层；打印控制台地址、配置、数据库和日志位置；可选打开浏览器。控制台地址第一行是 `--open` 使用的地址：HTTPS 证书里有域名时用域名，否则用监听地址；本机与局域网地址随后列出，重复的地址只留一次。启动后同时在后台检查 GitHub 最新 release，检查不阻塞启动；结果写入 `/api/state` 的 `update`，控制台轮询后显示横幅。
 6. 收到 Ctrl+C / SIGTERM 后先关闭 HTTP，再停止输入层、引擎与消费层，最后关闭数据库。

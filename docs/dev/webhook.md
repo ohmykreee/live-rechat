@@ -2,7 +2,7 @@
 
 [← AGENTS.md](../../AGENTS.md)
 
-`internal/consumer/webhook` 是第三个消费层：消息命中规则时，把完整 `domain.Message` 以 JSON POST 到远端 HTTP 地址。它和网页弹幕、VRChat OSC 相互独立，可以单独开关；推送失败或远端变慢不会阻塞中间层和其他消费层。
+`internal/consumer/webhook` 是消费层之一：消息命中规则时，把完整 `domain.Message` 以 JSON POST 到远端 HTTP 地址。它和网页弹幕、VRChat OSC、郊狼控制相互独立，可以单独开关；推送失败或远端变慢不会阻塞中间层和其他消费层。
 
 ## 配置
 

@@ -95,6 +95,7 @@ export interface AppConfig {
       address_prefix: string;
       rules: OSCRule[];
     };
+    dglab: DGLabConfig;
     webhook: WebhookConfig;
   };
   browser: {
@@ -141,6 +142,64 @@ export interface OSCRule {
   reset_value: string;
 }
 
+export type DGLabChannel = 'A' | 'B';
+export type DGLabWaveform = '' | 'steady' | 'breathe' | 'tide' | 'pulse' | 'tap' | 'heartbeat' | 'custom1' | 'custom2' | 'custom3';
+
+export interface DGLabConfig {
+  enabled: boolean;
+  max_intensity: number;
+  custom_waveforms: string[];
+  rules: DGLabRule[];
+}
+
+export interface DGLabRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  platforms: string[];
+  kind: string;
+  content_regex: string;
+  mapping_id: string;
+  mapping_name: string;
+  min_amount: number;
+  max_amount: number;
+  device_slots: string[];
+  channel: DGLabChannel;
+  intensity: number;
+  duration_ms: number;
+  waveform: DGLabWaveform;
+}
+
+export interface DGLabDevice {
+  slot_id: string;
+  name: string;
+  type: string;
+  client_seq: number;
+  device_index: number;
+  battery: number;
+  intensity_a: number;
+  intensity_b: number;
+  connected: boolean;
+}
+
+export interface DGLabStatus {
+  enabled: boolean;
+  rules: number;
+  paired: number;
+  devices: DGLabDevice[];
+  sent: number;
+  missed: number;
+  last_sent_at?: string;
+  last_error?: string;
+}
+
+export interface DGLabPairing {
+  target_id: string;
+  urls: string[];
+  loopback: boolean;
+  https: boolean;
+}
+
 export interface WebhookConfig {
   enabled: boolean;
   timeout_ms: number;
@@ -161,7 +220,7 @@ export interface WebhookRule {
   url: string;
 }
 
-export type RuleScope = 'osc' | 'highlight' | 'webhook';
+export type RuleScope = 'osc' | 'highlight' | 'dglab' | 'webhook';
 export type WebRule = OSCRule | WebHighlightRule | WebhookRule;
 export type LocalUndo =
   | { kind: 'restore-rule'; scope: RuleScope; index: number; previousId: string; nextId: string; rule: WebRule }
@@ -323,6 +382,7 @@ export interface StateResponse {
   engine: EngineStats;
   web: WebStatus;
   osc: OSCStatus;
+  dglab: DGLabStatus;
   webhook: WebhookStatus;
   update?: UpdateStatus | null;
   server: {
@@ -403,7 +463,7 @@ export interface MappingImportResponse {
   undo: UndoToken | null;
 }
 
-export type TransferScope = 'styles' | 'rule:highlight' | 'rule:osc' | 'rule:webhook';
+export type TransferScope = 'styles' | 'rule:highlight' | 'rule:osc' | 'rule:dglab' | 'rule:webhook';
 
 export interface TransferData {
   format: string;
@@ -453,6 +513,7 @@ export interface Diagnostics {
   engine: EngineStats;
   web_consumer: WebStatus;
   osc_consumer: OSCStatus;
+  dglab_consumer: DGLabStatus;
   webhook_consumer: WebhookStatus;
   mapping_counts: Record<string, number>;
   mapping_total: number;

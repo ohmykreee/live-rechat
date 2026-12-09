@@ -407,7 +407,7 @@
           <MiddlewareTab {config} {liveState} {dirty} {notify} {mappingsRevision} onImported={applyImportedSettings} />
         </TabsContent>
         <TabsContent value="output">
-          <ConsumersTab {config} {liveState} {notify} {dirty} {mappingsRevision} onImported={applyImportedSettings} />
+          <ConsumersTab {config} {liveState} {notify} {dirty} {mappingsRevision} onImported={applyImportedSettings} onRefreshState={pollState} />
         </TabsContent>
         <TabsContent value="settings">
           <SettingsTab {config} {runtime} {liveState} {notify} onUpdateChecked={applyUpdate} />

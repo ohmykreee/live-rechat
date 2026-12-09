@@ -2,6 +2,8 @@ import type {
   ApiErrorBody,
   AppConfig,
   ConfigResponse,
+  DGLabPairing,
+  DGLabRule,
   Diagnostics,
   Mapping,
   MappingBatchDeleteResponse,
@@ -126,6 +128,14 @@ export const api = {
     }),
   testOSC: (rule: OSCRule) =>
     request<{ ok: boolean }>('/api/consumers/osc/test', {
+      method: 'POST',
+      body: JSON.stringify({ rule_id: rule.id })
+    }),
+  dglabPairing: () => request<DGLabPairing>('/api/consumers/dglab/pairing'),
+  refreshDGLab: () =>
+    request<{ ok: boolean; clients: number }>('/api/consumers/dglab/refresh', { method: 'POST' }),
+  testDGLab: (rule: DGLabRule) =>
+    request<{ ok: boolean }>('/api/consumers/dglab/test', {
       method: 'POST',
       body: JSON.stringify({ rule_id: rule.id })
     }),

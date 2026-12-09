@@ -19,7 +19,7 @@
 
 ---
 
-ReChat is for **aggregating and redistributing live interactions across platforms**: it gathers messages from Bilibili, Kuaishou, YouTube and Twitch, then delivers them to OBS, VRChat, or your own service.
+ReChat is for **aggregating and redistributing live interactions across platforms**: it gathers messages from Bilibili, Kuaishou, YouTube and Twitch, then delivers them to OBS, VRChat, a Coyote device, or your own service.
 
 The program runs on your computer, and its settings stay there too. After you double-click to start it, open the console at the address shown in the window.
 
@@ -29,21 +29,21 @@ ReChat first receives live interactions from different platforms, unifies their 
 
 | Aggregation | Unified processing | Redistribution |
 |---|---|---|
-| Bilibili, Kuaishou, YouTube, Twitch | Message types, names, colors, templates and rules | Web overlay, VRChat, Webhook |
+| Bilibili, Kuaishou, YouTube, Twitch | Message types, names, colors, templates and rules | Web overlay, VRChat, Coyote, Webhook |
 
-It can aggregate comments, gifts, likes, memberships, entries and presence information; what you actually get depends on the platform and the connection method. The three redistribution methods are independent and can be enabled at the same time.
+It can aggregate comments, gifts, likes, memberships, entries and presence information; what you actually get depends on the platform and the connection method. The four redistribution methods are independent and can be enabled at the same time.
 
 ### Unified message styles and rules
 
 - Comments, paid pins, gift donations, light interactions, memberships and identity, entries and presence each have their own style. Names can be duplicated; when a rule matches by name, all styles with that name match.
 - The style list supports per-row selection and a one-click select-all for the current search and filters. Selected styles can be renamed, recolored, or deleted together; deletion asks for confirmation first.
-- Message styles and each of the three rule lists can be exported separately as JSON and imported from a file exported in the same place. Importing never deletes existing items: styles are updated by ID or added, and rules are added to the current page and take effect after you save. A version or update-channel mismatch is shown before importing.
+- Message styles and each of the four rule lists can be exported separately as JSON and imported from a file exported in the same place. Importing never deletes existing items: styles are updated by ID or added, and rules are added to the current page and take effect after you save. A version or update-channel mismatch is shown before importing.
 - The program fetches the gift list as needed and fills in names and colors automatically. Gifts with the same name but different IDs are kept separately; when a limited-time gift is delisted, its style is not deleted and its ID is not changed.
 - Edits only affect messages received afterwards. History is cleared on restart; styles are kept.
 
-Rules for all three outputs share the same amount handling: Bilibili gold seeds and Kuaishou Kuaibi coins are converted to yuan, paid pins use their original price, and YouTube Super Chat uses the currency amount returned by the platform; Twitch Bits are not converted to money. Enter 0 for no limit.
+Rules for all four outputs share the same amount handling: Bilibili gold seeds and Kuaishou Kuaibi coins are converted to yuan, paid pins use their original price, and YouTube Super Chat uses the currency amount returned by the platform; Twitch Bits are not converted to money. Enter 0 for no limit.
 
-### Three ways to redistribute
+### Four ways to redistribute
 
 **Web overlay: put it in OBS or on a web page**
 
@@ -60,6 +60,17 @@ Rules for all three outputs share the same amount handling: Bilibili gold seeds 
 - Filter messages by platform, message type, style, amount, and a regular expression the comment text must match.
 - Trigger values can be on/off, integers or decimals, with an optional delay in milliseconds before the value reverts. Rules can be reordered by dragging or by clicking the index number; matching stops at the first hit.
 - After saving, you can send a test to confirm that VRChat receives it.
+
+**Coyote control: let live messages control a Coyote device**
+
+- Install the DG-LAB 4 app on your phone, change the console listen address to `0.0.0.0`, restart, then open "Show and interact → Coyote control".
+- The page generates a pairing QR code and link; in the app, open Socket control and scan it. The phone and computer must be on the same network.
+- Filter by platform, message type, style, amount and comment text. Each rule chooses one or more devices, a channel and a waveform; a match briefly raises that channel's intensity and can play built-in waveforms such as Breathe, Tide or Pulse. The page also accepts three custom `.pulse` waveforms (Custom 1–3), and rules only list slots that are set.
+- A custom waveform may have up to 10 sections and 10 seconds of output; each section must have 2–500 shape points. Only fixed and section-wide gradient frequency modes are parsed; actual intensity, frequency and sensation depend on the hardware and the app.
+- Set the temporary intensity, duration and a global intensity limit. The limit covers the final output (base intensity plus a temporary boost), and the app resets the temporary intensity to zero when the duration ends. Rules can be reordered by dragging and stop at the first match.
+- When the app exits or the network drops, the connection usually disappears within about 30 seconds; click "Refresh devices" next to the title to detect and clear a stale connection immediately.
+- After saving, you can send a test. The pairing link changes when the program restarts, so scan again after a restart.
+- When running in Docker, open the console through the host's LAN address; otherwise the QR code uses the container's internal address.
 
 **Webhook: push messages to your own service**
 
@@ -182,6 +193,8 @@ The "Clear" button under "Message styles → Message handling" clears both the m
 
 Under "Settings → Connection settings", change the listen address to `0.0.0.0`, save and restart. The window then lists the LAN addresses you can use.
 
+Coyote pairing needs the phone to reach this port too. Open the console through a LAN address so the pairing QR code uses that address.
+
 A non-loopback listener has no login protection: anyone on the same network can open the console, the overlay and the configuration API. Enable it only on a trusted network, and switch back to `127.0.0.1` when you are done.
 
 The first time Windows asks about the firewall, allow the program to accept connections. If you accidentally deny it, or other devices still cannot connect after a port change, click "Fix connection settings" under "Settings → Connection settings": it requests administrator approval to temporarily allow the current port, and the rule expires when the program exits or the system restarts. This button is available only on Windows; on other systems, or when listening only on this machine, allow the port in the system firewall yourself.
@@ -194,6 +207,8 @@ There are two ways:
 - If you already have certificate files, start with `--https --tls-cert <certificate> --tls-key <private key>`; you can also set `LIVE_RECHAT_HTTPS=true`, `LIVE_RECHAT_TLS_CERT` and `LIVE_RECHAT_TLS_KEY`. The program reads the files directly and does not write the certificate contents into the configuration.
 
 Once enabled, the console and overlay use `https://` addresses, so update OBS or the iframe as well. Self-signed certificates must be trusted separately by the browser or OBS; otherwise you get an insecure connection warning.
+
+Coyote pairing links also become `wss://`, so the phone must trust the current certificate. Self-signed certificates usually need to be installed and trusted on the phone first, or you can turn HTTPS off temporarily while pairing.
 
 ## Startup options
 
@@ -258,6 +273,7 @@ Access logs record the request method, path, status, duration, direct connection
 - Login information, the HTTPS certificate and private key, and Webhook addresses (which may contain tokens) are stored in the local configuration; certificate files given by startup options or environment variables are not copied into the configuration. Do not use the program on a shared or untrusted computer, and keep the configuration and certificate files safe.
 - Login uses a separate temporary window and does not read your everyday browser's profile or extensions. When the path is empty, the default browser, Chrome and Edge are tried in order; Firefox and browsers derived from it cannot read login information automatically.
 - The trusted reverse proxy only affects the visitor address in logs; it does not restrict connections or provide access control.
+- The Coyote pairing ID is generated in memory only and is never written to the configuration or logs; the page generates the QR code, and the program itself does not contact any DG-LAB service.
 - The program collects no telemetry. It contacts a platform when you connect to it and when it fetches the gift list; it contacts GitHub Releases to check for a new version; the official identity code is sent to the signing service you enter; and Webhook sends only matching messages to the rule addresses.
 
 ## Known limitations
@@ -271,6 +287,10 @@ Access logs record the request method, path, status, duration, direct connection
 - Style undo is available only for 5 seconds after the most recent style write. After the program exits or crashes, saved writes remain, but they can no longer be undone.
 - The overlay page still opens after the web overlay is turned off, but it has no new messages; custom CSS changes appearance only, and content such as tags, scripts or `@import` is rejected.
 - Webhook failures are not retried; new messages are skipped when the receiver responds slowly or too many are pending.
+- Coyote control works over the LAN only: the phone and computer must be on the same network, the console cannot listen only on this machine, and remote control through the official relay is not supported. The pairing link changes when the program restarts, so scan again afterwards.
+- Rules only raise the intensity temporarily. The app resets the temporary intensity to zero when the duration ends, while the base intensity you set in the app is kept.
+- Custom waveforms are re-rendered from the intensity envelope and frequency settings in the `.pulse` file, and only fixed and section-wide gradient modes are supported. Different app versions may render them differently; the hardware is authoritative. Each file may be at most 64 KB.
+- The pairing QR code points at the official DG-LAB pairing page, which the phone may need to reach while scanning.
 - Version checks depend on GitHub. If GitHub is unreachable or the repository has no release yet, the Settings page reports a fetch failure; using the program and other features is unaffected.
 
 ## Updates and recovery
@@ -295,6 +315,7 @@ To update, quit the program and replace the executable with the new version, kee
 | The Twitch token has expired | Enter the Client Secret and refresh token to renew it automatically, or enter the access token again |
 | HTTPS cannot be enabled | Make sure the certificate and private key are both PEM, unencrypted and match each other, and provide both; when using files, check the paths and read permissions |
 | The overlay is blank in OBS | Make sure the web overlay is enabled, that the address uses the current protocol (HTTP or HTTPS), and that the browser source can reach it |
+| The phone cannot scan or reach the Coyote pairing | Make sure the listen address is `0.0.0.0`, the phone and computer are on the same network, and the phone can open the console address; click "Refresh addresses" and scan again |
 | Webhook receives no pushes | Send a test first and check the address, port, receiving process and firewall; the receiver must return 2xx within the timeout |
 
 When reporting a problem, include the system diagnostics from the Settings page and the relevant log excerpt; do not submit full login information, certificate private keys or Webhook addresses that contain tokens.

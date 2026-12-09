@@ -21,6 +21,8 @@ import (
 	"github.com/ohmykreee/live-rechat/internal/i18n"
 )
 
+const testPulseText = "Dungeonlab+pulse:35,1,8=0,20,0,1,1/0-1,20-0,40-0,60-0,80-0,100-1,100-1,100-1"
+
 func TestDefaultConfigIsValid(t *testing.T) {
 	cfg := Default()
 	normalize(&cfg)
@@ -29,6 +31,12 @@ func TestDefaultConfigIsValid(t *testing.T) {
 	}
 	if cfg.Consumers.Webhook.TimeoutMS != webhookTimeoutDefault || cfg.Consumers.Webhook.Rules == nil {
 		t.Fatalf("webhook defaults not normalized: %+v", cfg.Consumers.Webhook)
+	}
+	if cfg.Consumers.DGLab.MaxIntensity != DGLabMaxIntensityDefault || cfg.Consumers.DGLab.Rules == nil {
+		t.Fatalf("dglab defaults not normalized: %+v", cfg.Consumers.DGLab)
+	}
+	if len(cfg.Consumers.DGLab.CustomWaveforms) != DGLabCustomWaveformCount {
+		t.Fatalf("dglab custom waveform slots not normalized: %+v", cfg.Consumers.DGLab.CustomWaveforms)
 	}
 }
 
@@ -121,6 +129,37 @@ func TestValidation(t *testing.T) {
 		{"webhook amount", func(c *Config) {
 			c.Consumers.Webhook.Rules = []WebhookRule{{ID: "x", Name: "x", Kind: "gift", MinAmount: 9, MaxAmount: 2, URL: "https://example.com/hook"}}
 		}, "minimum amount must not exceed maximum amount"},
+		{"dglab max intensity", func(c *Config) { c.Consumers.DGLab.MaxIntensity = DGLabMaxIntensityMax + 1 }, "maximum intensity"},
+		{"dglab channel", func(c *Config) {
+			c.Consumers.DGLab.Rules = []DGLabRule{{ID: "x", Name: "x", Kind: "gift", Channel: "C", Intensity: 10, DurationMS: 1000, Waveform: "breathe"}}
+		}, "channel must be A or B"},
+		{"dglab intensity", func(c *Config) {
+			c.Consumers.DGLab.Rules = []DGLabRule{{ID: "x", Name: "x", Kind: "gift", Channel: "A", Intensity: 201, DurationMS: 1000, Waveform: "breathe"}}
+		}, "intensity must be between 0 and 200"},
+		{"dglab duration", func(c *Config) {
+			c.Consumers.DGLab.Rules = []DGLabRule{{ID: "x", Name: "x", Kind: "gift", Channel: "A", Intensity: 10, DurationMS: 50, Waveform: "breathe"}}
+		}, "duration must be between"},
+		{"dglab waveform", func(c *Config) {
+			c.Consumers.DGLab.Rules = []DGLabRule{{ID: "x", Name: "x", Kind: "gift", Channel: "A", Intensity: 10, DurationMS: 1000, Waveform: "unknown"}}
+		}, "unknown waveform preset"},
+		{"dglab custom waveform invalid", func(c *Config) {
+			c.Consumers.DGLab.CustomWaveforms = []string{"not a pulse file", "", ""}
+		}, "custom waveform 1 is invalid"},
+		{"dglab custom waveform empty slot", func(c *Config) {
+			c.Consumers.DGLab.Rules = []DGLabRule{{ID: "x", Name: "x", Kind: "gift", Channel: "A", Intensity: 10, DurationMS: 1000, Waveform: "custom2"}}
+		}, "slot is empty"},
+		{"dglab empty action", func(c *Config) {
+			c.Consumers.DGLab.Rules = []DGLabRule{{ID: "x", Name: "x", Kind: "gift", Channel: "A", DurationMS: 1000}}
+		}, "must set a waveform or an intensity"},
+		{"dglab message regex", func(c *Config) {
+			c.Consumers.DGLab.Rules = []DGLabRule{{ID: "x", Name: "x", Kind: "message", Channel: "A", Intensity: 10, DurationMS: 1000, Waveform: "breathe"}}
+		}, "chat messages require a regular expression"},
+		{"dglab invalid regex", func(c *Config) {
+			c.Consumers.DGLab.Rules = []DGLabRule{{ID: "x", Name: "x", Kind: "paid_top", ContentRegex: "(", Channel: "A", Intensity: 10, DurationMS: 1000, Waveform: "breathe"}}
+		}, "invalid regular expression"},
+		{"dglab platform", func(c *Config) {
+			c.Consumers.DGLab.Rules = []DGLabRule{{ID: "x", Name: "x", Kind: "gift", Platforms: []string{"douyu"}, Channel: "A", Intensity: 10, DurationMS: 1000, Waveform: "breathe"}}
+		}, "invalid platform"},
 		{"persist queue fsync", func(c *Config) { c.Middleware.PersistQueueFsyncMS = -1 }, "persist_queue_fsync_ms"},
 		{"persist queue fsync too large", func(c *Config) { c.Middleware.PersistQueueFsyncMS = PersistQueueFsyncMaxMS + 1 }, "persist_queue_fsync_ms"},
 		{"reorder window negative", func(c *Config) { c.Middleware.ReorderWindowMS = -1 }, "reorder_window_ms"},
@@ -536,6 +575,62 @@ func TestWebhookRoundTrip(t *testing.T) {
 	}
 	if cfg.Consumers.Webhook.Rules[0].URL != "https://example.com/hook?token=secret" {
 		t.Fatal("redaction must not mutate the original config")
+	}
+}
+
+func TestDGLabRoundTrip(t *testing.T) {
+	cfg := Default()
+	cfg.Consumers.DGLab = DGLabConfig{
+		Enabled: true, MaxIntensity: 60,
+		CustomWaveforms: []string{testPulseText, "", ""},
+		Rules: []DGLabRule{{
+			ID: "shock", Name: "gift shock", Enabled: true,
+			Platforms: []string{"bilibili"}, Kind: "gift", DeviceSlots: []string{"slot-a"}, Channel: "b",
+			Intensity: 25, DurationMS: 2500, Waveform: "custom1",
+		}},
+	}
+	normalize(&cfg)
+	if rule := cfg.Consumers.DGLab.Rules[0]; rule.Channel != "B" {
+		t.Fatalf("channel was not normalized: %q", rule.Channel)
+	}
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	var loaded Config
+	if _, err := toml.DecodeFile(path, &loaded); err != nil {
+		t.Fatal(err)
+	}
+	dglab := loaded.Consumers.DGLab
+	if !dglab.Enabled || dglab.MaxIntensity != 60 || len(dglab.Rules) != 1 {
+		t.Fatalf("unexpected dglab config: %+v", dglab)
+	}
+	if got := dglab.CustomWaveform(0); got != testPulseText {
+		t.Fatalf("custom waveform = %q, want %q", got, testPulseText)
+	}
+	rule := dglab.Rules[0]
+	if len(rule.DeviceSlots) != 1 || rule.DeviceSlots[0] != "slot-a" || rule.Channel != "B" || rule.Intensity != 25 || rule.DurationMS != 2500 || rule.Waveform != "custom1" {
+		t.Fatalf("unexpected dglab rule: %+v", rule)
+	}
+	if err := loaded.Validate(); err != nil {
+		t.Fatalf("loaded dglab config should be valid: %v", err)
+	}
+}
+
+func TestDGLabCustomWaveformValidation(t *testing.T) {
+	cfg := Default()
+	cfg.Consumers.DGLab.CustomWaveforms = []string{testPulseText, "", ""}
+	cfg.Consumers.DGLab.Rules = []DGLabRule{{
+		ID: "x", Name: "x", Kind: "gift", Channel: "A", Intensity: 10, DurationMS: 1000, Waveform: "custom1",
+	}}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("valid custom waveform rejected: %v", err)
+	}
+	if !cfg.Consumers.DGLab.WaveformValid("custom1") || cfg.Consumers.DGLab.WaveformValid("custom2") {
+		t.Fatal("custom waveform availability is wrong")
+	}
+	if cfg.Consumers.DGLab.WaveformValid("custom4") || cfg.Consumers.DGLab.WaveformValid("steady") != true {
+		t.Fatal("waveform validation must accept built-ins and reject unknown slots")
 	}
 }
 

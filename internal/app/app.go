@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ohmykreee/live-rechat/internal/config"
+	"github.com/ohmykreee/live-rechat/internal/consumer/dglab"
 	"github.com/ohmykreee/live-rechat/internal/consumer/osc"
 	webconsumer "github.com/ohmykreee/live-rechat/internal/consumer/web"
 	"github.com/ohmykreee/live-rechat/internal/consumer/webhook"
@@ -41,6 +42,7 @@ type App struct {
 	engine  *pipeline.Engine
 	web     *webconsumer.Consumer
 	osc     *osc.Consumer
+	dglab   *dglab.Consumer
 	webhook *webhook.Consumer
 	sources *source.Manager
 	undo    *undoManager
@@ -79,9 +81,11 @@ func New(cfg config.Config, rt config.Runtime, logger *slog.Logger) (*App, error
 	web.SetLanguage(cfg.App.Language)
 	engine := pipeline.NewEngine(repo, cfg.App.Language, cfg.Middleware.HistorySize, time.Duration(cfg.Middleware.ReorderWindowMS)*time.Millisecond, web.Presence(), logger)
 	oscConsumer := osc.New(cfg.Consumers.OSC, logger)
+	dglabConsumer := dglab.New(cfg.Consumers.DGLab, logger)
 	webhookConsumer := webhook.New(cfg.Consumers.Webhook, logger)
 	engine.AddSink("web", web)
 	engine.AddSink("osc", oscConsumer)
+	engine.AddSink("dglab", dglabConsumer)
 	engine.AddSink("webhook", webhookConsumer)
 	if cfg.Middleware.PersistQueue {
 		// The disk queue lives next to the database so a portable folder keeps a
@@ -96,7 +100,7 @@ func New(cfg config.Config, rt config.Runtime, logger *slog.Logger) (*App, error
 	}
 	a := &App{
 		cfg: cfg, runtime: rt, logger: logger,
-		repo: repo, engine: engine, web: web, osc: oscConsumer, webhook: webhookConsumer,
+		repo: repo, engine: engine, web: web, osc: oscConsumer, dglab: dglabConsumer, webhook: webhookConsumer,
 		startAt: time.Now(), catalogRefresh: map[string]bool{},
 		updateChecker: update.NewChecker(),
 	}
@@ -122,7 +126,7 @@ func (a *App) Start(parent context.Context) {
 	a.engine.Start(a.ctx)
 	a.prepareGiftCatalogRefresh(catalogPlatforms(cfg))
 	a.sources.Apply(a.sourceSpecs(cfg))
-	a.logger.Info("layers started", "web_consumer", cfg.Consumers.Web.Enabled, "osc_consumer", cfg.Consumers.OSC.Enabled, "webhook_consumer", cfg.Consumers.Webhook.Enabled)
+	a.logger.Info("layers started", "web_consumer", cfg.Consumers.Web.Enabled, "osc_consumer", cfg.Consumers.OSC.Enabled, "dglab_consumer", cfg.Consumers.DGLab.Enabled, "webhook_consumer", cfg.Consumers.Webhook.Enabled)
 }
 
 // Stop releases every resource, including one created by New that never
@@ -144,6 +148,7 @@ func (a *App) Stop() {
 	a.engine.Stop()
 	if started {
 		a.osc.Stop()
+		a.dglab.Stop()
 		a.webhook.Stop()
 	}
 	a.undo.stop()
@@ -347,6 +352,9 @@ func (a *App) UpdateConfig(next config.Config) ([]string, error) {
 	a.web.Apply(next.Consumers.Web)
 	if err := a.osc.Apply(next.Consumers.OSC); err != nil {
 		a.logger.Warn("osc config apply failed", "error", err)
+	}
+	if err := a.dglab.Apply(next.Consumers.DGLab); err != nil {
+		a.logger.Warn("dglab config apply failed", "error", err)
 	}
 	if err := a.webhook.Apply(next.Consumers.Webhook); err != nil {
 		a.logger.Warn("webhook config apply failed", "error", err)
@@ -640,6 +648,7 @@ func (a *App) Repo() *store.Store                 { return a.repo }
 func (a *App) EngineStats() pipeline.Stats        { return a.engine.Stats() }
 func (a *App) WebConsumer() *webconsumer.Consumer { return a.web }
 func (a *App) OSC() *osc.Consumer                 { return a.osc }
+func (a *App) DGLab() *dglab.Consumer             { return a.dglab }
 func (a *App) Webhook() *webhook.Consumer         { return a.webhook }
 func (a *App) Uptime() time.Duration              { return time.Since(a.startAt) }
 

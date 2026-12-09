@@ -68,6 +68,9 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /api/sources/{id}/restart", s.handleRestartSource)
 	mux.HandleFunc("POST /api/sources/kuaishou/companion/open", s.handleOpenKuaishouCompanion)
 	mux.HandleFunc("POST /api/consumers/osc/test", s.handleOSCTest)
+	mux.HandleFunc("GET /api/consumers/dglab/pairing", s.handleDGLabPairing)
+	mux.HandleFunc("POST /api/consumers/dglab/refresh", s.handleDGLabRefresh)
+	mux.HandleFunc("POST /api/consumers/dglab/test", s.handleDGLabTest)
 	mux.HandleFunc("POST /api/consumers/webhook/test", s.handleWebhookTest)
 	mux.HandleFunc("POST /api/demo/event", s.handleDemoEvent)
 	mux.HandleFunc("POST /api/browser/login", s.handleBrowserLogin)
@@ -76,6 +79,9 @@ func (s *Server) routes() http.Handler {
 	// The overlay owns everything below /overlay so it can be exposed through a
 	// reverse proxy without the console or its assets.
 	mux.HandleFunc("GET /overlay/ws", s.handleWebSocket)
+	// The DG-LAB app pairs with this endpoint; the path is fixed so a pairing
+	// link keeps working across restarts of the console.
+	mux.HandleFunc("GET /dglab", s.handleDGLabWebSocket)
 	mux.HandleFunc("GET /overlay/assets/", s.serveAsset)
 	mux.HandleFunc("GET /overlay/favicon.svg", s.serveAsset)
 	mux.HandleFunc("GET /overlay/", s.serveIndex)
@@ -271,6 +277,10 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	s.app.WebConsumer().ServeWS(w, r)
+}
+
+func (s *Server) handleDGLabWebSocket(w http.ResponseWriter, r *http.Request) {
+	s.app.DGLab().ServeWS(w, r)
 }
 
 func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {

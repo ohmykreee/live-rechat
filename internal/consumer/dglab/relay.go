@@ -1,0 +1,362 @@
+package dglab
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/gorilla/websocket"
+)
+
+// The DG-LAB 4 socket protocol uses a small outer frame type around RPC
+// requests. The program is the controller: it sends device operations and
+// reads device events from the paired app.
+
+type messageFrame struct {
+	Type     string `json:"type"`
+	ClientID string `json:"clientId,omitempty"`
+	Data     any    `json:"data,omitempty"`
+	TS       int64  `json:"ts,omitempty"`
+}
+
+type rpcRequest struct {
+	Type   string   `json:"t"`
+	ReqID  string   `json:"reqId"`
+	Method string   `json:"m"`
+	Data   deviceOp `json:"data"`
+}
+
+type devicesRequest struct {
+	Type   string `json:"t"`
+	ReqID  string `json:"reqId"`
+	Method string `json:"m"`
+}
+
+type deviceOp struct {
+	Slot     string `json:"s"`
+	Type     int    `json:"t"`
+	Channel  int    `json:"c"`
+	Priority int    `json:"p,omitempty"`
+	Duration int    `json:"d,omitempty"`
+	Value    any    `json:"v,omitempty"`
+}
+
+type incomingFrame struct {
+	Type string          `json:"type"`
+	Data json.RawMessage `json:"data"`
+}
+
+type appMessage struct {
+	Type    string          `json:"t"`
+	ReqID   string          `json:"reqId"`
+	Method  string          `json:"m"`
+	Error   string          `json:"error"`
+	Result  json.RawMessage `json:"result"`
+	Event   string          `json:"ev"`
+	Action  *int            `json:"action"`
+	Devices []deviceInfo    `json:"devices"`
+	Added   []deviceInfo    `json:"added"`
+	Removed []string        `json:"removed"`
+	Slots   []slotPatch     `json:"slots"`
+}
+
+type deviceInfo struct {
+	ID        int            `json:"id"`
+	SlotID    string         `json:"slotId"`
+	Name      string         `json:"name"`
+	Type      string         `json:"type"`
+	Props     map[string]any `json:"props"`
+	SlotState map[string]any `json:"slotState"`
+}
+
+type slotPatch struct {
+	SlotID    string         `json:"slotId"`
+	Props     map[string]any `json:"props"`
+	SlotState map[string]any `json:"slotState"`
+}
+
+func (d deviceInfo) connected() bool {
+	if value, ok := d.SlotState["hasDevice"].(bool); ok {
+		return value
+	}
+	return true
+}
+
+type appClient struct {
+	id        string
+	seq       int
+	consumer  *Consumer
+	conn      *websocket.Conn
+	send      chan []byte
+	pong      chan struct{}
+	done      chan struct{}
+	closeOnce sync.Once
+	pongSeq   atomic.Uint64
+}
+
+func (a *appClient) close() {
+	a.closeOnce.Do(func() {
+		close(a.done)
+		_ = a.conn.Close()
+	})
+}
+
+func (a *appClient) enqueue(payload []byte) error {
+	select {
+	case <-a.done:
+		return errors.New("dglab app disconnected")
+	default:
+	}
+	select {
+	case a.send <- payload:
+		return nil
+	case <-a.done:
+		return errors.New("dglab app disconnected")
+	default:
+		return errors.New("dglab app is busy, event skipped")
+	}
+}
+
+func (a *appClient) run() {
+	defer a.consumer.removeClient(a)
+	a.conn.SetPongHandler(func(string) error {
+		a.notePong()
+		return nil
+	})
+	go a.writeLoop()
+	_ = a.enqueue(mustMarshal(messageFrame{Type: "hello", ClientID: a.id}))
+	_ = a.enqueue(mustMarshal(messageFrame{Type: "controller_attached", ClientID: a.consumer.targetID}))
+	a.consumer.requestDevices(a)
+	for {
+		_, payload, err := a.conn.ReadMessage()
+		if err != nil {
+			return
+		}
+		a.consumer.handleFrame(a, payload)
+	}
+}
+
+func (a *appClient) writeLoop() {
+	heartbeat := time.NewTicker(heartbeatEvery)
+	defer heartbeat.Stop()
+	ping := time.NewTicker(wsPingEvery)
+	defer ping.Stop()
+	missed := 0
+	for {
+		select {
+		case <-a.done:
+			return
+		case <-a.pong:
+			missed = 0
+		case payload := <-a.send:
+			_ = a.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+			if err := a.conn.WriteMessage(websocket.TextMessage, payload); err != nil {
+				a.close()
+				return
+			}
+		case <-heartbeat.C:
+			_ = a.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+			if err := a.conn.WriteMessage(websocket.TextMessage, heartbeatFrame); err != nil {
+				a.close()
+				return
+			}
+		case <-ping.C:
+			if missed >= maxMissedPongs {
+				a.close()
+				return
+			}
+			if err := a.conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(writeTimeout)); err != nil {
+				a.close()
+				return
+			}
+			missed++
+		}
+	}
+}
+
+func (a *appClient) notePong() {
+	a.pongSeq.Add(1)
+	select {
+	case a.pong <- struct{}{}:
+	default:
+	}
+}
+
+func (a *appClient) isClosed() bool {
+	select {
+	case <-a.done:
+		return true
+	default:
+		return false
+	}
+}
+
+// probe sends a ping and reports whether the app answered it. A pong received
+// after probe starts counts, including one answering the periodic ping.
+func (a *appClient) probe(timeout time.Duration) bool {
+	if a.isClosed() {
+		return false
+	}
+	// Count pongs rather than comparing timestamps: the system clock can have
+	// coarse granularity, and a pong in the same tick as the probe would look
+	// older than the probe start.
+	before := a.pongSeq.Load()
+	if err := a.conn.WriteControl(websocket.PingMessage, []byte("probe"), time.Now().Add(writeTimeout)); err != nil {
+		return false
+	}
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if a.isClosed() {
+			return false
+		}
+		if a.pongSeq.Load() != before {
+			return true
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return false
+}
+
+var heartbeatFrame = []byte(`{"type":"heartbeat"}`)
+
+func (c *Consumer) requestDevices(client *appClient) {
+	request := devicesRequest{Type: "req", ReqID: fmt.Sprintf("lr-devices-%d", c.requestCounter.Add(1)), Method: "devices.get"}
+	payload := messageFrame{Type: "message", ClientID: client.id, Data: request}
+	if err := client.enqueue(mustMarshal(payload)); err != nil {
+		c.logger.Debug("dglab device request not sent", "error", err)
+	}
+}
+
+func (c *Consumer) handleFrame(client *appClient, payload []byte) {
+	var frame incomingFrame
+	if err := json.Unmarshal(payload, &frame); err != nil {
+		return
+	}
+	switch frame.Type {
+	case "ping":
+		// The app may probe the relay; answer with the server-level pong frame.
+		_ = client.enqueue(mustMarshal(messageFrame{Type: "pong", TS: time.Now().UnixMilli()}))
+	case "message":
+		c.handleMessage(client, frame.Data)
+	}
+}
+
+func (c *Consumer) handleMessage(client *appClient, raw json.RawMessage) {
+	var message appMessage
+	if err := json.Unmarshal(raw, &message); err != nil {
+		return
+	}
+	switch message.Type {
+	case "ev":
+		c.handleEvent(client, message)
+	case "resp":
+		if message.Error != "" {
+			c.logger.Debug("dglab app request failed", "method", message.Method, "error", message.Error)
+			return
+		}
+		c.handleResponse(client, message)
+	}
+}
+
+func (c *Consumer) handleEvent(client *appClient, message appMessage) {
+	switch message.Event {
+	case "devices.snapshot":
+		c.replaceDevices(client.id, message.Devices)
+	case "devices.patch":
+		c.patchDevices(client.id, message.Added, message.Removed)
+	case "slots.patch":
+		c.patchSlots(client.id, message.Slots)
+	case "custom.action":
+		if message.Action != nil {
+			c.logger.Debug("dglab app action", "action", *message.Action)
+		}
+	}
+}
+
+func (c *Consumer) handleResponse(client *appClient, message appMessage) {
+	if len(message.Result) == 0 {
+		return
+	}
+	var result struct {
+		Devices []deviceInfo `json:"devices"`
+	}
+	if err := json.Unmarshal(message.Result, &result); err != nil {
+		return
+	}
+	if result.Devices != nil {
+		c.replaceDevices(client.id, result.Devices)
+	}
+}
+
+func (c *Consumer) replaceDevices(clientID string, devices []deviceInfo) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for key, record := range c.devices {
+		if record.clientID == clientID {
+			delete(c.devices, key)
+		}
+	}
+	for _, device := range devices {
+		if device.SlotID == "" {
+			continue
+		}
+		c.devices[deviceKey(clientID, device.SlotID)] = deviceRecord{clientID: clientID, info: device}
+	}
+	c.deviceRevision.Add(1)
+}
+
+func (c *Consumer) patchDevices(clientID string, added []deviceInfo, removed []string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, slot := range removed {
+		delete(c.devices, deviceKey(clientID, slot))
+	}
+	for _, device := range added {
+		if device.SlotID == "" {
+			continue
+		}
+		c.devices[deviceKey(clientID, device.SlotID)] = deviceRecord{clientID: clientID, info: device}
+	}
+	c.deviceRevision.Add(1)
+}
+
+func (c *Consumer) patchSlots(clientID string, patches []slotPatch) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, patch := range patches {
+		key := deviceKey(clientID, patch.SlotID)
+		record, ok := c.devices[key]
+		if !ok {
+			continue
+		}
+		record.info.Props = mergeValues(record.info.Props, patch.Props)
+		record.info.SlotState = mergeValues(record.info.SlotState, patch.SlotState)
+		c.devices[key] = record
+	}
+	c.deviceRevision.Add(1)
+}
+
+func mergeValues(base, patch map[string]any) map[string]any {
+	if len(patch) == 0 {
+		return base
+	}
+	merged := make(map[string]any, len(base)+len(patch))
+	for key, value := range base {
+		merged[key] = value
+	}
+	for key, value := range patch {
+		merged[key] = value
+	}
+	return merged
+}
+
+func mustMarshal(value any) []byte {
+	payload, err := json.Marshal(value)
+	if err != nil {
+		return []byte("{}")
+	}
+	return payload
+}
