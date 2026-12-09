@@ -331,6 +331,7 @@ export const messages = {
   "consumers.web.linkCopySuccess": "連結已複製",
   "consumers.web.linkCopyFailed": "複製失敗，請手動選取並複製位址。",
   "consumers.web.linkHideHighlight": "隱藏醒目訊息區",
+  "consumers.web.linkHidePresent": "隱藏在場名單",
   "consumers.web.linkShowInfo": "顯示軟體資訊",
   "consumers.web.linkOptionsHint": "只改變上面的連結和複製內容，不會儲存。",
   "consumers.web.filtersTitle": "彈幕流篩選",

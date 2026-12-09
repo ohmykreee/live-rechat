@@ -329,6 +329,7 @@ export const messages = {
   "consumers.web.linkCopySuccess": "链接已复制",
   "consumers.web.linkCopyFailed": "复制失败，请手动选择并复制地址。",
   "consumers.web.linkHideHighlight": "隐藏醒目消息区",
+  "consumers.web.linkHidePresent": "隐藏在场名单",
   "consumers.web.linkShowInfo": "显示软件信息",
   "consumers.web.linkOptionsHint": "只改变上面的链接和复制内容，不会保存。",
   "consumers.web.filtersTitle": "弹幕流筛选",

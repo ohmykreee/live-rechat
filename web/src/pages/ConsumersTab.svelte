@@ -54,6 +54,7 @@
   let linkCopied = $state(false);
   // Link-only flags: they change the generated address and are never saved.
   let linkHideHighlight = $state(false);
+  let linkHidePresent = $state(false);
   let linkShowInfo = $state(false);
   let linkCopyTimer: number | undefined;
   let ruleOpen = $state(false);
@@ -608,6 +609,7 @@
   const overlayURL = $derived.by(() => {
     const url = new URL('/overlay', window.location.origin);
     if (linkHideHighlight) url.searchParams.set('hide_highlight', '1');
+    if (linkHidePresent) url.searchParams.set('hide_present', '1');
     if (linkShowInfo) url.searchParams.set('show_info', '1');
     return url.toString();
   });
@@ -904,6 +906,16 @@
                   onclick={() => (linkHideHighlight = !linkHideHighlight)}
                 >
                   {t('consumers.web.linkHideHighlight')}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={linkHidePresent ? 'default' : 'outline'}
+                  class="h-7 rounded-full px-3 text-xs"
+                  aria-pressed={linkHidePresent}
+                  onclick={() => (linkHidePresent = !linkHidePresent)}
+                >
+                  {t('consumers.web.linkHidePresent')}
                 </Button>
                 <Button
                   type="button"

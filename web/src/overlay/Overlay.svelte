@@ -63,6 +63,7 @@
   // saved, so the stored configuration stays unchanged.
   const overlayQuery = new URLSearchParams(window.location.search);
   const hideHighlight = overlayQuery.has('hide_highlight');
+  const hidePresent = overlayQuery.has('hide_present');
   const showInfo = overlayQuery.has('show_info');
 
   let socket: WebSocket | null = null;
@@ -363,7 +364,7 @@
 </svelte:head>
 
 <main class="lr-overlay {darkTheme ? 'lr-theme-dark' : 'lr-theme-light'}" style={`--lr-font-size: ${config.font_size}px;`}>
-  {#if config.show_present && (stats.length > 0 || visiblePresent.length > 0)}
+  {#if config.show_present && !hidePresent && (stats.length > 0 || visiblePresent.length > 0)}
     <header class="lr-present-bar">
       {#if stats.length > 0}
         <div class="lr-present-stats" aria-label={t('overlay.presentTitle')}>

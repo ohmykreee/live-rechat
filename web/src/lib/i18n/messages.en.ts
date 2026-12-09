@@ -331,6 +331,7 @@ export const messages = {
   "consumers.web.linkCopySuccess": "Link copied",
   "consumers.web.linkCopyFailed": "Could not copy. Select the address and copy it manually.",
   "consumers.web.linkHideHighlight": "Hide highlighted area",
+  "consumers.web.linkHidePresent": "Hide present list",
   "consumers.web.linkShowInfo": "Show software info",
   "consumers.web.linkOptionsHint": "Changes only the link above and what gets copied; nothing is saved.",
   "consumers.web.filtersTitle": "Chat stream filters",

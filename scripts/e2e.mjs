@@ -360,12 +360,15 @@ async function main() {
     if (screenshots) await overlay.screenshot({ path: path.join(screenshotDir, 'overlay-highlight.png'), omitBackground: true });
 
     // Link query parameters are read once and never saved: hide_highlight
-    // hides the panel even while the highlight area is enabled, show_info adds
-    // the software info bar at the bottom.
-    await overlay.goto(`${baseURL}/overlay?hide_highlight=1&show_info=1`, { waitUntil: 'networkidle' });
+    // hides the panel even while the highlight area is enabled, hide_present
+    // hides the presence bar and show_info adds the software info bar.
+    await overlay.goto(`${baseURL}/overlay?hide_highlight=1&hide_present=1&show_info=1`, { waitUntil: 'networkidle' });
     await overlay.locator('.lr-info-bar').waitFor({ timeout: 5000 });
     if ((await overlay.locator('.lr-highlight-panel').count()) !== 0) {
       fail('hide_highlight should hide the highlight panel.');
+    }
+    if ((await overlay.locator('.lr-present-bar').count()) !== 0) {
+      fail('hide_present should hide the present bar.');
     }
     if ((await overlay.locator('.lr-message-stack article').count()) === 0) {
       fail('hide_highlight should keep the left message stream.');
@@ -404,14 +407,17 @@ async function main() {
     await cssOverrideBox.waitFor();
     // Link options only rebuild the address; they are never stored.
     const hideHighlightPill = page.getByRole('button', { name: '隐藏醒目消息区' });
+    const hidePresentPill = page.getByRole('button', { name: '隐藏在场名单' });
     const showInfoPill = page.getByRole('button', { name: '显示软件信息' });
     await hideHighlightPill.click();
     await page.getByText('hide_highlight=1', { exact: false }).waitFor({ timeout: 5000 });
     if ((await hideHighlightPill.getAttribute('aria-pressed')) !== 'true') {
       fail('the hide highlighted pill should report its pressed state.');
     }
+    await hidePresentPill.click();
+    await page.getByText('hide_highlight=1&hide_present=1', { exact: false }).waitFor({ timeout: 5000 });
     await showInfoPill.click();
-    await page.getByText('hide_highlight=1&show_info=1', { exact: false }).waitFor({ timeout: 5000 });
+    await page.getByText('hide_highlight=1&hide_present=1&show_info=1', { exact: false }).waitFor({ timeout: 5000 });
     if (screenshots) await page.screenshot({ path: path.join(screenshotDir, 'config-web-link.png'), fullPage: true });
     if (screenshots) await page.screenshot({ path: path.join(screenshotDir, 'config-web-css.png'), fullPage: true });
     await cssOverrideBox.fill('.lr-chat-text { color: red }</style><script>alert(1)</script>');

@@ -331,6 +331,7 @@ export const messages = {
   "consumers.web.linkCopySuccess": "リンクをコピーしました",
   "consumers.web.linkCopyFailed": "コピーできませんでした。アドレスを手動で選択してコピーしてください。",
   "consumers.web.linkHideHighlight": "強調メッセージ欄を隠す",
+  "consumers.web.linkHidePresent": "在席リストを隠す",
   "consumers.web.linkShowInfo": "ソフトウェア情報を表示",
   "consumers.web.linkOptionsHint": "上のリンクとコピー内容だけが変わり、保存はされません。",
   "consumers.web.filtersTitle": "コメントストリームの絞り込み",
