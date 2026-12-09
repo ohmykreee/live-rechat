@@ -4,6 +4,7 @@
   import { fade } from 'svelte/transition';
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';
+  import ExternalLink from '@lucide/svelte/icons/external-link';
   import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
   import GripVertical from '@lucide/svelte/icons/grip-vertical';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
@@ -15,6 +16,7 @@
   import Webhook from '@lucide/svelte/icons/webhook';
   import { api } from '$lib/api';
   import { t } from '$lib/i18n';
+  import { projectURL } from '$lib/project';
   import type { MatchRuleFields } from '$lib/match-rule';
   import { contentRegexApplies, validateMatchFields } from '$lib/match-rule';
   import type { AppConfig, ImportedSettings, Kind, Mapping, Notify, OSCRule, Platform, RuleScope, StateResponse, WebHighlightRule, WebhookRule } from '$lib/types';
@@ -1128,7 +1130,14 @@
               aria-label={t('consumers.web.cssOverrideTitle')}
               aria-describedby="web-css-override-hint"
             />
-            <p id="web-css-override-hint" class="mt-2 text-xs text-muted-foreground">{t('consumers.web.cssOverrideHint')}</p>
+            <p id="web-css-override-hint" class="mt-2 text-xs text-muted-foreground">
+              <a
+                class="inline-flex items-center gap-0.5 font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground"
+                href={`${projectURL}/blob/main/docs/dev/overlay-css.md`}
+                target="_blank"
+                rel="noreferrer"
+              >{t('consumers.web.cssOverrideHint')}<ExternalLink class="size-3" /></a>
+            </p>
           </div>
         </CardContent>
       </Card>
