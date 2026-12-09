@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -46,10 +47,14 @@ type Status struct {
 }
 
 // Checker reads the latest release from GitHub. Tests replace the client,
-// API URL, and release page with an httptest server or another repository.
+// URLs, and release page with an httptest server or another repository.
 type Checker struct {
 	Client *http.Client
 	APIURL string
+	// LatestPageURL is the releases page that redirects to the newest tag. It is
+	// read when the API declines the request, because the unauthenticated API
+	// quota is spent per address. Empty uses ReleasePage.
+	LatestPageURL string
 	// ReleaseURL is the download page reported in Status. Empty uses ReleasePage.
 	ReleaseURL string
 }
@@ -57,9 +62,10 @@ type Checker struct {
 // NewChecker returns a checker with a bounded request timeout.
 func NewChecker() *Checker {
 	return &Checker{
-		Client:     &http.Client{Timeout: 8 * time.Second},
-		APIURL:     latestReleaseAPI,
-		ReleaseURL: ReleasePage,
+		Client:        &http.Client{Timeout: 8 * time.Second},
+		APIURL:        latestReleaseAPI,
+		LatestPageURL: ReleasePage,
+		ReleaseURL:    ReleasePage,
 	}
 }
 
@@ -110,6 +116,30 @@ func (c *Checker) latestTag(ctx context.Context) (string, error) {
 	if apiURL == "" {
 		apiURL = latestReleaseAPI
 	}
+	tag, err := latestTagFromAPI(ctx, client, apiURL)
+	if err == nil {
+		return tag, nil
+	}
+	var declined *declinedError
+	if !errors.As(err, &declined) {
+		return "", err
+	}
+	// The API answers 403 or 429 once the unauthenticated quota for this address
+	// is spent. The releases page redirects to the newest tag without that quota.
+	pageURL := c.LatestPageURL
+	if pageURL == "" {
+		pageURL = ReleasePage
+	}
+	tag, pageErr := latestTagFromPage(ctx, client, pageURL)
+	if pageErr != nil {
+		// The page request is now the step that stopped the check, so its failure
+		// is what the console reports.
+		return "", pageErr
+	}
+	return tag, nil
+}
+
+func latestTagFromAPI(ctx context.Context, client *http.Client, apiURL string) (string, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
 	if err != nil {
 		return "", fmt.Errorf("release request failed: %w", err)
@@ -122,6 +152,9 @@ func (c *Checker) latestTag(ctx context.Context) (string, error) {
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
+		if response.StatusCode == http.StatusForbidden || response.StatusCode == http.StatusTooManyRequests {
+			return "", &declinedError{status: response.StatusCode}
+		}
 		return "", fmt.Errorf("release request returned status %d", response.StatusCode)
 	}
 	var payload struct {
@@ -130,11 +163,64 @@ func (c *Checker) latestTag(ctx context.Context) (string, error) {
 	if err := json.NewDecoder(io.LimitReader(response.Body, 64<<10)).Decode(&payload); err != nil {
 		return "", fmt.Errorf("release response is not readable: %w", err)
 	}
-	tag := strings.TrimSpace(payload.TagName)
+	return readableTag(payload.TagName)
+}
+
+// latestTagFromPage reads the tag from the redirect target of the releases page.
+// Only HEAD is sent and the redirect is not followed, so no page body is read.
+func latestTagFromPage(ctx context.Context, client *http.Client, pageURL string) (string, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodHead, pageURL, nil)
+	if err != nil {
+		return "", fmt.Errorf("release page request failed: %w", err)
+	}
+	request.Header.Set("User-Agent", "live-rechat")
+	// Copy the client instead of changing it: the caller's client keeps following
+	// redirects for the API request.
+	stopAtRedirect := *client
+	stopAtRedirect.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	response, err := stopAtRedirect.Do(request)
+	if err != nil {
+		return "", fmt.Errorf("release page request failed: %w", err)
+	}
+	defer response.Body.Close()
+	location := ""
+	if response.StatusCode >= 300 && response.StatusCode < 400 {
+		location = strings.TrimSpace(response.Header.Get("Location"))
+	}
+	if location == "" {
+		return "", fmt.Errorf("release page request returned status %d", response.StatusCode)
+	}
+	target, err := url.Parse(location)
+	if err != nil {
+		return "", fmt.Errorf("release page redirect is not readable: %w", err)
+	}
+	const tagMarker = "/releases/tag/"
+	index := strings.LastIndex(target.Path, tagMarker)
+	if index < 0 {
+		return "", fmt.Errorf("release page redirect points to %q", target.Path)
+	}
+	return readableTag(target.Path[index+len(tagMarker):])
+}
+
+// readableTag returns the tag or explains why it cannot be compared.
+func readableTag(raw string) (string, error) {
+	tag := strings.TrimSpace(raw)
 	if tag == "" {
 		return "", errors.New("release response has no tag")
 	}
 	return tag, nil
+}
+
+// declinedError reports an API response that refuses the request because the
+// caller's unauthenticated quota is spent.
+type declinedError struct {
+	status int
+}
+
+func (e *declinedError) Error() string {
+	return fmt.Sprintf("release request returned status %d", e.status)
 }
 
 // normalize returns the version without a leading v and without build metadata.

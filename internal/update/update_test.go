@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -154,5 +155,118 @@ func TestCheckFailsOnNetworkError(t *testing.T) {
 	}
 	if !strings.Contains(status.Error, "release request failed") {
 		t.Fatalf("unexpected error: %q", status.Error)
+	}
+}
+
+// newQuotaTestChecker serves the API and the releases page from one server. The
+// API answers apiStatus with apiBody; the page answers pageStatus and, when
+// location is set, redirects there. The counter reports page requests.
+func newQuotaTestChecker(t *testing.T, apiStatus int, apiBody string, pageStatus int, location string) (*Checker, *atomic.Int32) {
+	t.Helper()
+	var pageHits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/releases/latest" {
+			w.WriteHeader(apiStatus)
+			_, _ = w.Write([]byte(apiBody))
+			return
+		}
+		pageHits.Add(1)
+		if r.Method != http.MethodHead {
+			t.Errorf("page method = %s, want HEAD", r.Method)
+		}
+		if location != "" {
+			w.Header().Set("Location", location)
+		}
+		w.WriteHeader(pageStatus)
+	}))
+	t.Cleanup(server.Close)
+	checker := &Checker{
+		Client:        server.Client(),
+		APIURL:        server.URL + "/repos/ohmykreee/live-rechat/releases/latest",
+		LatestPageURL: server.URL + "/releases/latest",
+	}
+	return checker, &pageHits
+}
+
+func TestCheckFallsBackToReleasesPageWhenQuotaIsSpent(t *testing.T) {
+	tests := []struct {
+		name   string
+		status int
+	}{
+		{name: "forbidden", status: http.StatusForbidden},
+		{name: "too many requests", status: http.StatusTooManyRequests},
+	}
+	const decline = `{"message":"API rate limit exceeded"}`
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			checker, pageHits := newQuotaTestChecker(t, test.status, decline, http.StatusFound,
+				"https://github.com/ohmykreee/live-rechat/releases/tag/v1.0.5")
+			status := checker.Check(context.Background(), "1.0.4")
+			if status.State != StateAvailable {
+				t.Fatalf("state = %q, want %q (error %q)", status.State, StateAvailable, status.Error)
+			}
+			if status.Latest != "1.0.5" {
+				t.Fatalf("latest = %q, want 1.0.5", status.Latest)
+			}
+			if got := pageHits.Load(); got != 1 {
+				t.Fatalf("page requests = %d, want 1", got)
+			}
+		})
+	}
+}
+
+func TestCheckDoesNotAskReleasesPageWhenAPISucceeds(t *testing.T) {
+	checker, pageHits := newQuotaTestChecker(t, http.StatusOK, `{"tag_name":"v1.0.5"}`, http.StatusFound,
+		"https://github.com/ohmykreee/live-rechat/releases/tag/v1.0.6")
+	status := checker.Check(context.Background(), "1.0.4")
+	if status.State != StateAvailable || status.Latest != "1.0.5" {
+		t.Fatalf("state = %q, latest = %q (error %q)", status.State, status.Latest, status.Error)
+	}
+	if got := pageHits.Load(); got != 0 {
+		t.Fatalf("page requests = %d, want 0", got)
+	}
+}
+
+func TestCheckReportsFailureWhenReleasesPageFails(t *testing.T) {
+	tests := []struct {
+		name     string
+		status   int
+		location string
+		want     string
+	}{
+		{name: "server error", status: http.StatusBadGateway, want: "release page request returned status 502"},
+		{name: "no redirect", status: http.StatusOK, want: "release page request returned status 200"},
+		{name: "redirect without tag", status: http.StatusFound, location: "https://github.com/ohmykreee/live-rechat/releases", want: "release page redirect points to"},
+	}
+	const decline = `{"message":"API rate limit exceeded"}`
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			checker, pageHits := newQuotaTestChecker(t, http.StatusForbidden, decline, test.status, test.location)
+			status := checker.Check(context.Background(), "1.0.0")
+			if status.State != StateFailed {
+				t.Fatalf("state = %q, want %q", status.State, StateFailed)
+			}
+			if !strings.Contains(status.Error, test.want) {
+				t.Fatalf("error = %q, want it to contain %q", status.Error, test.want)
+			}
+			if got := pageHits.Load(); got != 1 {
+				t.Fatalf("page requests = %d, want 1", got)
+			}
+		})
+	}
+}
+
+func TestCheckKeepsAPIFailureForOtherStatuses(t *testing.T) {
+	checker, pageHits := newQuotaTestChecker(t, http.StatusInternalServerError, `{"message":"boom"}`, http.StatusFound,
+		"https://github.com/ohmykreee/live-rechat/releases/tag/v1.0.5")
+	status := checker.Check(context.Background(), "1.0.0")
+	if status.State != StateFailed {
+		t.Fatalf("state = %q, want %q", status.State, StateFailed)
+	}
+	if !strings.Contains(status.Error, "release request returned status 500") {
+		t.Fatalf("unexpected error: %q", status.Error)
+	}
+	if got := pageHits.Load(); got != 0 {
+		t.Fatalf("page requests = %d, want 0", got)
 	}
 }

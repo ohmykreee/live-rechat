@@ -145,7 +145,7 @@ source.Manager
 
 `internal/version` 保存 `Version`、`Channel`、`Commit`、`BuildTime`。构建脚本通过 `-ldflags -X` 写入；`version.Display()` 输出 `v1.0.4` 或 `nightly v1.0.4`。带版本标签的提交构建为 release，否则为 nightly。构建与发布流程见 [`build-test.md`](build-test.md)。
 
-`internal/update` 请求 GitHub 的 `/repos/ohmykreee/live-rechat/releases/latest`，读取 `tag_name` 并与 `internal/version.Version` 比较。比较只使用版本号，忽略 `Channel`：nightly `v1.0.4` 与 release `v1.0.4` 相同，只有远端版本更高才算有更新；本地版本更高算已是最新，远端读取失败单独记为 `failed` 并在界面显示获取失败。启动检查和手动检查的结果只保存在内存里，不写配置或数据库。
+`internal/update` 请求 GitHub 的 `/repos/ohmykreee/live-rechat/releases/latest`，读取 `tag_name` 并与 `internal/version.Version` 比较。未认证的 GitHub API 每个出口地址每小时只有 60 次配额，用满后返回 `403`（有时 `429`）；这时改用 `github.com/<repo>/releases/latest` 的跳转目标读出版本号，该地址不计入 API 配额，所以只发一次不读响应体的 `HEAD` 请求并阻止跟随跳转，从 `Location` 的 `/releases/tag/<tag>` 取 tag。两条路径都失败才算 `failed`。比较只使用版本号，忽略 `Channel`：nightly `v1.0.4` 与 release `v1.0.4` 相同，只有远端版本更高才算有更新；本地版本更高算已是最新，远端读取失败单独记为 `failed` 并在界面显示获取失败。启动检查和手动检查的结果只保存在内存里，不写配置或数据库。
 
 ## 相关文档
 
