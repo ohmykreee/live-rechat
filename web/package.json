@@ -1,7 +1,7 @@
 {
   "name": "live-rechat-web",
   "private": true,
-  "version": "1.0.5",
+  "version": "1.0.6",
   "type": "module",
   "//engines": "The toolchain CI installs and the one used locally: Node 26 LTS and pnpm 12, pinned exactly so the compiler and its lib types cannot drift between a runner and a local run.",
   "engines": {
