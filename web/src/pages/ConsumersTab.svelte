@@ -1042,12 +1042,21 @@
     return `${prefix}${rule.param.replace(/^\/+/, '')}`;
   }
 
+  // A gift catalog can create thousands of styles, and the picker searches all
+  // of them, so read every page instead of the first 300 rows.
+  const MAPPING_PAGE_SIZE = 500;
+
   async function loadMappings(): Promise<void> {
     try {
-      const response = await api.mappings({ limit: 300 });
-      mappings = response.items;
+      const items: Mapping[] = [];
+      for (;;) {
+        const response = await api.mappings({ limit: MAPPING_PAGE_SIZE, offset: items.length });
+        items.push(...response.items);
+        if (response.items.length === 0 || items.length >= response.total) break;
+      }
+      mappings = items;
     } catch {
-      mappings = [];
+      // Keep the last good list: a failed refresh must not empty the pickers.
     }
   }
 
@@ -1056,6 +1065,13 @@
     const revision = mappingsRevision;
     if (revision === loadedRevision) return;
     loadedRevision = revision;
+    untrack(() => void loadMappings());
+  });
+
+  $effect(() => {
+    if (!ruleOpen && !highlightOpen && !dglabOpen && !webhookOpen) return;
+    // A style created since the last dialog opened has to be selectable, so
+    // every open reloads the list while the picker keeps showing the old one.
     untrack(() => void loadMappings());
   });
 
