@@ -336,3 +336,44 @@ func TestContentRegexMatching(t *testing.T) {
 		t.Fatal("invalid regex should fail compilation")
 	}
 }
+
+func TestEscapeParamName(t *testing.T) {
+	cases := map[string]string{
+		"GiftTrigger": "GiftTrigger",
+		"测试开关":        `\u6d4b\u8bd5\u5f00\u5173`,
+		"Gift😀":       `Gift\ud83d\ude00`,
+		"VF_帽子/测试":    `VF_\u5e3d\u5b50/\u6d4b\u8bd5`,
+	}
+	for input, want := range cases {
+		if got := escapeParamName(input); got != want {
+			t.Errorf("escapeParamName(%q) = %q, want %q", input, got, want)
+		}
+	}
+}
+
+func TestConsumerEscapesNonASCIIParameter(t *testing.T) {
+	receiver, port := startReceiver(t)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	consumer := New(config.OSCConfig{
+		Enabled: true, Host: "127.0.0.1", Port: port,
+		AddressPrefix: "/avatar/parameters/",
+		Rules: []config.OSCRule{{
+			ID: "toggle", Name: "toggle", Enabled: true, Platforms: []string{"bilibili"}, Kind: "gift",
+			Param: "测试开关", ValueType: "bool", Value: "true",
+		}},
+	}, logger)
+	defer consumer.Stop()
+
+	consumer.Consume(domain.Message{Platform: "bilibili", Kind: domain.KindGift})
+	message, ok := receive(t, receiver, time.Second)
+	if !ok {
+		t.Fatal("expected OSC packet for a non-ASCII parameter")
+	}
+	want := `/avatar/parameters/\u6d4b\u8bd5\u5f00\u5173`
+	if message.Address != want {
+		t.Fatalf("unexpected address %q, want %q", message.Address, want)
+	}
+	if len(message.Args) != 1 || message.Args[0] != int32(1) {
+		t.Fatalf("unexpected args %+v", message.Args)
+	}
+}

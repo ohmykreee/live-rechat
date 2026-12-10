@@ -1007,3 +1007,20 @@ func TestLanguageAliases(t *testing.T) {
 		t.Fatalf("unsupported language should be reported, got %v", err)
 	}
 }
+
+func TestOSCParamNameAcceptsNonASCII(t *testing.T) {
+	cfg := Default()
+	cfg.Consumers.OSC.Enabled = true
+	cfg.Consumers.OSC.Rules = []OSCRule{{
+		ID: "x", Name: "x", Param: "测试开关", ValueType: "bool", Value: "true",
+	}}
+	normalize(&cfg)
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("non-ASCII parameter name should be valid: %v", err)
+	}
+
+	cfg.Consumers.OSC.Rules[0].Param = "测试 开关"
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("a parameter name with a space should be rejected")
+	}
+}

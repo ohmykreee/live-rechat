@@ -9,12 +9,14 @@
 OSC 地址为 `<address_prefix><param>`，默认前缀 `/avatar/parameters/`。
 
 - 配置前缀必须是以 `/` 开头的 OSC 地址；默认值以 `/` 结尾，规则编译时会补上缺少的结尾 `/`。
-- 参数名只允许字母、数字、下划线和点，最长 64 个字符。
+- 参数名可以是字母、数字、下划线、点，也可以是中文等非 ASCII 字符；不允许空格和控制字符，长度上限按字符计 64 个。
 - 每条规则只发送一个参数值：
   - bool：OSC int32 `1` / `0`（VRChat 接受该形式）。
   - int：OSC int32，范围 32 位有符号整数。
   - float：OSC float32。
 - 消息按 OSC 1.0 对齐：地址、类型标签和参数均为 4 字节对齐。
+
+地址里的非 ASCII 字符按 VRChat 的写法转成 `\uXXXX` 字面量，BMP 之外的字符按 UTF-16 代理对拆成两段（`😀` → `\ud83d\ude00`）。VRChat 只匹配转义后的文本，直接发 UTF-8 原文不会命中，所以 `测试开关` 实际发送的地址是 `/avatar/parameters/\u6d4b\u8bd5\u5f00\u5173`。这是 VRChat 的实现行为，官方文档没有承诺，升级 VRChat 后需要重新验证。
 
 ## 规则匹配
 
@@ -53,4 +55,4 @@ node scripts/osc-mock.mjs --listen 127.0.0.1:9000
 
 ## 测试
 
-`internal/consumer/osc/osc_test.go` 使用本机 UDP 接收器验证 bool 触发与恢复、手动测试、int / float 值、金额范围和平台过滤、metadata 金额回退和非法规则。解码器在包内测试文件中，Node 模拟器在 `scripts/osc-mock.mjs` 中自带独立解码器。
+`internal/consumer/osc/osc_test.go` 使用本机 UDP 接收器验证 bool 触发与恢复、手动测试、int / float 值、金额范围和平台过滤、metadata 金额回退、非法规则和非 ASCII 参数名的转义。解码器在包内测试文件中，Node 模拟器在 `scripts/osc-mock.mjs` 中自带独立解码器。

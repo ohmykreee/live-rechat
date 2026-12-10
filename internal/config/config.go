@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/BurntSushi/toml"
 
@@ -1082,7 +1083,26 @@ func Save(path string, cfg Config) error {
 	return nil
 }
 
-var paramPattern = regexp.MustCompile(`^[A-Za-z0-9_.]+$`)
+// validOSCParamName accepts ASCII identifiers and printable non-ASCII
+// characters. VRChat escapes the latter into \uXXXX sequences when it builds
+// the OSC address, so a Chinese parameter name is usable but still one token.
+func validOSCParamName(name string) bool {
+	if name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > 64 {
+		return false
+	}
+	for _, r := range name {
+		if r < utf8.RuneSelf {
+			if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == '.' {
+				continue
+			}
+			return false
+		}
+		if !unicode.IsPrint(r) || unicode.IsSpace(r) {
+			return false
+		}
+	}
+	return true
+}
 
 // validateWebhookURL returns a sentence suffix that follows the rule label.
 func validateWebhookURL(raw string) error {
@@ -1366,8 +1386,8 @@ func (c Config) Validate() error {
 		param := strings.TrimSpace(rule.Param)
 		if param == "" {
 			problems = append(problems, fmt.Sprintf("OSC rule \"%s\" is missing a parameter name", label))
-		} else if !paramPattern.MatchString(param) || len(param) > 64 {
-			problems = append(problems, fmt.Sprintf("OSC rule \"%s\" parameter name may only contain letters, digits and underscores", label))
+		} else if !validOSCParamName(param) {
+			problems = append(problems, fmt.Sprintf("OSC rule \"%s\" parameter name may only contain letters, digits, underscores, dots and non-ASCII characters", label))
 		}
 		if rule.ValueType != "bool" && rule.ValueType != "int" && rule.ValueType != "float" {
 			problems = append(problems, fmt.Sprintf("OSC rule \"%s\" has an invalid value type", label))

@@ -785,5 +785,5 @@ export const messages = {
   "validation.amount": "金額は負の値にできません。最高金額は最低金額以上にしてください",
   "validation.param": "パラメーター名を入力してください",
   "validation.amountFlow": "最高金額は最低金額以上にしてください",
-  "validation.paramName": "パラメーター名には英数字、アンダースコア、ピリオドのみ使用できます。",
+  "validation.paramName": "英数字、アンダースコア、ピリオド、非 ASCII 文字が使えます（対応が不完全な場合があります）。",
 } satisfies Record<MessageKey, string>;

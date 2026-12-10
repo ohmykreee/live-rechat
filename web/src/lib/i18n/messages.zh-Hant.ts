@@ -785,5 +785,5 @@ export const messages = {
   "validation.amount": "金額不能為負，最高金額不能低於最低金額",
   "validation.param": "請填寫參數名稱",
   "validation.amountFlow": "最高金額不能低於最低金額",
-  "validation.paramName": "參數名稱只能使用字母、數字、底線和點。",
+  "validation.paramName": "可以用字母、數字、底線、點，以及非 ASCII 字元（支援可能不完整）。",
 } satisfies Record<MessageKey, string>;

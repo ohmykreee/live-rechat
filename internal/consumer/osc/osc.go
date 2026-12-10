@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/ohmykreee/live-rechat/internal/config"
 	"github.com/ohmykreee/live-rechat/internal/domain"
@@ -235,7 +237,7 @@ func compileRules(cfg config.OSCConfig) ([]compiledRule, error) {
 		if strings.TrimSpace(rule.Param) == "" {
 			return nil, fmt.Errorf("osc rule \"%s\" is missing a parameter name", rule.Name)
 		}
-		address := prefix + strings.Trim(strings.TrimSpace(rule.Param), "/")
+		address := prefix + escapeParamName(strings.Trim(strings.TrimSpace(rule.Param), "/"))
 		value, err := parseValue(rule.ValueType, rule.Value)
 		if err != nil {
 			return nil, fmt.Errorf("osc rule \"%s\": %w", rule.Name, err)
@@ -345,6 +347,38 @@ func packMessage(address string, value any) ([]byte, error) {
 	out = appendOSCString(out, ","+string(typeTag))
 	out = append(out, payload[:]...)
 	return out, nil
+}
+
+// escapeParamName rewrites non-ASCII runes the way VRChat writes parameter
+// addresses: every UTF-16 code unit becomes a literal \uXXXX escape. VRChat
+// matches the escaped text, not the raw UTF-8 bytes, so a Chinese parameter
+// name only triggers when the address carries these escapes.
+func escapeParamName(name string) string {
+	ascii := true
+	for i := 0; i < len(name); i++ {
+		if name[i] >= utf8.RuneSelf {
+			ascii = false
+			break
+		}
+	}
+	if ascii {
+		return name
+	}
+	var b strings.Builder
+	b.Grow(len(name) * 6)
+	for _, r := range name {
+		if r < utf8.RuneSelf {
+			b.WriteByte(byte(r))
+			continue
+		}
+		for _, unit := range utf16.Encode([]rune{r}) {
+			b.WriteString("\\u")
+			for shift := 12; shift >= 0; shift -= 4 {
+				b.WriteByte("0123456789abcdef"[unit>>uint(shift)&0xf])
+			}
+		}
+	}
+	return b.String()
 }
 
 func appendOSCString(dst []byte, value string) []byte {

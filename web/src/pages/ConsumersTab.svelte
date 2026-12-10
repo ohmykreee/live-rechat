@@ -191,6 +191,18 @@
     notify('info', t('consumers.osc.ruleCopied'));
   }
 
+  function validParamName(param: string): boolean {
+    if ([...param].length > 64) return false;
+    for (const ch of param) {
+      if (ch.codePointAt(0)! < 0x80) {
+        if (!/[A-Za-z0-9_.]/.test(ch)) return false;
+      } else if (/\s|\p{Cc}|\p{Cf}/u.test(ch)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   function validValue(type: string, value: string): boolean {
     if (type === 'bool') return value === 'true' || value === 'false';
     if (type === 'int') {
@@ -218,7 +230,7 @@
     if (!param) return t('validation.param');
     const matchError = validateMatchFields(rule);
     if (matchError) return matchErrorText(matchError);
-    if (!/^[A-Za-z0-9_.]+$/.test(param) || param.length > 64) return t('validation.paramName');
+    if (!validParamName(param)) return t('validation.paramName');
     if (!validValue(rule.value_type, rule.value)) return t('consumers.osc.invalidValue');
     if (rule.reset_value.trim() && !validValue(rule.value_type, rule.reset_value)) return t('consumers.osc.invalidValue');
     if (rule.reset_after_ms < 0) return t('validation.number', { field: t('consumers.osc.resetAfter') });

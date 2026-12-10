@@ -785,5 +785,5 @@ export const messages = {
   "validation.amount": "Amounts cannot be negative, and the maximum cannot be lower than the minimum",
   "validation.param": "Enter a parameter name",
   "validation.amountFlow": "The maximum amount cannot be lower than the minimum amount",
-  "validation.paramName": "Parameter names can use only letters, digits, underscores, and dots.",
+  "validation.paramName": "Use letters, digits, underscores, dots, or non-ASCII characters (support may be incomplete).",
 } satisfies Record<MessageKey, string>;

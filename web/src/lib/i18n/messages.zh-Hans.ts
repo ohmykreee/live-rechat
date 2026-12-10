@@ -783,7 +783,7 @@ export const messages = {
   "validation.amount": "金额不能为负，最高金额不能低于最低金额",
   "validation.param": "请填写参数名称",
   "validation.amountFlow": "最高金额不能低于最低金额",
-  "validation.paramName": "参数名只能用字母、数字、下划线和点。",
+  "validation.paramName": "可以用字母、数字、下划线、点，以及非 ASCII 字符（支持可能不完整）。",
 } as const;
 
 export type MessageKey = keyof typeof messages;
