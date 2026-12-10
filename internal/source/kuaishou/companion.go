@@ -15,6 +15,7 @@ const companionSource = "companion"
 
 const (
 	companionFeedMarker     = "Parse LiveAryaBroadcastMessage msg:"
+	companionActionMarker   = "[magic_effect] Parse msg:"
 	companionCommentMarker  = "[InteractiveMessageModule] handleCommentMsg "
 	companionGiftMarker     = "[InteractiveGiftsModule] onGift GeneralGift "
 	companionBehaviorMarker = "[InteractiveAssistantMessageHostModule] start shifting messages from waiting list to visible list "
@@ -131,6 +132,10 @@ func (s *Source) handleCompanionLine(line string, rt source.Runtime) {
 	}
 	if index := strings.Index(line, companionFeedMarker); index >= 0 {
 		s.handleCompanionFeed(strings.TrimSpace(line[index+len(companionFeedMarker):]), rt)
+		return
+	}
+	if index := strings.Index(line, companionActionMarker); index >= 0 {
+		s.handleCompanionFeed(strings.TrimSpace(line[index+len(companionActionMarker):]), rt)
 		return
 	}
 	if index := strings.Index(line, companionCommentMarker); index >= 0 {

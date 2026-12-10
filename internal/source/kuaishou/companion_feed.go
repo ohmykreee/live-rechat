@@ -39,6 +39,43 @@ func (s *Source) handleCompanionFeed(payload string, rt source.Runtime) {
 	for _, row := range companionFeedRows(feed, "enter_room_feed", "enterRoomFeed") {
 		s.emitCompanionFeedInteraction(row, "enter", rt)
 	}
+	for _, row := range companionFeedRows(feed, "fans_group_join_feed", "fansGroupJoinFeed") {
+		s.emitCompanionFanClubJoin(row, rt)
+	}
+}
+
+// emitCompanionFanClubJoin turns the author-side fan club join signal into a
+// membership event. The signal arrives on its own action feed, not in the
+// regular feed push, and carries no text the app can rely on.
+func (s *Source) emitCompanionFanClubJoin(row map[string]any, rt source.Runtime) {
+	if row == nil {
+		return
+	}
+	user := companionUser(row)
+	if user.ID == "" && user.Name == "" {
+		return
+	}
+	id := companionID(valueAny(row, "id", "behavior_id", "behaviorId"))
+	if id != "" && s.companionDuplicate("fans-group", id) {
+		return
+	}
+	metadata := map[string]any{"companion": true, "companion_log": true}
+	if id != "" {
+		metadata["message_id"] = id
+	}
+	if joinSource := intField(row, "join_source", "joinSource"); joinSource > 0 {
+		metadata["join_source"] = joinSource
+	}
+	if state, ok := toObject(valueAny(row, "user_state", "userState")); ok {
+		if level := intField(state, "fans_group_intimacy_level", "fansGroupIntimacyLevel"); level > 0 {
+			metadata["intimacy_level"] = level
+		}
+	}
+	rt.Emit(domain.Event{
+		Platform: domain.PlatformKuaishou, Source: companionSource, Kind: domain.KindMembership,
+		SourceID: "fans_club", Descriptor: "粉丝团", Action: "加入粉丝团",
+		Role: "粉丝团", User: user, Count: 1, OccurredAt: time.Now(), Metadata: metadata,
+	})
 }
 
 func companionFeedRows(feed map[string]any, keys ...string) []map[string]any {

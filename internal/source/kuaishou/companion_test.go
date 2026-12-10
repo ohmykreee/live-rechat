@@ -141,6 +141,27 @@ func TestCompanionNativeFollowFeedUsesFans(t *testing.T) {
 	}
 }
 
+func TestCompanionNativeFanClubJoin(t *testing.T) {
+	s := testSource()
+	runtime := &fakeRuntime{}
+	line := `18:40:20.361 [I] [34544] [magic_effect] Parse msg:{"fans_group_join_feed":[{"id":"51f4524e-d35f-4353-b1b2-2bf44f1c9c7f","user":{"user_id":"2977936199","user_name":"TurboKre","user_gender":"U"},"device_hash":"qTWXig==","user_state":{"fans_group_intimacy_level":1,"live_fans_group_state":{"intimacy_level":1}},"time":"1796899220256","join_source":2}]}`
+	s.handleCompanionLine(line, runtime)
+	s.handleCompanionLine(line, runtime)
+	if len(runtime.events) != 1 {
+		t.Fatalf("expected one deduplicated fan club join, got %+v", runtime.events)
+	}
+	event := runtime.events[0]
+	if event.Kind != domain.KindMembership || event.SourceID != "fans_club" || event.Action != "加入粉丝团" {
+		t.Fatalf("unexpected fan club event: %+v", event)
+	}
+	if event.User.ID != "2977936199" || event.User.Name != "TurboKre" {
+		t.Fatalf("unexpected fan club user: %+v", event.User)
+	}
+	if event.Metadata["join_source"] != 2 || event.Metadata["intimacy_level"] != 1 {
+		t.Fatalf("unexpected fan club metadata: %+v", event.Metadata)
+	}
+}
+
 func TestCompanionGiftComboDelta(t *testing.T) {
 	s := testSource()
 	runtime := &fakeRuntime{}
