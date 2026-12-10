@@ -440,9 +440,12 @@
     </footer>
   </main>
 
-  <div class="pointer-events-none fixed right-4 top-20 z-50 flex w-[min(92vw,380px)] flex-col gap-2">
+  <!-- Portal overlays (dialogs and selects) use z-50; toasts stay above them so
+       a validation message is readable and clickable while its dialog is open. -->
+  <div class="pointer-events-none fixed right-4 top-20 z-[60] flex w-[min(92vw,380px)] flex-col gap-2">
     {#each toasts as toast (toast.id)}
       <div
+        data-slot="toast"
         class="pointer-events-auto relative flex items-start gap-2.5 overflow-hidden rounded-lg border bg-popover px-3.5 py-3 text-sm text-popover-foreground shadow-lg"
         in:fly={{ y: -20, duration: 200 }}
         out:fade={{ duration: 140 }}

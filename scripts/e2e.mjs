@@ -232,6 +232,30 @@ async function main() {
     await styleSearch.fill('没有这个样式');
     await page.getByText('没有匹配的样式').waitFor({ timeout: 5000 });
     await ruleDialog.locator('[data-slot="select-trigger"]').first().click();
+
+    // Toasts are raised while the dialog stays open, so they must paint above
+    // the dialog overlay instead of being dimmed and blurred behind it.
+    await ruleDialog.getByRole('group', { name: '平台' }).getByRole('button', { name: '哔哩哔哩', exact: true }).click();
+    await ruleDialog.getByRole('group', { name: '消息类型' }).getByRole('button', { name: '礼物打赏', exact: true }).click();
+    await ruleDialog.getByLabel('参数名称').fill('a b');
+    await ruleDialog.getByRole('button', { name: '保存', exact: true }).click();
+    const validationToast = page.locator('[data-slot="toast"]').first();
+    await validationToast.waitFor();
+    const toastLayering = await page.evaluate(() => {
+      const toast = document.querySelector('[data-slot="toast"]');
+      const overlay = document.querySelector('[data-slot="dialog-overlay"]');
+      const rect = toast.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      return {
+        toastZ: Number(getComputedStyle(toast.parentElement).zIndex),
+        overlayZ: Number(getComputedStyle(overlay).zIndex),
+        onTop: Boolean(hit && toast.contains(hit))
+      };
+    });
+    if (!(toastLayering.toastZ > toastLayering.overlayZ) || !toastLayering.onTop) {
+      fail('a toast raised inside a dialog should stay above the dialog overlay.');
+    }
+
     await page.keyboard.press('Escape');
     await ruleDialog.waitFor({ state: 'hidden' });
     const outputText = await page.locator('body').innerText();
