@@ -22,10 +22,10 @@
   type Props = {
     config: AppConfig;
     liveState: StateResponse | null;
-    loginPending: '' | 'bilibili' | 'kuaishou';
+    loginPending: '' | 'bilibili' | 'kuaishou' | 'acfun';
     companionPending: boolean;
     dirty: boolean;
-    onLogin: (platform: 'bilibili' | 'kuaishou') => Promise<void>;
+    onLogin: (platform: 'bilibili' | 'kuaishou' | 'acfun') => Promise<void>;
     onOpenCompanion: () => Promise<void>;
     notify: Notify;
   };
@@ -36,8 +36,10 @@
 
   const bilibiliLoggedIn = $derived(config.sources.bilibili.cookie.trim() !== '');
   const kuaishouLoggedIn = $derived(config.sources.kuaishou.cookie.trim() !== '');
+  const acfunLoggedIn = $derived(config.sources.acfun.cookie.trim() !== '');
   const bilibiliStatus = $derived(platformStatus('bilibili'));
   const kuaishouStatus = $derived(platformStatus('kuaishou'));
+  const acfunStatus = $derived(platformStatus('acfun'));
   const youtubeStatus = $derived(platformStatus('youtube'));
   const twitchStatus = $derived(platformStatus('twitch'));
 
@@ -89,6 +91,11 @@
         <PlatformIcon platform="kuaishou" />
         {t('platform.kuaishou')}
         <span class={cn('size-2 rounded-full', kuaishouStatus.dot)} role="img" aria-label={kuaishouStatus.label} title={kuaishouStatus.label}></span>
+      </TabsTrigger>
+      <TabsTrigger value="acfun" class="flex-none gap-2 px-3">
+        <PlatformIcon platform="acfun" />
+        {t('platform.acfun')}
+        <span class={cn('size-2 rounded-full', acfunStatus.dot)} role="img" aria-label={acfunStatus.label} title={acfunStatus.label}></span>
       </TabsTrigger>
       <TabsTrigger value="youtube" class="flex-none gap-2 px-3">
         <PlatformIcon platform="youtube" />
@@ -313,6 +320,77 @@
             </div>
             <p class="text-xs text-muted-foreground">{t('input.kuaishou.relayUrlHint')} {t('input.kuaishou.relayTokenHint')}</p>
           {/if}
+        </CardContent>
+      </Card>
+    </TabsContent>
+
+    <TabsContent value="acfun">
+      <Card>
+        <CardHeader>
+          <div class="space-y-1">
+            <div class="flex items-center gap-4">
+              <CardTitle>{t('input.acfun.title')}</CardTitle>
+              <Switch bind:checked={config.sources.acfun.enabled} aria-label={t('input.acfun.title')} />
+            </div>
+            <CardDescription>{t('input.acfun.description')}</CardDescription>
+          </div>
+          <CardAction>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!config.sources.acfun.enabled || restarting === 'acfun'}
+              onclick={() => void restart('acfun')}
+            >
+              {#if restarting === 'acfun'}<LoaderCircle class="size-3.5 animate-spin" />{:else}<RefreshCw class="size-3.5" />{/if}
+              {t('common.restartSource')}
+            </Button>
+          </CardAction>
+        </CardHeader>
+        <CardContent class="space-y-5">
+          <div class="space-y-2">
+            <Label>{t('input.acfun.method')}</Label>
+            <div class="grid gap-2 sm:grid-cols-2">
+              {#each [
+                { value: 'anonymous', title: t('input.acfun.methodAnonymous'), hint: t('input.acfun.methodAnonymousHint') },
+                { value: 'login', title: t('input.acfun.methodLogin'), hint: t('input.acfun.methodLoginHint') }
+              ] as method}
+                <button
+                  type="button"
+                  onclick={() => (config.sources.acfun.method = method.value as 'anonymous' | 'login')}
+                  class={cn(
+                    'rounded-lg border bg-transparent px-3 py-2.5 text-left transition-colors',
+                    config.sources.acfun.method === method.value ? 'border-ring bg-accent' : 'hover:bg-muted/50'
+                  )}
+                >
+                  <span class="block text-sm font-medium">{method.title}</span>
+                  <span class="mt-0.5 block text-xs text-muted-foreground">{method.hint}</span>
+                </button>
+              {/each}
+            </div>
+            {#if config.sources.acfun.method === 'login'}
+              <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-2">
+                <Badge variant={acfunLoggedIn ? 'secondary' : 'outline'} class={acfunLoggedIn ? 'text-[var(--success)]' : ''}>
+                  {#if acfunLoggedIn}<Circle class="fill-current" />{:else}<Circle />{/if}
+                  {acfunLoggedIn ? t('common.loggedIn') : t('common.loggedOut')}
+                </Badge>
+                <Button variant="outline" size="sm" disabled={loginPending !== ''} onclick={() => void onLogin('acfun')}>
+                  {#if loginPending === 'acfun'}<LoaderCircle class="size-3.5 animate-spin" />{:else}<LogIn class="size-3.5" />{/if}
+                  {acfunLoggedIn ? t('common.relogin') : t('common.login')}
+                </Button>
+              </div>
+            {/if}
+          </div>
+
+          <div class="space-y-2">
+            <Label for="ac-room">{t('input.acfun.room')}</Label>
+            <Input id="ac-room" bind:value={config.sources.acfun.room} placeholder={t('input.acfun.roomPlaceholder')} />
+            <p class="text-xs text-muted-foreground">{t('input.acfun.roomHint')}</p>
+          </div>
+
+          <div class="flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
+            <TriangleAlert class="mt-0.5 size-4 shrink-0" />
+            <p>{t('input.acfun.loginFallbackHint')}</p>
+          </div>
         </CardContent>
       </Card>
     </TabsContent>

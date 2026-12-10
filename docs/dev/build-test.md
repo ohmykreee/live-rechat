@@ -111,6 +111,21 @@ go test -tags bilibili_liveprobe ./internal/source/bilibili -run TestLiveProbeEv
 
 `BILI_ROOM` 和 `BILI_COOKIE` 可以直接覆盖配置里的值。Cookie 只从环境变量或配置文件读取，不写进测试文件，也不打印。
 
+### AcFun 直连联调探针
+
+`internal/source/acfun/live_probe_test.go` 带 `acfun_liveprobe` 构建标签，常规测试与正式构建都不会编译它。它走正式输入层（`Source.Run`），统计一段时间内实际收到的事件家族，并列出没有出现的事件类型，用来确认某个信号是否真的能解析成事件。
+
+```powershell
+$env:ACFUN_ROOM = "40740702"      # 留空时自动选择当前在线人数最多的直播间
+$env:ACFUN_PROBE_MINUTES = "30"   # 默认 30 分钟；出现全部事件类型时提前结束
+$env:ACFUN_PROBE_METHOD = "anonymous"
+go test -tags acfun_liveprobe ./internal/source/acfun -run TestLiveProbe -v -timeout 40m
+```
+
+- 需要网络和正在开播的房间；匿名方式不需要账号，`login` 方式从 `ACFUN_COOKIE` 读取 Cookie。
+- 日志级别固定为 debug，每个收到的信号都会写一行 `acfun signal`；据此可以区分“平台没推”和“解析没认出来”。
+- 只读取消息，不发弹幕也不送礼。
+
 ### 前端
 
 ```powershell

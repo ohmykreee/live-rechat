@@ -67,6 +67,15 @@ cookie = ""
 relay_url = "ws://127.0.0.1:8888"
 relay_token = ""
 
+[sources.acfun]
+enabled = false
+# anonymous：匿名直连直播间；login：用已登录的 AcFun 账号连接。
+method = "anonymous"
+# 直播间链接或房间号。
+room = ""
+# login 模式使用；在控制台登录 AcFun 后会自动填写。
+cookie = ""
+
 [sources.youtube]
 enabled = false
 # official：YouTube Data API；web：读取 YouTube 网页聊天。

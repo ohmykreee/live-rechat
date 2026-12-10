@@ -152,7 +152,7 @@ export const api = {
     request<{ ok: boolean; port: number }>('/api/server/firewall/fix', {
       method: 'POST'
     }),
-  login: (platform: 'bilibili' | 'kuaishou') =>
+  login: (platform: 'bilibili' | 'kuaishou' | 'acfun') =>
     request<{ ok: boolean }>('/api/browser/login', {
       method: 'POST',
       body: JSON.stringify({ platform })

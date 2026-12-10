@@ -355,3 +355,19 @@ func TestQueuePersistenceRestoresOverlayHistory(t *testing.T) {
 		t.Fatalf("the overlay history should be seeded from the disk queue, got %d", status.Messages)
 	}
 }
+
+func TestCatalogPlatformsTrackAcFun(t *testing.T) {
+	before := config.Default()
+	if slices.Contains(catalogPlatforms(before), domain.PlatformAcFun) {
+		t.Fatal("a disabled AcFun source must not be a catalog platform")
+	}
+
+	after := config.Default()
+	after.Sources.AcFun.Enabled = true
+	if !slices.Contains(catalogPlatforms(after), domain.PlatformAcFun) {
+		t.Fatal("an enabled AcFun source must be a catalog platform")
+	}
+	if added := newlyEnabledCatalogPlatforms(before, after); !slices.Contains(added, domain.PlatformAcFun) {
+		t.Fatal("enabling AcFun must arm one catalog fetch")
+	}
+}

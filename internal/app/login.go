@@ -51,6 +51,10 @@ func (a *App) CaptureLogin(ctx context.Context, platform string) error {
 		loginURL = "https://passport.kuaishou.com/pc/account/login"
 		domains = []string{"kuaishou.com"}
 		required = []string{"passToken", "kuaishou.web.cp.api_st", "kuaishou.web.cp.api_ph"}
+	case "acfun":
+		loginURL = "https://www.acfun.cn/login/"
+		domains = []string{"acfun.cn"}
+		required = []string{"acPasstoken", "auth_key"}
 	default:
 		return fmt.Errorf("unsupported login platform")
 	}
@@ -82,6 +86,8 @@ func (a *App) CaptureLogin(ctx context.Context, platform string) error {
 	defer a.mu.Unlock()
 	if platform == "bilibili" {
 		a.cfg.Sources.Bilibili.Cookie = cookie
+	} else if platform == "acfun" {
+		a.cfg.Sources.AcFun.Cookie = cookie
 	} else {
 		a.cfg.Sources.Kuaishou.Cookie = cookie
 	}

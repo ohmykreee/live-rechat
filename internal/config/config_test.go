@@ -67,6 +67,13 @@ func TestValidation(t *testing.T) {
 		{"bilibili method", func(c *Config) { c.Sources.Bilibili.Enabled = true; c.Sources.Bilibili.Method = "invalid" }, "Bilibili method"},
 		{"bilibili method while disabled", func(c *Config) { c.Sources.Bilibili.Enabled = false; c.Sources.Bilibili.Method = "invalid" }, "Bilibili method"},
 		{"kuaishou method while disabled", func(c *Config) { c.Sources.Kuaishou.Enabled = false; c.Sources.Kuaishou.Method = "invalid" }, "Kuaishou method"},
+		{"acfun method while disabled", func(c *Config) { c.Sources.AcFun.Enabled = false; c.Sources.AcFun.Method = "invalid" }, "AcFun method"},
+		{"acfun room", func(c *Config) { c.Sources.AcFun.Enabled = true }, "AcFun"},
+		{"acfun login without cookie", func(c *Config) {
+			c.Sources.AcFun.Enabled = true
+			c.Sources.AcFun.Method = "login"
+			c.Sources.AcFun.Room = "40740702"
+		}, "log in to AcFun"},
 		{"youtube method while disabled", func(c *Config) { c.Sources.YouTube.Enabled = false; c.Sources.YouTube.Method = "invalid" }, "YouTube method"},
 		{"twitch method while disabled", func(c *Config) { c.Sources.Twitch.Enabled = false; c.Sources.Twitch.Method = "invalid" }, "Twitch method"},
 		{"kuaishou relay", func(c *Config) {

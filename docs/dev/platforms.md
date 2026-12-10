@@ -103,6 +103,66 @@
 
 快手的登录接口保留，控制台在“直连直播间”方式下显示登录状态和登录按钮；直播伴侣和转发服务不显示登录入口。登录接口使用独立临时资料目录，检测到 `passToken` 或快手网页登录 Cookie 后才保存。
 
+## AcFun
+
+### 共同行为
+
+1. 两种方式（`method = "anonymous"` 与 `method = "login"`）使用同一条直播连接，只是换取房间凭证的身份不同；登录方式需要配置 Cookie。
+2. 房间输入接受房间号或 `https://live.acfun.cn/live/<主播 uid>` 链接，取出的都是**主播 uid**，也就是房间接口的 `authorId`；A 站直播间没有短号跳转。
+
+### 连接链路
+
+1. `GET https://live.acfun.cn/` 读取 `_did` Cookie；配置的 Cookie 里已有 `_did` 时直接使用。
+2. 匿名：`POST https://id.app.acfun.cn/rest/app/visitor/login`（表单 `sid=acfun.api.visitor`）返回 `userId`、`acSecurity`、`acfun.api.visitor_st`。登录：`POST https://id.app.acfun.cn/rest/web/token/get`（表单 `sid=acfun.midground.api`，带账号 Cookie）返回 `userId`、`ssecurity`、`acfun.midground.api_st`。
+3. `acSecurity` / `ssecurity` 是 base64 的 16 字节 AES 密钥；`*_st` 是服务令牌，**作为字符串原样使用，不要 base64 解码**。
+4. `POST https://api.kuaishouzt.com/rest/zt/live/web/startPlay`，query 带 `subBiz=mainApp&kpn=ACFUN_APP&kpf=PC_WEB&userId=&did=&<令牌参数名>=<令牌>`，表单 `authorId=<主播 uid>&pullStreamType=FLV`，`Referer` 必须是 `https://live.acfun.cn/live/<主播 uid>`。返回 `liveId`、`availableTickets`、`enterRoomAttach`。匿名与登录的令牌参数名分别是 `acfun.api.visitor_st` 与 `acfun.midground.api_st`，用错会被拒绝。
+5. `result` 为 `1` 表示成功；`129004` 未开播、`129015` 账号受限、`380205` 需要付费门票、`-401` 会话不匹配。
+
+### 帧格式
+
+1. 前缀 12 字节：`AB CD 00 01`、header 长度、payload 长度，均为大端；随后是**不加密**的 protobuf `PacketHeader`，再是 payload。
+2. payload 长度包含 16 字节 IV；加密时 `payload = IV ‖ AES-128-CBC(PKCS#7 明文)`。
+3. 密钥按 `PacketHeader.encryptionMode` 选择，不能按消息名判断：`1`（service token）用 `acSecurity` / `ssecurity`，`2`（session key）用注册响应里的 `sessKey`。**`Basic.Register` 的响应仍然用模式 `1`**。
+4. `PacketHeader.decodedPayloadLen` 是明文长度，可用于校验。
+
+### 会话顺序
+
+1. 连接 `wss://klink-newproduct-ws{3,2,1}.kwaizt.com/`（备用 `*.kuaishouzt.com`），地址不带任何参数。首帧直接发 `Basic.Register`；`Basic.Handshake` 只用于 TCP 变体。
+2. 注册响应给出 16 字节 `sessKey`、`instanceId` 和由服务端分配的 `appId`，后续帧沿用。
+3. 依次发送 `Basic.KeepAlive` 和 `Global.ZtLiveInteractive.CsCmd`（`ZtLiveCsCmd{cmdType="ZtLiveCsEnterRoom", ticket, liveId, payload=ZtLiveCsEnterRoom{enterRoomAttach}}`）。
+4. 收到 `ZtLiveCsEnterRoomAck` 后按其中的 `heartbeatIntervalMs`（缺省 10000，限制在 2–60 秒）发送 `ZtLiveCsHeartbeat`；每第 5 次心跳额外发一次 `Basic.KeepAlive`。
+5. 每条 `Push.ZtLiveInteractive.Message` 都要回一条空的同名命令，`PacketHeader.seqId` 用收到帧的序号。
+6. `ZtLiveScMessage.compressionType == 2` 时 payload 是 gzip，解压后再解析 `messageType`。
+7. `ZtLiveScTicketInvalid` 换下一个 ticket 并重新进房；`ZtLiveScStatusChanged` 的 `1`（已下播）和 `4`（被封禁）结束连接等待重连；`Basic.Unregister` 与错误码 `10018`、`10026` 同样结束连接。
+
+### 事件映射
+
+| 信号 | 事件 |
+|---|---|
+| `CommonActionSignalComment` | 弹幕，`source_id = chat` |
+| `CommonActionSignalRichText` | 富文本弹幕，合并文字片段后同样记为 `chat` |
+| `CommonActionSignalGift` | 礼物，`source_id` 为礼物 ID |
+| `AcfunActionSignalThrowBanana` | 香蕉（免费礼物），复用目录里礼物 ID `1` |
+| `CommonActionSignalLike` / `UserFollowAuthor` / `UserShareLive` | 点赞、关注、分享 |
+| `AcfunActionSignalJoinClub` | 粉丝团 |
+| `CommonActionSignalUserEnterRoom` | 进场；佩戴粉丝牌时用 `enter:fan`，否则 `enter:normal` |
+| `CommonStateSignalDisplayInfo` | 房间统计，`watchingCount` 作为观看人数 |
+
+- 礼物推送携带的是连击的**累计数量**（`batchSize × comboCount`），按 `comboKey` 只取增量，避免连击重复计入。`rank` 是千分之一 AC 币。
+- 用户身份只有 `ZtLiveUserIdentity.managerType`（房管）和 `badge`（JSON，含 `medalInfo.clubName` / `level`）两处；没有等级字段。
+- `CommonStateSignalRecentComment` 是进房时补发的历史弹幕，重连会重复，因此不生成消息；`CommonStateSignalTopUsers` 是礼物榜，不是在场名单。
+- A 站没有付费置顶一类的功能，适配器不会伪造。
+
+### 礼物目录
+
+- 礼物名称、价格和图标来自 `POST https://api.kuaishouzt.com/rest/zt/live/web/gift/list`，与该直播间绑定；每个连接重新获取，按礼物 ID 合并写入 SQLite。
+- `giftPrice` 单位是 AC 币，按 **10 AC 币 = 1 元**折算；`payWalletType = 2` 是免费礼物（香蕉），金额为 0。
+- 首次出现但目录里没有的礼物会触发一次补充获取；仍查不到时保留礼物 ID 作为 `source_id`，名称留空由样式的默认模板兜底。
+
+### 测试边界
+
+`go test ./internal/source/acfun/` 覆盖帧编解码、密钥选择、信号解析、礼物换算和房间地址解析，均为离线用例。真实直播间需要联网与正在开播的房间，只能手工联调。
+
 ## YouTube
 
 ### 官方方式（`method = "official"`）

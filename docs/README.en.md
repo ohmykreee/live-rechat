@@ -6,7 +6,7 @@
 
 <div align="center">
   <p><strong>Live interaction aggregation and redistribution</strong></p>
-  <p><em>ReChat · local live interaction aggregation for Bilibili, Kuaishou, YouTube and Twitch</em></p>
+  <p><em>ReChat · local live interaction aggregation for Bilibili, Kuaishou, AcFun, YouTube and Twitch</em></p>
 
   <p>
     <a href="https://github.com/ohmykreee/live-rechat/actions/workflows/build.yml"><img src="https://github.com/ohmykreee/live-rechat/actions/workflows/build.yml/badge.svg" alt="Build"></a>
@@ -19,7 +19,7 @@
 
 ---
 
-ReChat is for **aggregating and redistributing live interactions across platforms**: it gathers messages from Bilibili, Kuaishou, YouTube and Twitch, then delivers them to OBS, VRChat, a Coyote device, or your own service.
+ReChat is for **aggregating and redistributing live interactions across platforms**: it gathers messages from Bilibili, Kuaishou, AcFun, YouTube and Twitch, then delivers them to OBS, VRChat, a Coyote device, or your own service.
 
 The program runs on your computer, and its settings stay there too. After you double-click to start it, open the console at the address shown in the window.
 
@@ -29,7 +29,7 @@ ReChat first receives live interactions from different platforms, unifies their 
 
 | Aggregation | Unified processing | Redistribution |
 |---|---|---|
-| Bilibili, Kuaishou, YouTube, Twitch | Message types, names, colors, templates and rules | Web overlay, VRChat, Coyote, Webhook |
+| Bilibili, Kuaishou, AcFun, YouTube, Twitch | Message types, names, colors, templates and rules | Web overlay, VRChat, Coyote, Webhook |
 
 It can aggregate comments, gifts, likes, memberships, entries and presence information; what you actually get depends on the platform and the connection method. The four redistribution methods are independent and can be enabled at the same time.
 
@@ -41,7 +41,7 @@ It can aggregate comments, gifts, likes, memberships, entries and presence infor
 - The program fetches the gift list as needed and fills in names and colors automatically. Gifts with the same name but different IDs are kept separately; when a limited-time gift is delisted, its style is not deleted and its ID is not changed.
 - Edits only affect messages received afterwards. History is cleared on restart; styles are kept.
 
-Rules for all four outputs share the same amount handling: Bilibili gold seeds and Kuaishou Kuaibi coins are converted to yuan, paid pins use their original price, and YouTube Super Chat uses the currency amount returned by the platform; Twitch Bits are not converted to money. Enter 0 for no limit.
+Rules for all four outputs share the same amount handling: Bilibili gold seeds, Kuaishou Kuaibi coins and AcFun AC coins are converted to yuan, paid pins use their original price, and YouTube Super Chat uses the currency amount returned by the platform; Twitch Bits are not converted to money. Enter 0 for no limit.
 
 ### Four ways to redistribute
 
@@ -133,6 +133,14 @@ Choose one connection method per platform; turn a platform off when you do not n
 - **Relay service**: receives messages forwarded by other comment tools; enter a `ws://` or `wss://` address, and an access token if the service requires authentication. Supports the BarrageGrab-compatible format; what you get depends on the forwarding program.
 - **Direct room connection**: enter the live room link, share link or Kuaishou ID to receive comments, gifts, likes and shares, and show presence and viewer information. When the usual connection is unavailable, it tries a fallback method automatically.
 - If the direct connection runs into access restrictions, log in again or switch networks; if the platform reports risk control, you can also switch to Live Companion or the relay service.
+
+### AcFun
+
+Both methods connect straight to the room and receive chat, gifts, interactions, fan-club joins and entries, plus the viewer count.
+
+- **Anonymous**: no account needed. Enter a room link or a room number.
+- **Logged in**: click "Log in", finish signing in to AcFun in the window that opens, then connect. Everything else matches the anonymous method.
+- AcFun has no paid pin. Large gifts and entries arrive at the platform's own pace.
 
 ### YouTube
 
@@ -279,6 +287,7 @@ Access logs record the request method, path, status, duration, direct connection
 ## Known limitations
 
 - Kuaishou direct connection may be temporarily unavailable because of platform risk control or web changes. You can log in again, switch networks, or use Live Companion or the relay service.
+- AcFun uses the web connection, so a site change can make it temporarily unavailable; the console shows the reason and retries automatically. Use the anonymous method when you have no account.
 - Kuaishou Live Companion reads only interactions added after connecting; if the companion is not open, not signed in, or its data is unreadable, there are no messages. Injection depends on the companion version and may be detected by the platform; if it cannot connect after an update, turn injection off and try again.
 - The Bilibili official identity code has no viewer count, and entry messages are rate-limited by the platform; the identity code is sent to the signing service you enter.
 - The YouTube official method uses 5 quota units per read, 10,000 per day by default, which may run out during a long stream; Google does not provide a remaining-quota query. The API key can read public chat only; members-only chat is not supported yet. The web method needs no key but depends on the YouTube web page; when the channel is not live there are no messages, and it provides no viewer count.
@@ -307,6 +316,8 @@ To update, quit the program and replace the executable with the new version, kee
 | LAN devices time out | Check the listen address, port and firewall inbound rules, and make sure the device is on the same network as the computer |
 | No login window appears, or login information cannot be read | Set the path to Chrome or Edge, then click Log in and finish the sign-in; Firefox and browsers derived from it are not supported |
 | Kuaishou direct connection reports risk control or not live | Log in again, switch networks, or use Live Companion or the relay service; it retries automatically when the streamer is not live |
+| AcFun connects but shows no messages, or keeps reconnecting | Make sure the stream has started; if the anonymous method still fails, use the logged-in method or try again later |
+| AcFun cannot read the room address | Paste the room link, or enter the room number |
 | Kuaishou Live Companion has no messages | Make sure you are signed in and on the live page, and keep the window open; click "Open Live Companion" again and wait for the connection status to show "Connected" |
 | Bilibili official identity code fails to connect | Make sure the identity code is valid and the stream has started, and check that the signing service is reachable |
 | YouTube reports the quota is used up | Try again after midnight Pacific Time, raise the quota in Google Cloud, or switch to the web method |

@@ -31,6 +31,7 @@ source.Manager
 | `internal/source` | `Source` 接口、按配置启停、断线重连与状态 |
 | `internal/source/bilibili` | 哔哩哔哩直连与官方身份码、协议解析、礼物目录 |
 | `internal/source/kuaishou` | 快手直连、直播伴侣、转发服务、礼物目录 |
+| `internal/source/acfun` | AcFun 直连（匿名 / 登录）、礼物目录 |
 | `internal/source/youtube` | YouTube 官方 Data API 与网页聊天、continuation 编码 |
 | `internal/source/twitch` | Twitch EventSub、IRC、令牌校验与续期 |
 | `internal/source/demo` | 仅用于开发和端到端测试的演示输入 |

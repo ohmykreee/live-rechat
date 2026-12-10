@@ -27,7 +27,7 @@
 | POST | `/api/undo` | 撤销最近一次样式写入，需要 5 秒内签发的 token |
 | PATCH | `/api/mappings/{id}` | 修改名称、颜色和消息模板 |
 | DELETE | `/api/mappings/{id}` | 删除样式；之后收到同类事件会重新生成 |
-| POST | `/api/sources/{id}/restart` | 重启一个输入层（`bilibili`、`kuaishou`、`youtube`、`twitch`、`demo`） |
+| POST | `/api/sources/{id}/restart` | 重启一个输入层（`bilibili`、`kuaishou`、`acfun`、`youtube`、`twitch`、`demo`） |
 | POST | `/api/sources/kuaishou/companion/open` | 启动已安装的快手直播伴侣；已运行时直接返回 |
 | POST | `/api/consumers/osc/test` | 按已保存规则发送一次 OSC 测试 |
 | GET | `/api/consumers/dglab/pairing` | 郊狼配对 ID 与可用局域网地址 |
@@ -149,7 +149,7 @@
 - 醒目消息由网页消费层按 `consumers.web.highlight.rules` 匹配，和 OSC 规则使用同一套字段；匹配不经过 `consumers.web.filters`，命中后进入右侧列表，左侧弹幕流仍按过滤条件决定是否显示。
 - 网页消费层关闭时仍可连接并收到 `config`（`enabled: false`），但不推送新消息和在场变化；弹幕层显示关闭提示。
 - 过滤条件只决定左侧弹幕流显示哪些消息，不影响醒目区、OSC 和 Webhook。
-- `presence` 中的平台统计按哔哩哔哩、快手顺序排列；在场人员按最近出现时间倒序，受 `present_limit` 限制。`present` 是跨平台合并后的人员列表。
+- `presence` 中的平台统计按哔哩哔哩、快手、AcFun 顺序排列；在场人员按最近出现时间倒序，受 `present_limit` 限制。`present` 是跨平台合并后的人员列表。
 - 服务端不做消息压缩和分片扩展；新增帧仍应保持单条 JSON，避免依赖浏览器的特殊能力。
 
 ### 郊狼端点

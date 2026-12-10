@@ -121,6 +121,7 @@ type StorageConfig struct {
 type SourcesConfig struct {
 	Bilibili BilibiliConfig `toml:"bilibili" json:"bilibili"`
 	Kuaishou KuaishouConfig `toml:"kuaishou" json:"kuaishou"`
+	AcFun    AcFunConfig    `toml:"acfun" json:"acfun"`
 	YouTube  YouTubeConfig  `toml:"youtube" json:"youtube"`
 	Twitch   TwitchConfig   `toml:"twitch" json:"twitch"`
 	Demo     DemoConfig     `toml:"demo" json:"demo"`
@@ -146,6 +147,17 @@ type KuaishouConfig struct {
 	Cookie     string `toml:"cookie" json:"cookie"`
 	RelayURL   string `toml:"relay_url" json:"relay_url"`
 	RelayToken string `toml:"relay_token" json:"relay_token"`
+}
+
+// AcFunConfig holds one AcFun live connection method. Both methods read the
+// same room feed; they differ in the identity used to obtain the room ticket.
+type AcFunConfig struct {
+	Enabled bool   `toml:"enabled" json:"enabled"`
+	Method  string `toml:"method" json:"method"` // anonymous | login
+	// Room accepts a live room link or a room number.
+	Room string `toml:"room" json:"room"`
+	// Cookie is only read in login mode and holds the AcFun web session.
+	Cookie string `toml:"cookie" json:"cookie"`
 }
 
 // YouTubeConfig holds one YouTube connection method. Official uses the Data API
@@ -445,6 +457,9 @@ func Default() Config {
 			Kuaishou: KuaishouConfig{
 				Method:   "web",
 				RelayURL: "ws://127.0.0.1:8888",
+			},
+			AcFun: AcFunConfig{
+				Method: "anonymous",
 			},
 			YouTube: YouTubeConfig{
 				Method:         "official",
@@ -902,6 +917,11 @@ func normalize(cfg *Config) {
 	if cfg.Sources.Kuaishou.RelayURL == "" {
 		cfg.Sources.Kuaishou.RelayURL = "ws://127.0.0.1:8888"
 	}
+	if cfg.Sources.AcFun.Method == "" {
+		cfg.Sources.AcFun.Method = "anonymous"
+	}
+	cfg.Sources.AcFun.Room = strings.TrimSpace(cfg.Sources.AcFun.Room)
+	cfg.Sources.AcFun.Cookie = strings.TrimSpace(cfg.Sources.AcFun.Cookie)
 	if cfg.Sources.YouTube.Method == "" {
 		cfg.Sources.YouTube.Method = "official"
 	}
@@ -1288,6 +1308,18 @@ func (c Config) Validate() error {
 			}
 		}
 	}
+	acfun := c.Sources.AcFun
+	if acfun.Method != "anonymous" && acfun.Method != "login" {
+		problems = append(problems, "set the AcFun method to anonymous or login")
+	}
+	if acfun.Enabled {
+		if strings.TrimSpace(acfun.Room) == "" {
+			problems = append(problems, "enter a room link or room number before enabling AcFun")
+		}
+		if acfun.Method == "login" && strings.TrimSpace(acfun.Cookie) == "" {
+			problems = append(problems, "log in to AcFun before enabling the login method")
+		}
+	}
 	youtube := c.Sources.YouTube
 	if youtube.PollIntervalMS < 1000 || youtube.PollIntervalMS > 60000 {
 		problems = append(problems, "the YouTube polling interval must be between 1000 and 60000 ms")
@@ -1607,6 +1639,9 @@ func (c Config) Redacted() Config {
 	}
 	if copy.Sources.Kuaishou.RelayToken != "" {
 		copy.Sources.Kuaishou.RelayToken = "configured"
+	}
+	if copy.Sources.AcFun.Cookie != "" {
+		copy.Sources.AcFun.Cookie = "configured"
 	}
 	if copy.Sources.YouTube.APIKey != "" {
 		copy.Sources.YouTube.APIKey = "configured"

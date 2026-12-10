@@ -54,7 +54,7 @@
   let loadError = $state('');
   let saving = $state(false);
   let restartRequired = $state<string[]>([]);
-  let loginPending = $state<'' | 'bilibili' | 'kuaishou'>('');
+  let loginPending = $state<'' | 'bilibili' | 'kuaishou' | 'acfun'>('');
   let companionPending = $state(false);
   let toasts = $state<Toast[]>([]);
   let toastSeq = 0;
@@ -244,7 +244,7 @@
     void pollState();
   }
 
-  async function login(platform: 'bilibili' | 'kuaishou'): Promise<void> {
+  async function login(platform: 'bilibili' | 'kuaishou' | 'acfun'): Promise<void> {
     if (loginPending) return;
     loginPending = platform;
     notify('info', t('toast.loginPending'));

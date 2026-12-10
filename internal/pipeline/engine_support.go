@@ -326,6 +326,8 @@ func platformColor(platform string) string {
 		return "#7DCBFF"
 	case domain.PlatformKuaishou:
 		return "#FFC857"
+	case domain.PlatformAcFun:
+		return "#FF6B35"
 	case domain.PlatformYouTube:
 		return "#FF6B6B"
 	case domain.PlatformTwitch:

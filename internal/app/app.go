@@ -22,6 +22,7 @@ import (
 	"github.com/ohmykreee/live-rechat/internal/logging"
 	"github.com/ohmykreee/live-rechat/internal/pipeline"
 	"github.com/ohmykreee/live-rechat/internal/source"
+	"github.com/ohmykreee/live-rechat/internal/source/acfun"
 	"github.com/ohmykreee/live-rechat/internal/source/bilibili"
 	"github.com/ohmykreee/live-rechat/internal/source/demo"
 	"github.com/ohmykreee/live-rechat/internal/source/kuaishou"
@@ -168,6 +169,9 @@ func catalogPlatforms(cfg config.Config) []string {
 	}
 	if cfg.Sources.Kuaishou.Enabled && (cfg.Sources.Kuaishou.Method == "web" || cfg.Sources.Kuaishou.Method == "companion") {
 		out = append(out, domain.PlatformKuaishou)
+	}
+	if cfg.Sources.AcFun.Enabled {
+		out = append(out, domain.PlatformAcFun)
 	}
 	return out
 }
@@ -403,6 +407,20 @@ func (a *App) sourceSpecs(cfg config.Config) []source.Spec {
 			},
 		})
 	}
+	if cfg.Sources.AcFun.Enabled {
+		acCfg := acfun.Config{
+			Method: cfg.Sources.AcFun.Method,
+			Room:   cfg.Sources.AcFun.Room,
+			Cookie: cfg.Sources.AcFun.Cookie,
+		}
+		specs = append(specs, source.Spec{
+			ID:          "acfun",
+			Fingerprint: fingerprint(acCfg, cfg.Sources.AcFun.Enabled),
+			Build: func() (source.Source, error) {
+				return acfun.New(acCfg, a.logger), nil
+			},
+		})
+	}
 	if cfg.Sources.YouTube.Enabled {
 		youtubeCfg := youtube.Config{
 			Method:         cfg.Sources.YouTube.Method,
@@ -566,6 +584,7 @@ func (a *App) SourceStatuses() []source.Status {
 	out := []source.Status{
 		build("bilibili", domain.PlatformBilibili, cfg.Sources.Bilibili.Method, cfg.Sources.Bilibili.Enabled),
 		build("kuaishou", domain.PlatformKuaishou, cfg.Sources.Kuaishou.Method, cfg.Sources.Kuaishou.Enabled),
+		build("acfun", domain.PlatformAcFun, cfg.Sources.AcFun.Method, cfg.Sources.AcFun.Enabled),
 		build("youtube", domain.PlatformYouTube, cfg.Sources.YouTube.Method, cfg.Sources.YouTube.Enabled),
 		build("twitch", domain.PlatformTwitch, cfg.Sources.Twitch.Method, cfg.Sources.Twitch.Enabled),
 		build("demo", domain.PlatformDemo, "demo", cfg.Sources.Demo.Enabled),
@@ -573,9 +592,10 @@ func (a *App) SourceStatuses() []source.Status {
 	order := map[string]int{
 		domain.PlatformBilibili: 0,
 		domain.PlatformKuaishou: 1,
-		domain.PlatformYouTube:  2,
-		domain.PlatformTwitch:   3,
-		domain.PlatformDemo:     4,
+		domain.PlatformAcFun:    2,
+		domain.PlatformYouTube:  3,
+		domain.PlatformTwitch:   4,
+		domain.PlatformDemo:     5,
 	}
 	sort.SliceStable(out, func(i, j int) bool { return order[out[i].Platform] < order[out[j].Platform] })
 	return out

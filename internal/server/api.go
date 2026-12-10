@@ -579,7 +579,7 @@ func (s *Server) handleBrowserLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body.Platform = strings.TrimSpace(body.Platform)
-	if body.Platform != "bilibili" && body.Platform != "kuaishou" {
+	if body.Platform != "bilibili" && body.Platform != "kuaishou" && body.Platform != "acfun" {
 		writeError(w, http.StatusBadRequest, "invalid_platform", "select a platform to log in to")
 		return
 	}

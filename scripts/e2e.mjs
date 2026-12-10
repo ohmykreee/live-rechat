@@ -219,7 +219,7 @@ async function main() {
     await ruleDialog.waitFor();
     await ruleDialog.getByRole('group', { name: '消息类型' }).getByRole('button', { name: '弹幕', exact: true }).click();
     await ruleDialog.getByLabel('内容正则').waitFor();
-    for (const platform of ['哔哩哔哩', '快手', 'YouTube', 'Twitch']) {
+    for (const platform of ['哔哩哔哩', '快手', 'AcFun', 'YouTube', 'Twitch']) {
       await ruleDialog.getByRole('group', { name: '平台' }).getByRole('button', { name: platform, exact: true }).click();
     }
     await ruleDialog.getByText('至少选择一个平台。').waitFor();
