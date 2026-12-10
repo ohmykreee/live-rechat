@@ -76,7 +76,7 @@
 1. 日志位于 `%APPDATA%\KwaiLive\logs\`：优先读取伴侣原生的 `YYYY-MM-DD HH-MM-SS.txt`，选择最新的一个文件；找不到时回退到旧版的 `electron-frontend-*.log`。
 2. 启动时定位到文件末尾，只处理连接之后新增的完整行；伴侣重启产生新文件、文件被截断时会从新文件继续。没有日志时提示先打开并登录直播伴侣，由输入层自动重试。
 3. 原生日志中识别 `Parse LiveAryaBroadcastMessage msg:` 后的 JSON，读取 `comment_feeds`、`gift_feeds`、`like_feeds`、`share_feeds`、`follow_author_feed` 和 `enter_room_feed`；`[magic_effect] Parse msg:` 后的 JSON 读取 `fans_group_join_feed`（加入粉丝团走这条动作信号，不在常规 feed 推送里）；旧版前端日志仍识别 `[InteractiveMessageModule] handleCommentMsg`、`[InteractiveGiftsModule] onGift GeneralGift` 和 `[InteractiveAssistantMessageHostModule] start shifting messages from waiting list to visible list` 三类记录。
-4. 评论记录直接映射为弹幕；礼物按 `merge_key` / `mergeKey` 的累计数量计算增量，并用记录 ID 去重；点赞、分享、关注、粉丝团加入和进场分别映射为对应事件。关注行的关注者在 `fans`，旧版日志放在 `user`，两种都读取；进场、点赞、分享的用户对象仍为 `user`。粉丝团加入按记录 ID 去重，`join_source` 和粉丝团亲密等级放在 `Metadata` 里。日志不提供在线人数，适配器不会伪造。
+4. 评论记录直接映射为弹幕；礼物按 `merge_key` / `mergeKey` 的累计数量计算增量，并用记录 ID 去重；点赞、分享、关注、粉丝团加入和进场分别映射为对应事件。关注行的关注者在 `fans`，旧版日志放在 `user`，两种都读取；进场、点赞、分享的用户对象仍为 `user`。粉丝团加入按记录 ID 去重，`join_source` 和粉丝团亲密等级放在 `Metadata` 里。进场按 `sender_state` 里的粉丝团亲密度字段或 `fansGroup` 标签段区分：带粉丝团标记的记为 `enter:fans`，其 `Metadata` 带 `intimacy_level`；没有标记的仍为 `enter:normal`，标记缺失时按普通进场处理。日志不提供在线人数，适配器不会伪造。
 
 **注入方式（`inject = true`）**
 

@@ -162,6 +162,28 @@ func TestCompanionNativeFanClubJoin(t *testing.T) {
 	}
 }
 
+func TestCompanionNativeFanClubEnter(t *testing.T) {
+	s := testSource()
+	runtime := &fakeRuntime{}
+	normal := `18:39:25.401 [I] [1] [magic_effect] Parse LiveAryaBroadcastMessage msg:{"enter_room_feed":[{"id":"enter-2977936199-a","user":{"user_id":"2977936199","user_name":"TurboKre"},"time":"1796899164300","sender_state":{"wealth_grade":1,"user_crowd_tag":[3,2,7,103,101,102]}}]}`
+	fan := `18:40:38.394 [I] [1] [magic_effect] Parse LiveAryaBroadcastMessage msg:{"enter_room_feed":[{"id":"enter-2977936199-b","user":{"user_id":"2977936199","user_name":"TurboKre"},"time":"1796899237018","sender_state":{"fans_group_intimacy_level":1,"live_fans_group_state":{"intimacy_level":1},"wealth_grade":1,"user_state_segment":[{"segment_name":"wealthGrade"},{"segment_name":"fansGroup"}],"user_crowd_tag":[3,2,7,6,103,101,102]}}]}`
+	s.handleCompanionLine(normal, runtime)
+	s.handleCompanionLine(fan, runtime)
+	if len(runtime.events) != 2 {
+		t.Fatalf("expected two enter events, got %+v", runtime.events)
+	}
+	if runtime.events[0].SourceID != "enter:normal" || runtime.events[0].Role != "" {
+		t.Fatalf("unexpected normal enter: %+v", runtime.events[0])
+	}
+	fanEvent := runtime.events[1]
+	if fanEvent.Kind != domain.KindEnter || fanEvent.SourceID != "enter:fans" || fanEvent.Role != "粉丝团" {
+		t.Fatalf("unexpected fan enter: %+v", fanEvent)
+	}
+	if fanEvent.Metadata["intimacy_level"] != 1 {
+		t.Fatalf("unexpected fan enter metadata: %+v", fanEvent.Metadata)
+	}
+}
+
 func TestCompanionGiftComboDelta(t *testing.T) {
 	s := testSource()
 	runtime := &fakeRuntime{}

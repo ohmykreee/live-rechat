@@ -145,10 +145,56 @@ func (s *Source) emitCompanionFeedInteraction(row map[string]any, kind string, r
 			User: user, Count: count, OccurredAt: now, Metadata: metadata,
 		})
 	case "enter":
+		sourceID, descriptor := "enter:normal", "观众"
+		role := ""
+		if fanClub, level := companionFanClubState(row); fanClub {
+			sourceID, descriptor, role = "enter:fans", "粉丝团", "粉丝团"
+			if level > 0 {
+				metadata["intimacy_level"] = level
+			}
+		}
 		rt.Emit(domain.Event{
 			Platform: domain.PlatformKuaishou, Source: companionSource, Kind: domain.KindEnter,
-			SourceID: "enter:normal", Descriptor: "观众", Action: "进入直播间",
+			SourceID: sourceID, Descriptor: descriptor, Action: "进入直播间", Role: role,
 			User: user, Count: count, OccurredAt: now, Metadata: metadata,
 		})
 	}
+}
+
+// companionFanClubState reports whether the sender carries the fan club badge
+// and its intimacy level. Enter rows keep the badge in sender_state, either as
+// the intimacy level fields or as a fansGroup segment.
+func companionFanClubState(row map[string]any) (bool, int) {
+	state, ok := toObject(valueAny(row, "sender_state", "senderState"))
+	if !ok {
+		state, ok = toObject(valueAny(row, "user_state", "userState"))
+	}
+	if !ok {
+		return false, 0
+	}
+	level := intField(state, "fans_group_intimacy_level", "fansGroupIntimacyLevel")
+	if level <= 0 {
+		if live, ok := toObject(valueAny(state, "live_fans_group_state", "liveFansGroupState")); ok {
+			level = intField(live, "intimacy_level", "intimacyLevel")
+		}
+	}
+	if level > 0 {
+		return true, level
+	}
+	for _, key := range []string{
+		"user_state_segment", "userStateSegment",
+		"user_state_segment_for_author", "userStateSegmentForAuthor",
+	} {
+		segments, _ := valueAny(state, key).([]any)
+		for _, segment := range segments {
+			object, ok := toObject(segment)
+			if !ok {
+				continue
+			}
+			if stringField(object, "segment_name", "segmentName") == "fansGroup" {
+				return true, 0
+			}
+		}
+	}
+	return false, 0
 }
