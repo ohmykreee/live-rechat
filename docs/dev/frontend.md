@@ -37,6 +37,8 @@
 
 `pnpm build` 依次构建两个入口：控制台使用 `vite.config.ts`，输出 `web/dist/index.html`、`web/dist/assets` 和 `web/dist/favicon.svg`；弹幕层使用 `vite.overlay.config.ts`，以 `/overlay/` 为 base 输出 `web/dist/overlay/`。弹幕层页面只加载自己的组件，不会加载配置页代码；它引用的脚本、样式和图标都在 `/overlay/assets` 与 `/overlay/favicon.svg`，WebSocket 使用 `/overlay/ws`。
 
+控制台构建把体积较大的第三方部分拆成独立 chunk：二维码、拼音、假名、虚拟滚动、四种语言字典，以及 UI 组件的依赖（`@floating-ui`、`tailwind-variants` / `tailwind-merge`、`svelte-toolbelt` / `runed` / `tabbable` 等）。入口保留页面、Svelte runtime、bits-ui 组件与图标。拆出的 chunk 全部由入口静态导入，`index.html` 用 `modulepreload` 一次预取，首次请求就会取回全部文件；不要改回动态导入，否则会变成懒加载。
+
 ## 控制台
 
 配置页是单页应用，路径 `/`，通过 `?tab=overview|platforms|styles|output|settings` 深链到一级标签；默认打开“总览”。

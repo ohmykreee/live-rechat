@@ -19,6 +19,7 @@
   import Webhook from '@lucide/svelte/icons/webhook';
   import Zap from '@lucide/svelte/icons/zap';
   import { api } from '$lib/api';
+  import { sortByInitial } from '$lib/name-sort';
   import { t } from '$lib/i18n';
   import { sponsorURL } from '$lib/project';
   import type { AppConfig, Kind, SourceStatus, StateResponse } from '$lib/types';
@@ -145,7 +146,6 @@
       const response = await fetch(sponsorURL, { cache: 'no-store', signal: controller.signal });
       if (!response.ok) throw new Error('sponsor list request failed');
       const payload = (await response.json()) as Record<string, unknown>;
-      const { sortByInitial } = await import('$lib/name-sort');
       const sortByName = (list: Sponsor[]) => sortByInitial(list, (sponsor) => sponsor.name);
       sponsors = {
         diamond: sortByName(normalizeSponsors(payload.diamond)),

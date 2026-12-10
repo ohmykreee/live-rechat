@@ -18,7 +18,7 @@ export default defineConfig({
     outDir: 'dist/overlay',
     emptyOutDir: true,
     assetsDir: 'assets',
-    rollupOptions: {
+    rolldownOptions: {
       input: fileURLToPath(new URL('./overlay.html', import.meta.url))
     }
   }

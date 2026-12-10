@@ -4,6 +4,37 @@ import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 
+// Chunks that the entry imports statically, so the browser still downloads all
+// of them with the first request: nothing here is lazy. Splitting the files
+// keeps the entry chunk small and lets each part keep its own cache entry.
+const chunkGroups = [
+  { name: 'vendor-qrcode', test: /node_modules[\\/]qrcode[\\/]/ },
+  { name: 'vendor-pinyin', test: /node_modules[\\/]pinyin-pro[\\/]/ },
+  { name: 'vendor-wanakana', test: /node_modules[\\/]wanakana[\\/]/ },
+  { name: 'vendor-tanstack', test: /node_modules[\\/]@tanstack[\\/]/ },
+  // All four dictionaries are loaded with the entry; this keeps their bulk out
+  // of the application chunk.
+  { name: 'i18n', test: /src[\\/]lib[\\/]i18n[\\/]/ },
+  // Dependencies of the UI kit. bits-ui itself, the Svelte runtime and the icons
+  // stay in the entry chunk on purpose, so these groups only capture their own
+  // modules and never pull the runtime in.
+  {
+    name: 'vendor-floating',
+    test: /node_modules[\\/]@floating-ui[\\/]/,
+    includeDependenciesRecursively: false
+  },
+  {
+    name: 'vendor-tailwind',
+    test: /node_modules[\\/](?:tailwind-variants|tailwind-merge)[\\/]/,
+    includeDependenciesRecursively: false
+  },
+  {
+    name: 'vendor-ui-utils',
+    test: /node_modules[\\/](?:svelte-toolbelt|runed|tabbable|clsx|inline-style-parser|style-to-object)[\\/]/,
+    includeDependenciesRecursively: false
+  }
+];
+
 // The console build. The overlay has its own config because every overlay
 // request must stay below /overlay/: see vite.overlay.config.ts.
 export default defineConfig({
@@ -41,9 +72,14 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     assetsDir: 'assets',
-    rollupOptions: {
+    rolldownOptions: {
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url))
+      },
+      output: {
+        codeSplitting: {
+          groups: chunkGroups
+        }
       }
     }
   },
