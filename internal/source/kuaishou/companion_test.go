@@ -104,7 +104,7 @@ func TestCompanionNativeGiftComboDelta(t *testing.T) {
 func TestCompanionNativeUserFeeds(t *testing.T) {
 	s := testSource()
 	runtime := &fakeRuntime{}
-	line := `12-06 20:00:00.000 [I] [1] [magic_effect] Parse LiveAryaBroadcastMessage msg:{"like_feeds":[{"id":"like-1","user":{"user_id":"7","user_name":"点赞人"}}],"share_feeds":[{"id":"share-1","user":{"user_id":"8","user_name":"分享人"}}],"follow_author_feed":{"id":"follow-1","user":{"user_id":"9","user_name":"关注人"}},"enter_room_feed":{"id":"enter-1","user":{"user_id":"10","user_name":"新观众"}}}`
+	line := `12-06 20:00:00.000 [I] [1] [magic_effect] Parse LiveAryaBroadcastMessage msg:{"like_feeds":[{"id":"like-1","user":{"user_id":"7","user_name":"点赞人"}}],"share_feeds":[{"id":"share-1","user":{"user_id":"8","user_name":"分享人"}}],"follow_author_feed":{"id":"follow-1","fans":{"user_id":"9","user_name":"关注人"}},"enter_room_feed":{"id":"enter-1","user":{"user_id":"10","user_name":"新观众"}}}`
 	s.handleCompanionLine(line, runtime)
 	if len(runtime.events) != 4 {
 		t.Fatalf("expected four native user events, got %+v", runtime.events)
@@ -117,6 +117,27 @@ func TestCompanionNativeUserFeeds(t *testing.T) {
 	}
 	if runtime.events[3].User.Name != "新观众" || runtime.events[3].SourceID != "enter:normal" {
 		t.Fatalf("unexpected enter event: %+v", runtime.events[3])
+	}
+}
+
+func TestCompanionNativeFollowFeedUsesFans(t *testing.T) {
+	s := testSource()
+	runtime := &fakeRuntime{}
+	line := `12-10 18:35:20.107 [I] [18612] [magic_effect] Parse LiveAryaBroadcastMessage msg:{"watching_count":"2","follow_author_feed":[{"id":"19e2e4a7-4ab6-480b-8eb5-79cc159175dc","fans":{"user_id":"2977936199","user_name":"TurboKre","user_gender":"U"},"time":"1796898919349","suffix_segment":[{"text_segment":{"text":" · 建议感谢，和他聊聊操作技巧"}}],"extra_data":{"hasAiTopic":"true"}}],"time":"1796898920608"}`
+	s.handleCompanionLine(line, runtime)
+	s.handleCompanionLine(line, runtime)
+	if len(runtime.events) != 1 {
+		t.Fatalf("expected one deduplicated follow, got %+v", runtime.events)
+	}
+	event := runtime.events[0]
+	if event.Kind != domain.KindInteraction || event.SourceID != "follow" {
+		t.Fatalf("unexpected follow event: %+v", event)
+	}
+	if event.User.ID != "2977936199" || event.User.Name != "TurboKre" {
+		t.Fatalf("unexpected follow user: %+v", event.User)
+	}
+	if event.Metadata["message_id"] != "19e2e4a7-4ab6-480b-8eb5-79cc159175dc" {
+		t.Fatalf("unexpected follow metadata: %+v", event.Metadata)
 	}
 }
 

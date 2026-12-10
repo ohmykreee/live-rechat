@@ -515,7 +515,7 @@ func cleanCompanionGiftText(raw string) string {
 
 func companionUser(row map[string]any) domain.User {
 	user := domain.User{}
-	if nested, ok := toObject(valueAny(row, "user", "userInfo", "fromUser", "sender")); ok {
+	if nested, ok := toObject(valueAny(row, "user", "userInfo", "fromUser", "sender", "fans")); ok {
 		user.ID = firstNonEmpty(
 			companionID(valueAny(nested, "userId", "user_id", "id", "uid", "principalId", "principal_id")),
 			companionID(valueAny(row, "userId", "user_id", "uid", "principalId", "principal_id")),
