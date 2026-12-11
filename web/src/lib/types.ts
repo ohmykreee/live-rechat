@@ -534,4 +534,4 @@ export interface ApiErrorBody {
 }
 
 export const KINDS: Kind[] = ['message', 'paid_top', 'gift', 'interaction', 'membership', 'enter'];
-export const PLATFORMS: Platform[] = ['bilibili', 'kuaishou', 'acfun', 'youtube', 'twitch'];
+export const PLATFORMS = ['bilibili', 'kuaishou', 'acfun', 'youtube', 'twitch'] as const;

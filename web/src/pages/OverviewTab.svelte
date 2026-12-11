@@ -23,7 +23,7 @@
   import { t } from '$lib/i18n';
   import { sponsorURL } from '$lib/project';
   import type { AppConfig, Kind, SourceStatus, StateResponse } from '$lib/types';
-  import { KINDS } from '$lib/types';
+  import { KINDS, PLATFORMS } from '$lib/types';
   import { initials, shortTime } from '$lib/utils';
   import PlatformIcon from '$lib/components/platform-icon.svelte';
   import { Badge } from '$lib/components/ui/badge';
@@ -41,7 +41,6 @@
   type Sponsor = { name: string; avatar: string; description: string; url: string };
   type SponsorTiers = { diamond: Sponsor[]; platinum: Sponsor[]; gold: Sponsor[] };
 
-  const LIVE_PLATFORMS = ['bilibili', 'kuaishou', 'youtube', 'twitch'] as const;
   const TIERS = [
     { key: 'diamond', label: 'overview.tierDiamond', icon: Gem },
     { key: 'platinum', label: 'overview.tierPlatinum', icon: Crown },
@@ -69,7 +68,7 @@
   let sponsorFailed = $state(false);
 
   const platformRows = $derived(
-    LIVE_PLATFORMS.map((platform) => ({
+    PLATFORMS.map((platform) => ({
       platform,
       source: liveState?.sources.find((item) => item.id === platform)
     }))
