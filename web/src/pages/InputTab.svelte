@@ -185,28 +185,29 @@
               <div class="space-y-2">
                 <Label for="bili-appid">{t('input.bilibili.appId')}</Label>
                 <Input id="bili-appid" bind:value={config.sources.bilibili.app_id} />
-                <p class="text-xs text-muted-foreground">{t('input.bilibili.appIdHint')}</p>
               </div>
               <div class="space-y-2">
                 <Label for="bili-sign">{t('input.bilibili.signUrl')}</Label>
                 <Input id="bili-sign" bind:value={config.sources.bilibili.sign_url} />
-              </div>
-            </div>
-            <div class="flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
-              <TriangleAlert class="mt-0.5 size-4 shrink-0" />
-              <div class="space-y-1">
-                <p>{t('input.bilibili.officialWarning')} {t('input.bilibili.signUrlHint')}</p>
-                <p>
-                  {t('input.bilibili.appIdCreditPrefix')}<a
-                    class="inline-flex items-center gap-0.5 font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground"
-                    href="https://github.com/copyliu/bililive_dm"
-                    target="_blank"
-                    rel="noreferrer"
-                  >{t('input.bilibili.appIdCreditProject')}<ExternalLink class="size-3" /></a>{t('input.bilibili.appIdCreditSuffix')}
-                </p>
+                <p class="text-xs text-muted-foreground">{t('input.bilibili.signUrlHint')}</p>
               </div>
             </div>
           {/if}
+          <div class="flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
+            <TriangleAlert class="mt-0.5 size-4 shrink-0" />
+            <div class="space-y-1">
+              <p>{t('input.bilibili.noticeOfficial')}</p>
+              <p>{t('input.bilibili.noticeWeb')}</p>
+              <p>
+                {t('input.bilibili.appIdCreditPrefix')}<a
+                  class="inline-flex items-center gap-0.5 font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground"
+                  href="https://github.com/copyliu/bililive_dm"
+                  target="_blank"
+                  rel="noreferrer"
+                >{t('input.bilibili.appIdCreditProject')}<ExternalLink class="size-3" /></a>{t('input.bilibili.appIdCreditSuffix')}
+              </p>
+            </div>
+          </div>
         </CardContent>
       </Card>
     </TabsContent>
@@ -309,7 +310,6 @@
               />
               <p class="text-xs text-muted-foreground">{t('input.kuaishou.companionExecutableHint')}</p>
             </div>
-            <p class="text-xs text-muted-foreground">{t('input.kuaishou.openCompanionHint')}</p>
           {:else}
             <div class="grid gap-4 sm:grid-cols-2">
               <div class="space-y-2">
@@ -323,6 +323,14 @@
             </div>
             <p class="text-xs text-muted-foreground">{t('input.kuaishou.relayUrlHint')} {t('input.kuaishou.relayTokenHint')}</p>
           {/if}
+          <div class="flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
+            <TriangleAlert class="mt-0.5 size-4 shrink-0" />
+            <div class="space-y-1">
+              <p>{t('input.kuaishou.noticeCompanion')}</p>
+              <p>{t('input.kuaishou.noticeWeb')}</p>
+              <p>{t('input.kuaishou.noticeRelay')}</p>
+            </div>
+          </div>
         </CardContent>
       </Card>
     </TabsContent>
@@ -392,7 +400,10 @@
 
           <div class="flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
             <TriangleAlert class="mt-0.5 size-4 shrink-0" />
-            <p>{t('input.acfun.loginFallbackHint')}</p>
+            <div class="space-y-1">
+              <p>{t('input.acfun.noticeAnonymous')}</p>
+              <p>{t('input.acfun.noticeLogin')}</p>
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -462,21 +473,20 @@
                 <p class="text-xs text-muted-foreground">{t('input.youtube.pollIntervalHint')}</p>
               </div>
             </div>
-            <div class="flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
-              <TriangleAlert class="mt-0.5 size-4 shrink-0" />
-              <p>{t('input.youtube.quotaWarning')}</p>
-            </div>
           {:else}
             <div class="max-w-sm space-y-2">
               <Label for="yt-interval">{t('input.youtube.pollInterval')}</Label>
               <Input id="yt-interval" type="number" step="500" min="1000" max="60000" bind:value={config.sources.youtube.poll_interval_ms} onblur={commitYouTubePollInterval} />
               <p class="text-xs text-muted-foreground">{t('input.youtube.pollIntervalHint')}</p>
             </div>
-            <div class="flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
-              <TriangleAlert class="mt-0.5 size-4 shrink-0" />
-              <p>{t('input.youtube.webWarning')}</p>
-            </div>
           {/if}
+          <div class="flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
+            <TriangleAlert class="mt-0.5 size-4 shrink-0" />
+            <div class="space-y-1">
+              <p>{t('input.youtube.noticeOfficial')}</p>
+              <p>{t('input.youtube.noticeWeb')}</p>
+            </div>
+          </div>
         </CardContent>
       </Card>
     </TabsContent>
@@ -583,6 +593,13 @@
               </div>
             </div>
           {/if}
+          <div class="flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
+            <TriangleAlert class="mt-0.5 size-4 shrink-0" />
+            <div class="space-y-1">
+              <p>{t('input.twitch.noticeEventSub')}</p>
+              <p>{t('input.twitch.noticeIRC')}</p>
+            </div>
+          </div>
         </CardContent>
       </Card>
     </TabsContent>
