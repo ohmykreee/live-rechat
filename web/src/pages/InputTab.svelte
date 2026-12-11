@@ -17,6 +17,7 @@
   import { Label } from '$lib/components/ui/label';
   import { Switch } from '$lib/components/ui/switch';
   import { Tabs, TabsContent, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
+  import TabsScroller from '$lib/components/TabsScroller.svelte';
   import PlatformIcon from '$lib/components/platform-icon.svelte';
 
   type Props = {
@@ -81,33 +82,35 @@
 
 <div class="space-y-5">
   <Tabs bind:value={platformTab} class="gap-4">
-    <TabsList variant="line" class="w-full justify-start overflow-x-auto overflow-y-hidden border-b pb-[5px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      <TabsTrigger value="bilibili" class="flex-none gap-2 px-3">
-        <PlatformIcon platform="bilibili" />
-        {t('platform.bilibili')}
-        <span class={cn('size-2 rounded-full', bilibiliStatus.dot)} role="img" aria-label={bilibiliStatus.label} title={bilibiliStatus.label}></span>
-      </TabsTrigger>
-      <TabsTrigger value="kuaishou" class="flex-none gap-2 px-3">
-        <PlatformIcon platform="kuaishou" />
-        {t('platform.kuaishou')}
-        <span class={cn('size-2 rounded-full', kuaishouStatus.dot)} role="img" aria-label={kuaishouStatus.label} title={kuaishouStatus.label}></span>
-      </TabsTrigger>
-      <TabsTrigger value="acfun" class="flex-none gap-2 px-3">
-        <PlatformIcon platform="acfun" />
-        {t('platform.acfun')}
-        <span class={cn('size-2 rounded-full', acfunStatus.dot)} role="img" aria-label={acfunStatus.label} title={acfunStatus.label}></span>
-      </TabsTrigger>
-      <TabsTrigger value="youtube" class="flex-none gap-2 px-3">
-        <PlatformIcon platform="youtube" />
-        {t('platform.youtube')}
-        <span class={cn('size-2 rounded-full', youtubeStatus.dot)} role="img" aria-label={youtubeStatus.label} title={youtubeStatus.label}></span>
-      </TabsTrigger>
-      <TabsTrigger value="twitch" class="flex-none gap-2 px-3">
-        <PlatformIcon platform="twitch" />
-        {t('platform.twitch')}
-        <span class={cn('size-2 rounded-full', twitchStatus.dot)} role="img" aria-label={twitchStatus.label} title={twitchStatus.label}></span>
-      </TabsTrigger>
-    </TabsList>
+    <TabsScroller variant="line">
+      <TabsList variant="line" class="w-max min-w-full justify-start border-b pb-[5px]">
+        <TabsTrigger value="bilibili" class="flex-none gap-2 px-3">
+          <PlatformIcon platform="bilibili" />
+          {t('platform.bilibili')}
+          <span class={cn('size-2 rounded-full', bilibiliStatus.dot)} role="img" aria-label={bilibiliStatus.label} title={bilibiliStatus.label}></span>
+        </TabsTrigger>
+        <TabsTrigger value="kuaishou" class="flex-none gap-2 px-3">
+          <PlatformIcon platform="kuaishou" />
+          {t('platform.kuaishou')}
+          <span class={cn('size-2 rounded-full', kuaishouStatus.dot)} role="img" aria-label={kuaishouStatus.label} title={kuaishouStatus.label}></span>
+        </TabsTrigger>
+        <TabsTrigger value="acfun" class="flex-none gap-2 px-3">
+          <PlatformIcon platform="acfun" />
+          {t('platform.acfun')}
+          <span class={cn('size-2 rounded-full', acfunStatus.dot)} role="img" aria-label={acfunStatus.label} title={acfunStatus.label}></span>
+        </TabsTrigger>
+        <TabsTrigger value="youtube" class="flex-none gap-2 px-3">
+          <PlatformIcon platform="youtube" />
+          {t('platform.youtube')}
+          <span class={cn('size-2 rounded-full', youtubeStatus.dot)} role="img" aria-label={youtubeStatus.label} title={youtubeStatus.label}></span>
+        </TabsTrigger>
+        <TabsTrigger value="twitch" class="flex-none gap-2 px-3">
+          <PlatformIcon platform="twitch" />
+          {t('platform.twitch')}
+          <span class={cn('size-2 rounded-full', twitchStatus.dot)} role="img" aria-label={twitchStatus.label} title={twitchStatus.label}></span>
+        </TabsTrigger>
+      </TabsList>
+    </TabsScroller>
 
     <TabsContent value="bilibili">
       <Card>

@@ -31,7 +31,8 @@
 | `web/src/lib/match-rule.ts` | 四处规则共用的匹配字段校验 |
 | `web/src/lib/name-sort.ts` | 赞助名单等名称的首字母排序（拉丁字母、拼音、假名混排） |
 | `web/src/lib/components/BannerStack.svelte` | 页面级横幅容器：按错误、警告排序，统一图标、正文和下载链接 |
-| `web/src/lib/components/LanguageSelect.svelte` | 语言单选胶囊，固定显示各语言自己的名称 |
+| `web/src/lib/components/LanguageSelect.svelte` | 语言单选胶囊，固定显示各语言自己的名称；每行 4 个，语言变多时换行 |
+| `web/src/lib/components/TabsScroller.svelte` | 标签条的横向滚动容器：固定外壳加内层滚动、压在留白上的细滚动条 |
 
 `web/dist` 是 Vite 构建产物，只提交 `.gitkeep` 作为 `go:embed` 占位；Vite 构建结束时会自动补回。发布前必须构建前端，否则二进制没有可用界面。
 
@@ -56,6 +57,12 @@
 页面顶栏包含应用名称、当前在线平台数、“打开弹幕层”、“保存”和未保存标记。配置从 `/api/config` 和 `/api/state` 读取，每 2.5 秒刷新一次状态；`dirty` 通过比较 JSON 快照得出。保存发送整份配置，成功后重新同步并显示需要重启的字段。
 
 状态圆点只读取 `/api/state` 中已经保存并应用的状态，未保存的修改不会改变圆点。
+
+### 标签条
+
+一级标签和页面内的分栏标签统一由 `TabsScroller.svelte` 提供横向滚动，标签不换行、不压缩。窄屏放不下时只滚动标签本身：外壳留在滚动层外面，`pill` 的灰色胶囊底、圆角和内边距不会跟着滑走，`line` 的分隔线也始终按整行宽度画在标签条底部。
+
+滚动条是压在标签条留白上的细条（`pill` 在胶囊底部内边距里，`line` 在分隔线上方），不使用浏览器原生滚动条：原生滚动条会占布局，导致整页位移或标签被压扁。细条绝对定位、只在放不下时渲染，所以标签高度和页面排版都不变；细条可以拖动。滚轮始终监听但先判断是否溢出，放得下时不拦截页面滚动，滚到两端也还给页面；触控板横向滚动和 Shift 加滚轮保持浏览器默认行为。
 
 ### 版本提示
 
@@ -110,7 +117,7 @@ VRChat 互动、郊狼控制、Webhook 推送和网页醒目区共用 `web/src/l
 
 控制台主题取 `app.theme`，弹幕层主题取 `consumers.web.theme`；`auto` 跟随浏览器 `prefers-color-scheme`，切换立即预览，保存后持久化。
 
-界面语言取 `app.language`，支持 `zh-Hans`、`zh-Hant`、`ja`、`en`，在设置页“应用主题”下方用单选胶囊切换。胶囊固定显示各语言自己的名称，不随界面语言翻译。`locale.svelte.ts` 用 `$state` 保存当前语言，初始值取浏览器语言；控制台读到配置后由 `App.svelte` 覆盖，弹幕层从 `/overlay/ws` 快照或 `config` 帧的 `language` 更新。语言匹配只认明确对应的标签，简体中文、繁体中文、日文之外的系统语言一律使用英文。
+界面语言取 `app.language`，支持 `zh-Hans`、`zh-Hant`、`ja`、`en`，在设置页“应用主题”下方用单选胶囊切换。胶囊固定显示各语言自己的名称，不随界面语言翻译；每行 4 个排成网格，新增语言时自动换行成矩阵；单行时高度不变，多行时每行高度一致。`locale.svelte.ts` 用 `$state` 保存当前语言，初始值取浏览器语言；控制台读到配置后由 `App.svelte` 覆盖，弹幕层从 `/overlay/ws` 快照或 `config` 帧的 `language` 更新。语言匹配只认明确对应的标签，简体中文、繁体中文、日文之外的系统语言一律使用英文。
 
 所有用户可见文字（包括按钮、标题、提示、空状态、错误辅助文字和无障碍标签）必须放在 `web/src/lib/i18n/messages.<语言>.ts`。四种字典的 key 集合必须完全一致，新增 key 时同步四份；使用稳定的扁平 key（例如 `input.bilibili.roomId`），参数用 `{name}` 占位，统一通过 `t(key, params)` 取用。`index.ts` 只负责组装字典、回退和时长格式化。组件中不得出现中文字符串；`LanguageSelect.svelte` 里的语言名称是唯一例外。后端返回的错误与平台状态是英文，直接展示，不进字典。
 

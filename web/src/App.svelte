@@ -28,6 +28,7 @@
   import { Button } from '$lib/components/ui/button';
   import { Tabs, TabsContent, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
   import BannerStack, { type BannerItem } from '$lib/components/BannerStack.svelte';
+  import TabsScroller from '$lib/components/TabsScroller.svelte';
   import InputTab from './pages/InputTab.svelte';
   import MiddlewareTab from './pages/MiddlewareTab.svelte';
   import ConsumersTab from './pages/ConsumersTab.svelte';
@@ -374,28 +375,30 @@
       <BannerStack items={banners} />
 
       <Tabs bind:value={activeTab} onValueChange={selectTab} class="gap-5">
-        <TabsList class="w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none] sm:w-fit [&::-webkit-scrollbar]:hidden">
-          <TabsTrigger value="overview" class="flex-none gap-2 px-3">
-            <LayoutDashboard class="size-3.5" />
-            {t('tab.overview')}
-          </TabsTrigger>
-          <TabsTrigger value="platforms" class="flex-none gap-2 px-3">
-            <RadioTower class="size-3.5" />
-            {t('tab.platforms')}
-          </TabsTrigger>
-          <TabsTrigger value="styles" class="flex-none gap-2 px-3">
-            <Palette class="size-3.5" />
-            {t('tab.styles')}
-          </TabsTrigger>
-          <TabsTrigger value="output" class="flex-none gap-2 px-3">
-            <MonitorPlay class="size-3.5" />
-            {t('tab.output')}
-          </TabsTrigger>
-          <TabsTrigger value="settings" class="flex-none gap-2 px-3">
-            <Settings2 class="size-3.5" />
-            {t('tab.settings')}
-          </TabsTrigger>
-        </TabsList>
+        <TabsScroller variant="pill" class="w-max max-w-full rounded-lg bg-muted">
+          <TabsList class="w-max min-w-full justify-start bg-transparent sm:min-w-0">
+            <TabsTrigger value="overview" class="flex-none gap-2 px-3">
+              <LayoutDashboard class="size-3.5" />
+              {t('tab.overview')}
+            </TabsTrigger>
+            <TabsTrigger value="platforms" class="flex-none gap-2 px-3">
+              <RadioTower class="size-3.5" />
+              {t('tab.platforms')}
+            </TabsTrigger>
+            <TabsTrigger value="styles" class="flex-none gap-2 px-3">
+              <Palette class="size-3.5" />
+              {t('tab.styles')}
+            </TabsTrigger>
+            <TabsTrigger value="output" class="flex-none gap-2 px-3">
+              <MonitorPlay class="size-3.5" />
+              {t('tab.output')}
+            </TabsTrigger>
+            <TabsTrigger value="settings" class="flex-none gap-2 px-3">
+              <Settings2 class="size-3.5" />
+              {t('tab.settings')}
+            </TabsTrigger>
+          </TabsList>
+        </TabsScroller>
 
         <TabsContent value="overview">
           {#if activeTab === 'overview'}<OverviewTab {config} {liveState} {mappingsRevision} />{/if}

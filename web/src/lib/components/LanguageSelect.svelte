@@ -11,7 +11,7 @@
 </script>
 
 <Tabs bind:value class="w-full">
-  <TabsList class="w-full" aria-label={label}>
+  <TabsList class="grid w-full grid-cols-4 group-data-horizontal/tabs:h-auto" aria-label={label}>
     <TabsTrigger value="zh-Hans" class="flex-1">简体中文</TabsTrigger>
     <TabsTrigger value="zh-Hant" class="flex-1">繁體中文</TabsTrigger>
     <TabsTrigger value="ja" class="flex-1">日本語</TabsTrigger>

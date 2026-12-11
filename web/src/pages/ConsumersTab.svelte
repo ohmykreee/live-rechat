@@ -49,6 +49,7 @@
   import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '$lib/components/ui/select';
   import { Switch } from '$lib/components/ui/switch';
   import { Tabs, TabsContent, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
+  import TabsScroller from '$lib/components/TabsScroller.svelte';
   import { Textarea } from '$lib/components/ui/textarea';
 
   type Props = {
@@ -1170,28 +1171,30 @@
 
 <div class="space-y-5">
   <Tabs bind:value={sectionTab} class="gap-4">
-    <TabsList variant="line" class="w-full justify-start overflow-x-auto overflow-y-hidden border-b pb-[5px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      <TabsTrigger value="web" class="flex-none gap-2 px-3">
-        <MessagesSquare class="size-3.5" />
-        {t('consumers.web.title')}
-        <span class={cn('size-2 rounded-full', liveState?.web.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={liveState?.web.enabled ? t('common.enabled') : t('status.disabled')} title={liveState?.web.enabled ? t('common.enabled') : t('status.disabled')}></span>
-      </TabsTrigger>
-      <TabsTrigger value="vrchat" class="flex-none gap-2 px-3">
-        <Gamepad2 class="size-3.5" />
-        {t('consumers.osc.title')}
-        <span class={cn('size-2 rounded-full', liveState?.osc.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={liveState?.osc.enabled ? t('common.enabled') : t('status.disabled')} title={liveState?.osc.enabled ? t('common.enabled') : t('status.disabled')}></span>
-      </TabsTrigger>
-      <TabsTrigger value="dglab" class="flex-none gap-2 px-3">
-        <Zap class="size-3.5" />
-        {t('consumers.dglab.title')}
-        <span class={cn('size-2 rounded-full', liveState?.dglab.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={liveState?.dglab.enabled ? t('common.enabled') : t('status.disabled')} title={liveState?.dglab.enabled ? t('common.enabled') : t('status.disabled')}></span>
-      </TabsTrigger>
-      <TabsTrigger value="webhook" class="flex-none gap-2 px-3">
-        <Webhook class="size-3.5" />
-        {t('consumers.webhook.title')}
-        <span class={cn('size-2 rounded-full', liveState?.webhook.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={liveState?.webhook.enabled ? t('common.enabled') : t('status.disabled')} title={liveState?.webhook.enabled ? t('common.enabled') : t('status.disabled')}></span>
-      </TabsTrigger>
-    </TabsList>
+    <TabsScroller variant="line">
+      <TabsList variant="line" class="w-max min-w-full justify-start border-b pb-[5px]">
+        <TabsTrigger value="web" class="flex-none gap-2 px-3">
+          <MessagesSquare class="size-3.5" />
+          {t('consumers.web.title')}
+          <span class={cn('size-2 rounded-full', liveState?.web.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={liveState?.web.enabled ? t('common.enabled') : t('status.disabled')} title={liveState?.web.enabled ? t('common.enabled') : t('status.disabled')}></span>
+        </TabsTrigger>
+        <TabsTrigger value="vrchat" class="flex-none gap-2 px-3">
+          <Gamepad2 class="size-3.5" />
+          {t('consumers.osc.title')}
+          <span class={cn('size-2 rounded-full', liveState?.osc.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={liveState?.osc.enabled ? t('common.enabled') : t('status.disabled')} title={liveState?.osc.enabled ? t('common.enabled') : t('status.disabled')}></span>
+        </TabsTrigger>
+        <TabsTrigger value="dglab" class="flex-none gap-2 px-3">
+          <Zap class="size-3.5" />
+          {t('consumers.dglab.title')}
+          <span class={cn('size-2 rounded-full', liveState?.dglab.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={liveState?.dglab.enabled ? t('common.enabled') : t('status.disabled')} title={liveState?.dglab.enabled ? t('common.enabled') : t('status.disabled')}></span>
+        </TabsTrigger>
+        <TabsTrigger value="webhook" class="flex-none gap-2 px-3">
+          <Webhook class="size-3.5" />
+          {t('consumers.webhook.title')}
+          <span class={cn('size-2 rounded-full', liveState?.webhook.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={liveState?.webhook.enabled ? t('common.enabled') : t('status.disabled')} title={liveState?.webhook.enabled ? t('common.enabled') : t('status.disabled')}></span>
+        </TabsTrigger>
+      </TabsList>
+    </TabsScroller>
 
     <TabsContent value="web">
       <Card>

@@ -30,6 +30,7 @@
   import { Separator } from '$lib/components/ui/separator';
   import { Switch } from '$lib/components/ui/switch';
   import { Tabs, TabsContent, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
+  import TabsScroller from '$lib/components/TabsScroller.svelte';
 
   type Props = {
     config: AppConfig;
@@ -221,24 +222,26 @@
 {/snippet}
 
 <Tabs bind:value={sectionTab} class="gap-4">
-  <TabsList variant="line" class="w-full justify-start overflow-x-auto overflow-y-hidden border-b pb-[5px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-    <TabsTrigger value="general" class="flex-none gap-2 px-3">
-      <Settings2 class="size-3.5" />
-      {t('settings.generalTitle')}
-    </TabsTrigger>
-    <TabsTrigger value="connection" class="flex-none gap-2 px-3">
-      <Cable class="size-3.5" />
-      {t('settings.connectionTitle')}
-    </TabsTrigger>
-    <TabsTrigger value="browser" class="flex-none gap-2 px-3">
-      <Globe class="size-3.5" />
-      {t('settings.browserAutomationTitle')}
-    </TabsTrigger>
-    <TabsTrigger value="diagnostics" class="flex-none gap-2 px-3">
-      <Activity class="size-3.5" />
-      {t('settings.diagnosticsTitle')}
-    </TabsTrigger>
-  </TabsList>
+  <TabsScroller variant="line">
+    <TabsList variant="line" class="w-max min-w-full justify-start border-b pb-[5px]">
+      <TabsTrigger value="general" class="flex-none gap-2 px-3">
+        <Settings2 class="size-3.5" />
+        {t('settings.generalTitle')}
+      </TabsTrigger>
+      <TabsTrigger value="connection" class="flex-none gap-2 px-3">
+        <Cable class="size-3.5" />
+        {t('settings.connectionTitle')}
+      </TabsTrigger>
+      <TabsTrigger value="browser" class="flex-none gap-2 px-3">
+        <Globe class="size-3.5" />
+        {t('settings.browserAutomationTitle')}
+      </TabsTrigger>
+      <TabsTrigger value="diagnostics" class="flex-none gap-2 px-3">
+        <Activity class="size-3.5" />
+        {t('settings.diagnosticsTitle')}
+      </TabsTrigger>
+    </TabsList>
+  </TabsScroller>
 
   <TabsContent value="general">
     <Card>
