@@ -101,7 +101,7 @@ ReChat 先接收不同平台的直播互动，统一消息样式和匹配规则�
 .\scripts\build.ps1
 ```
 
-Linux / macOS 运行 `bash scripts/build.sh`。结果在 `dist/`；每次构建都会重置 `dist/config.toml` 和 `dist/data`。提交带版本标签时构建正式版，版本号取标签（如 `v1.0.6`）；没有标签时构建 nightly，显示为 `nightly v1.0.6`。详见 [构建、测试与发布](https://github.com/ohmykreee/live-rechat/blob/main/docs/dev/build-test.md)。
+Linux / macOS 运行 `bash scripts/build.sh`。结果在 `dist/`；每次构建都会重置 `dist/config.toml` 和 `dist/data`。提交带版本标签时构建正式版，版本号取标签（如 `v1.0.7`）；没有标签时构建 nightly，显示为 `nightly v1.0.7`。详见 [构建、测试与发布](https://github.com/ohmykreee/live-rechat/blob/main/docs/dev/build-test.md)。
 
 ### 用 Docker 运行
 
@@ -115,9 +115,9 @@ docker run -d --name live-rechat \
   ghcr.io/ohmykreee/live-rechat:latest
 ```
 
-打开 `http://127.0.0.1:8420`。把 `latest` 换成版本标签（如 `v1.0.6`）可以固定版本。
+打开 `http://127.0.0.1:8420`。把 `latest` 换成版本标签（如 `v1.0.7`）可以固定版本。
 
-镜像以非 root 用户运行，配置保存在 `/config`，数据库保存在 `/data`；两个卷都要挂载，只挂 `/data` 时配置会在容器重建后丢失。升级时先 `docker rm -f live-rechat`，再拉取新镜像并用同一条命令重新启动，两个卷会保留配置和数据库。镜像默认监听 `0.0.0.0`、日志输出到标准输出，可用环境变量或追加参数覆盖，例如 `-e LIVE_RECHAT_PORT=9000`。第一次启动会在 `/config` 卷里生成默认配置（v1.0.6 及以前版本把 `config.toml` 放在 `/data`，升级时先把该文件移到 `/config` 卷，否则会生成新的默认配置）。
+镜像以非 root 用户运行，配置保存在 `/config`，数据库保存在 `/data`；两个卷都要挂载，只挂 `/data` 时配置会在容器重建后丢失。升级时先 `docker rm -f live-rechat`，再拉取新镜像并用同一条命令重新启动，两个卷会保留配置和数据库。镜像默认监听 `0.0.0.0`、日志输出到标准输出，可用环境变量或追加参数覆盖，例如 `-e LIVE_RECHAT_PORT=9000`。第一次启动会在 `/config` 卷里生成默认配置（v1.0.7 及以前版本把 `config.toml` 放在 `/data`，升级时先把该文件移到 `/config` 卷，否则会生成新的默认配置）。
 
 要让局域网设备访问，把端口映射改成 `-p 8420:8420`，并确认所在网络可信；控制台和弹幕层没有登录保护。容器内没有浏览器，页面上的“登录”不可用；需要登录的平台请改用官方身份码、转发服务等不需要浏览器的连接方式。快手直播伴侣仅支持 Windows，容器中不可用。OSC 和 Webhook 要访问宿主机上的程序时，把目标地址改成 `host.docker.internal`；Linux 上启动容器时再加 `--add-host=host.docker.internal:host-gateway`。
 
