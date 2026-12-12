@@ -94,6 +94,7 @@ try {
     Get-ChildItem -LiteralPath $out -File -Filter "*.db*" | Remove-Item -Force
     Copy-Item (Join-Path $root "README.md") (Join-Path $out "README.md") -Force
     Copy-Item (Join-Path $root "LICENSE") (Join-Path $out "LICENSE") -Force
+    Copy-Item (Join-Path $root "TRADEMARK.md") (Join-Path $out "TRADEMARK.md") -Force
 
     Write-Host ""
     Write-Host "Build complete: $out"

@@ -30,7 +30,7 @@
 1. 用 `go tool rsrc` 从 `assets/app.ico` 生成 `rsrc_windows_amd64.syso` 和 `rsrc_windows_arm64.syso`。
 2. 在 `web/` 中执行 `pnpm install --frozen-lockfile` 和 `pnpm build`（除非 `-SkipWeb`）。
 3. 读取当前提交与版本标签，生成 `internal/version` 的链接参数。
-4. 构建 `dist/live-rechat.exe`，复制 `config.example.toml` 为 `dist/config.toml`，复制 `README.md` 与 `LICENSE`。英文用户文档 `docs/README.en.md` 只留在仓库，不复制到发布目录。
+4. 构建 `dist/live-rechat.exe`，复制 `config.example.toml` 为 `dist/config.toml`，复制 `README.md`、`LICENSE` 与 `TRADEMARK.md`。英文用户文档 `docs/README.en.md` 只留在仓库，不复制到发布目录。
 5. 重置 `dist/data`，并删除 `dist` 下的旧数据库文件。
 
 ### Linux / macOS
@@ -60,7 +60,7 @@ bash scripts/build-ci.sh linux amd64
 - 构建前端（`SKIP_WEB=1` 时要求 `web/dist` 已存在）。
 - 为 Windows 生成对应架构的图标资源。
 - 使用 `CGO_ENABLED=0` 交叉编译，产品为纯 Go，不依赖 cgo。
-- 暂存到 `dist/live-rechat-<平台>-<架构>/`：可执行文件、`config.toml`、中文用户文档 `README.md`、`LICENSE`；英文用户文档不打包。
+- 暂存到 `dist/live-rechat-<平台>-<架构>/`：可执行文件、`config.toml`、中文用户文档 `README.md`、`LICENSE`、`TRADEMARK.md`；英文用户文档不打包。
 - Windows 打包为 `.zip`，Linux / macOS 打包为 `.tar.gz`。
 - 压缩包名在暂存目录名后附加后缀：当前提交带版本标签时为标签本身（如 `-v1.0.7`），否则为 UTC 构建时间（如 `-20251205T234837Z`）。暂存目录名不变。
 
@@ -72,7 +72,7 @@ bash scripts/build-ci.sh linux amd64
 
 - `web`：`node:26.14.0-trixie-slim`，用 `npm install -g pnpm@12.8.1` 安装锁定版本，执行 `pnpm install --frozen-lockfile` 与 `pnpm build`。
 - `build`：`golang:1.26-trixie`，把 `web/dist` 复制进源码，用 `CGO_ENABLED=0` 交叉编译到 `$TARGETARCH`；版本信息由 `VERSION`、`CHANNEL`、`COMMIT`、`BUILT` 四个 build arg 写入。
-- 最终阶段：`gcr.io/distroless/static-debian13:nonroot`，应用文件只有静态二进制和 `LICENSE`，另加归 UID 65532 所有的 `/config` 与 `/data`。
+- 最终阶段：`gcr.io/distroless/static-debian13:nonroot`，应用文件只有静态二进制、`LICENSE` 与 `TRADEMARK.md`，另加归 UID 65532 所有的 `/config` 与 `/data`。
 
 前两个阶段固定在 `$BUILDPLATFORM`，在构建机架构上编译，amd64 与 arm64 共用同一份工具链，不经过模拟。
 

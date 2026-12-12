@@ -11,7 +11,7 @@
 # Both run on the native build platform; the Go stage cross-compiles with
 # $TARGETARCH, so the amd64 and arm64 images never run Go under emulation. The
 # final stage is distroless: the image adds only the static binary, its license,
-# and writable config and data volumes.
+# its brand notice, and writable config and data volumes.
 #
 # The release workflow passes VERSION, CHANNEL, COMMIT and BUILT so the image
 # reports the same version as the archives. Without them it is a nightly build.
@@ -70,6 +70,7 @@ COPY --from=build --chown=65532:65532 /out/live-rechat /app/live-rechat
 COPY --from=build --chown=65532:65532 /out/config /config
 COPY --from=build --chown=65532:65532 /out/data /data
 COPY LICENSE /app/LICENSE
+COPY TRADEMARK.md /app/TRADEMARK.md
 
 # Paths and network defaults for a container: /config holds config.toml, /data
 # holds the database, every interface is bound, and logs go to stdout for

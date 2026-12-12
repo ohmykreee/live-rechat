@@ -57,6 +57,7 @@ echo "Building live-rechat..."
 "$GO" build -trimpath -ldflags "$LDFLAGS" -o "$OUT/live-rechat" .
 cp "$ROOT/README.md" "$OUT/README.md"
 cp "$ROOT/LICENSE" "$OUT/LICENSE"
+cp "$ROOT/TRADEMARK.md" "$OUT/TRADEMARK.md"
 if [[ ! -f "$ROOT/config.example.toml" ]]; then
   echo "config.example.toml not found." >&2
   exit 1

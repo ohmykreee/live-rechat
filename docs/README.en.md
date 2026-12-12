@@ -341,4 +341,4 @@ When reporting a problem, include the system diagnostics from the Settings page 
 
 ## License
 
-[MIT](../LICENSE).
+The source code, tests, scripts and documentation of this project are released under the [MIT license](../LICENSE) and may be used, modified and redistributed in accordance with that license. The project's names, icons and related visual identity are not covered by the MIT license, and the related rights are reserved by Kyree Jonas (TurboKre) . No separate permission is required to redistribute official releases unchanged, to refer to the project with attribution in introductions or compatibility notes, or to engage in learning, research and upstream contributions as permitted by the brand policy. A modified version must be renamed and have its icons replaced before it is published or operated externally. Use of the brand elements in commercial products or services requires prior written permission. See the [brand and trademark policy](../TRADEMARK.md#brand-and-trademark-policy) for the full scope, restrictions and requirements for modified versions.

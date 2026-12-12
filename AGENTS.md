@@ -21,6 +21,7 @@
 13. 登录信息、代理令牌、证书私钥和带令牌的 Webhook 地址只保存在本机配置中；诊断接口与日志不得输出完整凭据。浏览器登录使用独立的临时资料目录，不得改动用户日常浏览器的登录状态。
 14. 文档只记录稳定的行为、契约、约束和设计原因；不写修复过程、临时要求、TODO 或“刚改了什么”。能从代码或注释直接读出的细节不要重复，写会影响其他模块和后续维护的内容。
 15. 后端文案与注释用英文：日志、错误、接口提示、平台状态、`version` 输出、脚本输出，以及 Go / 脚本 / 测试里的注释一律英文，日志保持精简（全小写、不加句号）。启动 banner 和 `--help` 跟随 `app.language`，文本键放在 `internal/i18n`；消息样式名和模板在创建时使用当时的界面语言，已有记录不重写；写到 `config.toml` 的注释仍是中文。前端文案放在 `web/src/lib/i18n` 的四种语言字典中。测试里的中文只作为中文直播内容样例或中文界面选择器出现，不能出现在测试名、失败信息和注释里。
+16. 名称、图标和界面形象不在 MIT 许可范围内：`LICENSE` 只覆盖源代码、测试、脚本和文档。不要在 MIT 正文里追加限制，也不要删除 `TRADEMARK.md`、`assets/LICENSE`、README 许可证段落或发布物里的这份声明；调整范围时这几处一起改。
 
 ## 文档地图
 
@@ -85,7 +86,8 @@ web/                          Svelte 5 前端源码；web/dist 为 Vite 构建�
 assets/                       应用图标源文件、PNG/ICO 与 Windows 资源
 .github/workflows/            checks、build 与 release 流程
 docs/dev/                     按领域拆分的开发文档
-LICENSE                       MIT 许可证
+LICENSE                       MIT 许可证，只覆盖源代码、测试、脚本和文档
+TRADEMARK.md                  品牌与形象使用声明；与 assets/LICENSE 一起界定名称和图标的使用
 ```
 
 Go module 为 `github.com/ohmykreee/live-rechat`。程序为纯 Go，SQLite 使用 `modernc.org/sqlite`，不依赖 cgo，因此六个发布目标都可以在 Ubuntu 上交叉编译。
@@ -134,6 +136,7 @@ node scripts/osc-mock.mjs --listen 127.0.0.1:9000
 - [ ] 配置文件、示例配置、API 类型与文档同步。
 - [ ] 未把演示数据或模拟接收器重新加入 Web 界面。
 - [ ] 弹幕层类名新增或改名时同步 `docs/dev/overlay-css.md`。
+- [ ] 未删除或放宽 `TRADEMARK.md`、`assets/LICENSE` 与 README 许可证段落中的品牌声明。
 - [ ] 文本文件为 LF 行尾。
 - [ ] 未提交登录信息、数据库、本地配置、构建产物或 `*.syso`；`web/dist` 只提交 `.gitkeep`。
 
@@ -178,6 +181,7 @@ node scripts/osc-mock.mjs --listen 127.0.0.1:9000
 |---|---|
 | `README.md` | 中文用户文档：功能、界面、下载与启动、文件与配置、启动参数、日志、连接与隐私、平台支持、已知限制、故障恢复 |
 | `docs/README.en.md` | 英文用户文档；与 `README.md` 保持相同结构和行为描述 |
+| `TRADEMARK.md` | 品牌与形象使用声明：品牌要素范围、允许与禁止的使用、对外发布修改版的要求；与 README 许可证段落和 `assets/LICENSE` 同步 |
 | `AGENTS.md`（本文件） | 硬规则、文档地图、仓库形态、命令、改动检查清单、文案规范 |
 | `docs/dev/*.md` | 按领域拆开的开发细节；只在对应改动时阅读 |
 
@@ -198,4 +202,4 @@ node scripts/osc-mock.mjs --listen 127.0.0.1:9000
 
 ## 许可证
 
-[MIT](LICENSE)。
+源代码 [MIT](LICENSE)；名称、图标和界面形象不随 MIT 授权，见 [TRADEMARK.md](TRADEMARK.md) 与 [assets/LICENSE](assets/LICENSE)。

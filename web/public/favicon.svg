@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="ReChat">
   <!-- Palette mirrors the console theme in web/src/app.css. -->
+  <!-- ReChat brand asset: not covered by the MIT license. See TRADEMARK.md in the repository root and assets/LICENSE. -->
   <defs>
     <linearGradient id="bubble" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#32D094"/>

@@ -123,7 +123,7 @@ if [[ "$GOOS" != "windows" ]]; then
   chmod +x "$STAGE/$BIN"
 fi
 
-cp "$ROOT/README.md" "$ROOT/LICENSE" "$STAGE/"
+cp "$ROOT/README.md" "$ROOT/LICENSE" "$ROOT/TRADEMARK.md" "$STAGE/"
 cp "$ROOT/config.example.toml" "$STAGE/config.toml"
 
 case "$TARGET" in

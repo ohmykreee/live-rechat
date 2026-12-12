@@ -1,0 +1,47 @@
+ReChat Brand Assets License
+
+Copyright (c) 2026 Kyree Jonas <contact@kre3.net>
+
+1. Scope and definitions
+
+1.1 This license applies to icon.svg, icon.png, app.ico and icon-readme.webp in this directory (collectively, the “Brand Assets”). The Brand Assets are the icons of the live-rechat (ReChat) project.
+
+1.2 The Brand Assets are brand materials rather than part of the software. They are not covered by the MIT license in the repository root.
+
+1.3 The names “live-rechat” and “ReChat” are reserved on the same terms as the Brand Assets.
+
+2. Reservation of rights
+
+2.1 All rights in the Brand Assets are reserved. Except for the uses expressly permitted by this license, no use of the Brand Assets may exceed the scope separately authorized in writing by the rights holder.
+
+3. Uses permitted without separate permission
+
+Subject to the conditions of this license, the following uses do not require separate permission:
+
+3.1 Unchanged files may be redistributed as part of an unmodified official build or release of live-rechat.
+
+3.2 Unchanged Brand Assets may be displayed when referring to the project, provided that the project is attributed and the use does not imply endorsement or an official relationship.
+
+3.3 The Brand Assets may be modified or retained in a fork for learning, research or contributing to live-rechat, including a public source fork, provided that the result is not released as a build, deployed as a service, promoted or sold.
+
+4. Restrictions and prohibited conduct
+
+Except for the uses expressly permitted by Section 3, the following conduct is prohibited without the rights holder's prior written permission:
+
+4.1 Releasing, deploying, promoting or selling a modified version, fork, or another product or service whose icon, logo or brand consists of or incorporates the Brand Assets or a derivative of them.
+
+4.2 Using the Brand Assets in a commercial product, service or promotion.
+
+4.3 Applying for or registering the Brand Assets, or a confusingly similar sign, as a trademark, design, domain name, app-store name or account name.
+
+4.4 Recoloring, redrawing, combining or otherwise modifying the Brand Assets into a new mark for a published product or service.
+
+5. Full policy and modified versions
+
+The complete policy, including the requirements applicable to modified versions, is set out in ../TRADEMARK.md, which is also available in Chinese.
+
+6. Contact
+
+For permission requests or other matters concerning the Brand Assets, contact the rights holder at contact@kre3.net.
+
+SPDX-License-Identifier: LicenseRef-ReChat-Brand
