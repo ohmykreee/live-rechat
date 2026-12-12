@@ -71,6 +71,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/consumers/dglab/pairing", s.handleDGLabPairing)
 	mux.HandleFunc("POST /api/consumers/dglab/refresh", s.handleDGLabRefresh)
 	mux.HandleFunc("POST /api/consumers/dglab/test", s.handleDGLabTest)
+	mux.HandleFunc("POST /api/consumers/dglab/waveform/preview", s.handleDGLabWaveformPreview)
 	mux.HandleFunc("POST /api/consumers/webhook/test", s.handleWebhookTest)
 	mux.HandleFunc("POST /api/demo/event", s.handleDemoEvent)
 	mux.HandleFunc("POST /api/browser/login", s.handleBrowserLogin)

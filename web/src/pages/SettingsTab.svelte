@@ -440,7 +440,7 @@
                 </p>
               </div>
               {#if !externalCert}
-                <Button variant="outline" size="sm" aria-label={`${t('settings.certLabel')}${t('settings.certChoose')}`} onclick={() => certInput?.click()}>
+                <Button variant="outline" size="sm" aria-label={`${t('settings.certLabel')} ${t('settings.certChoose')}`} onclick={() => certInput?.click()}>
                   <Upload class="size-3.5" />
                   {t('settings.certChoose')}
                 </Button>
@@ -472,7 +472,7 @@
                 </p>
               </div>
               {#if !externalCert}
-                <Button variant="outline" size="sm" aria-label={`${t('settings.keyLabel')}${t('settings.certChoose')}`} onclick={() => keyInput?.click()}>
+                <Button variant="outline" size="sm" aria-label={`${t('settings.keyLabel')} ${t('settings.certChoose')}`} onclick={() => keyInput?.click()}>
                   <Upload class="size-3.5" />
                   {t('settings.certChoose')}
                 </Button>

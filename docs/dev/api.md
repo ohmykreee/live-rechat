@@ -33,6 +33,7 @@
 | GET | `/api/consumers/dglab/pairing` | 郊狼配对 ID 与可用局域网地址 |
 | POST | `/api/consumers/dglab/refresh` | 强制探测应用连接并请求最新设备列表 |
 | POST | `/api/consumers/dglab/test` | 按已保存规则触发一次郊狼操作 |
+| POST | `/api/consumers/dglab/waveform/preview` | 解析 `.pulse` 文本并返回预览样本 |
 | POST | `/api/consumers/webhook/test` | 按已保存规则同步发送一次 Webhook 测试 |
 | POST | `/api/demo/event` | 注入一条后端演示事件；Web 界面不暴露 |
 | POST | `/api/browser/login` | 打开登录浏览器并等待凭证 |
@@ -77,6 +78,8 @@
 `GET /api/consumers/dglab/pairing` 返回 `{target_id, urls, loopback, https}`。`urls` 是当前监听端口上可用的配对地址，优先当前访问地址，其次所有 IPv4 网卡地址；只监听本机时返回回环地址并把 `loopback` 置为 `true`。该接口不写入日志或诊断，配对 ID 只在内存中生成。协议与行为见 [`dglab.md`](dglab.md)。
 
 `POST /api/consumers/dglab/test` 接受 `{rule_id}`，同步返回是否已下发。功能未开启、配置未保存、没有已连接设备或规则不存在时返回 400 和可操作的英文原因。
+
+`POST /api/consumers/dglab/waveform/preview` 接受 `{text}` 或 `{waveform}`：`text` 用与规则编译相同的 `internal/dglabwave` 解析器，`waveform` 用内置预设的实际帧；两者返回 `{speed, sections, rest_ms, duration_ms, rendered_ms, frames, truncated, samples}`。`samples` 是 25 ms 样本，包含 `time_ms`、`amplitude`、`period_ms`、`section`；`section` 为 0 表示休息段，`rendered_ms` 最多 60000。自定义 `.pulse` 的 `rendered_ms` 是实际文件长度（含休息段）；内置预设短于 2 秒时会重复到至少 2 秒，`duration_ms` 仍表示预设周期。解析失败返回 400 和 `dglab_waveform_invalid`，`message` 指出具体小节或字段；未知内置波形返回 `dglab_waveform_unknown`。该接口不要求郊狼控制已开启。
 
 ### 静态资源与安全头
 

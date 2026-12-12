@@ -14,6 +14,7 @@ import (
 
 	"github.com/ohmykreee/live-rechat/internal/app"
 	"github.com/ohmykreee/live-rechat/internal/config"
+	"github.com/ohmykreee/live-rechat/internal/dglabwave"
 	"github.com/ohmykreee/live-rechat/internal/domain"
 	"github.com/ohmykreee/live-rechat/internal/firewall"
 	"github.com/ohmykreee/live-rechat/internal/source/demo"
@@ -381,6 +382,41 @@ func (s *Server) handleDGLabTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "sent": 1})
+}
+
+// handleDGLabWaveformPreview parses one uploaded .pulse text with the same
+// code used to compile rules, so the dialog and the device output cannot
+// disagree about the waveform.
+func (s *Server) handleDGLabWaveformPreview(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Text     string `json:"text"`
+		Waveform string `json:"waveform"`
+	}
+	limit := int64(dglabwave.MaxBytes) + (64 << 10)
+	if err := readJSON(w, r, &body, limit); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_json", "invalid waveform preview request body")
+		return
+	}
+	if id := strings.ToLower(strings.TrimSpace(body.Waveform)); id != "" {
+		preview, ok := s.app.DGLab().PreviewPreset(id)
+		if !ok {
+			writeError(w, http.StatusBadRequest, "dglab_waveform_unknown", "unknown built-in waveform")
+			return
+		}
+		writeJSON(w, http.StatusOK, preview)
+		return
+	}
+	text := strings.TrimSpace(body.Text)
+	if text == "" {
+		writeError(w, http.StatusBadRequest, "missing_waveform", "choose a built-in waveform or paste a .pulse file first")
+		return
+	}
+	waveform, err := dglabwave.Parse(text)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "dglab_waveform_invalid", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, waveform.Preview())
 }
 
 // handleDGLabPairing returns pairing links the phone can reach. The address

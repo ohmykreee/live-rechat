@@ -2,6 +2,7 @@
   import type { DGLabChannel, DGLabDevice, DGLabRule, DGLabWaveform, Mapping } from '$lib/types';
   import { t } from '$lib/i18n';
   import { dglabCustomWaveformAvailable } from '$lib/dglab-pulse';
+  import { DGLAB_BUILTIN_WAVEFORMS } from '$lib/dglab-waveforms';
   import { cn } from '$lib/utils';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
@@ -24,7 +25,7 @@
   let { open = $bindable(false), rule, mappings, devices, customWaveforms, editing, onSave, onCancel, onDelete }: Props = $props();
 
   const channels: DGLabChannel[] = ['A', 'B'];
-  const waveforms: Exclude<DGLabWaveform, ''>[] = ['steady', 'breathe', 'tide', 'pulse', 'tap', 'heartbeat'];
+  const waveforms = DGLAB_BUILTIN_WAVEFORMS;
 
   function waveformLabel(value: string): string {
     if (!value) return t('consumers.dglab.waveformNone');
@@ -42,6 +43,8 @@
     return dglabCustomWaveformAvailable(customWaveforms, value);
   }
 
+  const selectableDevices = $derived(devices.filter((device) => device.supported));
+  const hasUnsupportedDevices = $derived(devices.some((device) => !device.supported));
   const staleSlots = $derived(rule.device_slots.filter((slot) => !devices.some((device) => device.slot_id === slot)));
 
   function toggleDevice(slot: string): void {
@@ -93,7 +96,7 @@
         >
           {t('consumers.dglab.deviceAutomatic')}
         </Button>
-        {#each devices as device (device.slot_id)}
+        {#each selectableDevices as device (device.slot_id)}
           <Button
             type="button"
             size="sm"
@@ -134,6 +137,9 @@
         {/each}
       </div>
       <p class="text-xs text-muted-foreground">{t('consumers.dglab.deviceHint')}</p>
+      {#if hasUnsupportedDevices}
+        <p class="text-xs text-muted-foreground">{t('consumers.dglab.deviceUnsupportedHint')}</p>
+      {/if}
     </div>
 
     <div class="space-y-2">

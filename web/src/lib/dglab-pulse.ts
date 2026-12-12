@@ -1,13 +1,16 @@
 // Validation for the .pulse files exported by the DG-LAB app. The backend
 // parses the file again and renders the frames; this module only mirrors the
-// accepted subset so uploads fail before the configuration is saved.
+// accepted subset so uploads fail before the configuration is saved. The
+// preview dialog asks the backend for the authoritative result.
 
 export const DGLAB_PULSE_PREFIX = 'Dungeonlab+pulse:';
 export const DGLAB_CUSTOM_SLOT_COUNT = 3;
-export const DGLAB_PULSE_MAX_BYTES = 64 * 1024;
+export const DGLAB_PULSE_MAX_BYTES = 128 * 1024;
 export const DGLAB_PULSE_MAX_SECTIONS = 10;
-export const DGLAB_PULSE_MAX_POINTS = 500;
-export const DGLAB_PULSE_MAX_MS = 10000;
+export const DGLAB_PULSE_MAX_POINTS = 10000;
+export const DGLAB_PULSE_MAX_MS = 3_600_000;
+export const DGLAB_PULSE_MAX_REST_MS = 600_000;
+export const DGLAB_PULSE_MAX_RENDER_MS = 60_000;
 
 const FRAME_MS = 100;
 
@@ -19,6 +22,7 @@ export type DGLabPulseError = {
 export type DGLabPulseSummary = {
   sections: number;
   duration_ms: number;
+  rest_ms: number;
   speed: number;
 };
 
@@ -51,6 +55,23 @@ function fail(key: string, params?: Record<string, string | number>): DGLabPulse
   return { ok: false, error: { key, params } };
 }
 
+// Duration slider values from the app, in milliseconds. Index 0 is 0.1 s,
+// index 49 is 5.0 s, and index 99 is 300 s.
+function buildDurationTableMS(): number[] {
+  const table: number[] = [];
+  for (let tenths = 1; tenths <= 49; tenths += 1) table.push(tenths * 100);
+  for (let tenths = 50; tenths <= 78; tenths += 2) table.push(tenths * 100);
+  for (const tenths of [80, 85, 90, 95]) table.push(tenths * 100);
+  for (let seconds = 10; seconds <= 19; seconds += 1) table.push(seconds * 1000);
+  for (const seconds of [20, 23.4, 26.6, 30, 33.4, 36.6]) table.push(Math.round(seconds * 1000));
+  for (const seconds of [40, 45, 50, 55, 60, 70, 80, 90, 100, 120, 140, 160, 180, 200, 250, 300]) {
+    table.push(seconds * 1000);
+  }
+  return table;
+}
+
+const DURATION_TABLE_MS = buildDurationTableMS();
+
 export function parseDGLabPulse(text: string): DGLabPulseResult {
   const trimmed = text.trim();
   if (trimmed === '') {
@@ -64,41 +85,43 @@ export function parseDGLabPulse(text: string): DGLabPulseResult {
   }
 
   const body = trimmed.slice(DGLAB_PULSE_PREFIX.length).trim();
+  if (body === '') {
+    return fail('consumers.dglab.pulseErrNoSection');
+  }
   const parts = body.split('+section+');
   if (parts.length > DGLAB_PULSE_MAX_SECTIONS) {
     return fail('consumers.dglab.pulseErrSections', { limit: DGLAB_PULSE_MAX_SECTIONS });
   }
-  if (parts.length === 0 || parts[0].trim() === '') {
-    return fail('consumers.dglab.pulseErrNoSection');
-  }
 
   const first = parts[0];
+  let restUnits = 0;
+  let speed = 1;
+  let sectionTexts = parts;
   const equal = first.indexOf('=');
-  if (equal < 0) {
-    return fail('consumers.dglab.pulseErrMeta');
-  }
-  const metaRaw = first
-    .slice(0, equal)
-    .split(',')
-    .map((value) => value.trim());
-  if (metaRaw.length !== 3) {
-    return fail('consumers.dglab.pulseErrMeta');
-  }
-  const meta = metaRaw.map(intValue);
-  if (meta.some((value) => value === null)) {
-    return fail('consumers.dglab.pulseErrMeta');
-  }
-  const [rest, speed] = meta as number[];
-  if (rest < 0) {
-    return fail('consumers.dglab.pulseErrMeta');
-  }
-  if (speed !== 1 && speed !== 2 && speed !== 4) {
-    return fail('consumers.dglab.pulseErrSpeed');
+  if (equal >= 0) {
+    const metaRaw = first
+      .slice(0, equal)
+      .split(',')
+      .map((value) => value.trim());
+    if (metaRaw.length !== 3) {
+      return fail('consumers.dglab.pulseErrMeta');
+    }
+    const meta = metaRaw.map(intValue);
+    if (meta.some((value) => value === null)) {
+      return fail('consumers.dglab.pulseErrMeta');
+    }
+    [restUnits, speed] = meta as number[];
+    if (restUnits < 0 || restUnits > DGLAB_PULSE_MAX_REST_MS / FRAME_MS) {
+      return fail('consumers.dglab.pulseErrRest', { limit: DGLAB_PULSE_MAX_REST_MS / 1000 });
+    }
+    if (speed !== 1 && speed !== 2 && speed !== 4) {
+      return fail('consumers.dglab.pulseErrSpeed');
+    }
+    sectionTexts = [first.slice(equal + 1), ...parts.slice(1)];
   }
 
-  const sectionTexts = [first.slice(equal + 1), ...parts.slice(1)];
   let sections = 0;
-  let totalMS = 0;
+  let totalMS = restUnits * FRAME_MS;
   for (let index = 0; index < sectionTexts.length; index += 1) {
     const sectionText = sectionTexts[index].trim();
     const sectionLabel = index + 1;
@@ -118,14 +141,11 @@ export function parseDGLabPulse(text: string): DGLabPulseResult {
       return fail('consumers.dglab.pulseErrSection', { section: sectionLabel });
     }
     const [startPeriod, endPeriod, durationIndex, mode, enabled] = header as number[];
-    if (startPeriod < 0 || startPeriod > 83 || endPeriod < 0 || endPeriod > 83 || durationIndex < 0 || durationIndex > 100) {
+    if (startPeriod < 0 || startPeriod > 83 || endPeriod < 0 || endPeriod > 83 || durationIndex < 0 || durationIndex > 99) {
       return fail('consumers.dglab.pulseErrSection', { section: sectionLabel });
     }
     if (mode < 1 || mode > 4) {
       return fail('consumers.dglab.pulseErrSection', { section: sectionLabel });
-    }
-    if (mode === 3 || mode === 4) {
-      return fail('consumers.dglab.pulseErrMode', { section: sectionLabel, mode });
     }
     if (enabled !== 0 && enabled !== 1) {
       return fail('consumers.dglab.pulseErrSection', { section: sectionLabel });
@@ -159,17 +179,11 @@ export function parseDGLabPulse(text: string): DGLabPulseResult {
       continue;
     }
 
-    const durationMS = Math.min((durationIndex + 1) * FRAME_MS, DGLAB_PULSE_MAX_MS);
+    const durationMS = DURATION_TABLE_MS[durationIndex];
     const pointMS = FRAME_MS / speed;
     let effectiveMS = points.length * pointMS;
     if (effectiveMS < durationMS) {
       effectiveMS *= Math.ceil(durationMS / effectiveMS);
-    }
-    if (effectiveMS > DGLAB_PULSE_MAX_MS) {
-      return fail('consumers.dglab.pulseErrDuration', {
-        seconds: (effectiveMS / 1000).toFixed(1),
-        limit: DGLAB_PULSE_MAX_MS / 1000
-      });
     }
     totalMS += effectiveMS;
     if (totalMS > DGLAB_PULSE_MAX_MS) {
@@ -184,5 +198,8 @@ export function parseDGLabPulse(text: string): DGLabPulseResult {
   if (sections === 0) {
     return fail('consumers.dglab.pulseErrNoSection');
   }
-  return { ok: true, summary: { sections, duration_ms: totalMS, speed } };
+  return {
+    ok: true,
+    summary: { sections, duration_ms: totalMS, rest_ms: restUnits * FRAME_MS, speed }
+  };
 }

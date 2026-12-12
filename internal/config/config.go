@@ -305,6 +305,10 @@ const (
 	DGLabWaveformPulse     = "pulse"
 	DGLabWaveformTap       = "tap"
 	DGLabWaveformHeartbeat = "heartbeat"
+	DGLabWaveformBubble    = "bubble"
+	DGLabWaveformRhythm    = "rhythm"
+	DGLabWaveformWave      = "wave"
+	DGLabWaveformClimb     = "climb"
 )
 
 // DGLabWaveforms lists the built-in preset identifiers in display order.
@@ -312,6 +316,7 @@ func DGLabWaveforms() []string {
 	return []string{
 		DGLabWaveformSteady, DGLabWaveformBreathe, DGLabWaveformTide,
 		DGLabWaveformPulse, DGLabWaveformTap, DGLabWaveformHeartbeat,
+		DGLabWaveformBubble, DGLabWaveformRhythm, DGLabWaveformWave, DGLabWaveformClimb,
 	}
 }
 

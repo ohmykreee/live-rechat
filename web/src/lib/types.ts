@@ -149,7 +149,21 @@ export interface OSCRule {
 }
 
 export type DGLabChannel = 'A' | 'B';
-export type DGLabWaveform = '' | 'steady' | 'breathe' | 'tide' | 'pulse' | 'tap' | 'heartbeat' | 'custom1' | 'custom2' | 'custom3';
+export type DGLabWaveform =
+  | ''
+  | 'steady'
+  | 'breathe'
+  | 'tide'
+  | 'pulse'
+  | 'tap'
+  | 'heartbeat'
+  | 'bubble'
+  | 'rhythm'
+  | 'wave'
+  | 'climb'
+  | 'custom1'
+  | 'custom2'
+  | 'custom3';
 
 export interface DGLabConfig {
   enabled: boolean;
@@ -186,6 +200,25 @@ export interface DGLabDevice {
   intensity_a: number;
   intensity_b: number;
   connected: boolean;
+  supported: boolean;
+}
+
+export interface DGLabWaveformSample {
+  time_ms: number;
+  amplitude: number;
+  period_ms: number;
+  section: number;
+}
+
+export interface DGLabWaveformPreview {
+  speed: number;
+  sections: number;
+  rest_ms: number;
+  duration_ms: number;
+  rendered_ms: number;
+  frames: number;
+  truncated: boolean;
+  samples: DGLabWaveformSample[];
 }
 
 export interface DGLabStatus {

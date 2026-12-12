@@ -95,13 +95,18 @@ func sendApp(t *testing.T, conn *websocket.Conn, envelope map[string]any) {
 
 func sendDevice(t *testing.T, conn *websocket.Conn, slotID string) {
 	t.Helper()
+	sendDeviceOfType(t, conn, slotID, "COYOTE_030", 5)
+}
+
+func sendDeviceOfType(t *testing.T, conn *websocket.Conn, slotID, deviceType string, intensity int) {
+	t.Helper()
 	sendApp(t, conn, map[string]any{
 		"type": "message",
 		"data": map[string]any{
 			"t": "ev", "ev": "devices.snapshot",
 			"devices": []map[string]any{{
-				"id": 0, "slotId": slotID, "name": "Coyote", "type": "COYOTE_030",
-				"props":     map[string]any{"power": 80, "intensityA": 5, "intensityB": 0},
+				"id": 0, "slotId": slotID, "name": "Device", "type": deviceType,
+				"props":     map[string]any{"power": 80, "intensityA": intensity, "intensityB": 0},
 				"slotState": map[string]any{"hasDevice": true, "markLight": "yellow"},
 			}},
 		},
@@ -148,6 +153,73 @@ func collectOperations(t *testing.T, conn *websocket.Conn, count int) []deviceOp
 		ops = append(ops, op)
 	}
 	return ops
+}
+
+func TestUnsupportedDeviceIsNotSelected(t *testing.T) {
+	consumer := New(testConfig(testRule("gift", config.DGLabWaveformBreathe)), testLogger())
+	defer consumer.Stop()
+	conn, _ := startPairing(t, consumer)
+	greet(t, conn, consumer)
+	sendDeviceOfType(t, conn, "slot-opossum", "OVC_1", 70)
+	waitForDevices(t, consumer)
+
+	devices := consumer.Snapshot().Devices
+	if len(devices) != 1 || devices[0].Supported {
+		t.Fatalf("unsupported device must stay visible but not supported: %+v", devices)
+	}
+
+	consumer.Consume(giftMessage(15))
+	status := consumer.Snapshot()
+	if status.Missed != 1 || status.Sent != 0 {
+		t.Fatalf("unexpected status: %+v", status)
+	}
+	if !strings.Contains(status.LastError, "coyote") {
+		t.Fatalf("last error does not mention Coyote: %q", status.LastError)
+	}
+}
+
+func TestExplicitUnsupportedSlotIsSkipped(t *testing.T) {
+	rule := testRule("gift", config.DGLabWaveformBreathe)
+	rule.DeviceSlots = []string{"slot-opossum"}
+	consumer := New(testConfig(rule), testLogger())
+	defer consumer.Stop()
+	conn, _ := startPairing(t, consumer)
+	greet(t, conn, consumer)
+	sendDeviceOfType(t, conn, "slot-opossum", "OVC_1", 70)
+	waitForDevices(t, consumer)
+
+	consumer.Consume(giftMessage(15))
+	status := consumer.Snapshot()
+	if status.Missed != 1 || status.Sent != 0 {
+		t.Fatalf("unexpected status: %+v", status)
+	}
+	if !strings.Contains(status.LastError, "supported") {
+		t.Fatalf("last error does not mention support: %q", status.LastError)
+	}
+}
+
+func TestCoyoteWinsOverUnsupportedDevice(t *testing.T) {
+	consumer := New(testConfig(testRule("gift", config.DGLabWaveformSteady)), testLogger())
+	defer consumer.Stop()
+	conn, _ := startPairing(t, consumer)
+	greet(t, conn, consumer)
+	sendApp(t, conn, map[string]any{
+		"type": "message",
+		"data": map[string]any{
+			"t": "ev", "ev": "devices.snapshot",
+			"devices": []map[string]any{
+				{"id": 0, "slotId": "slot-opossum", "name": "Opossum", "type": "OVC_1", "props": map[string]any{"intensityA": 70}},
+				{"id": 1, "slotId": "slot-coyote", "name": "Coyote", "type": "COYOTE_030", "props": map[string]any{"intensityA": 5}},
+			},
+		},
+	})
+	waitForDevices(t, consumer)
+
+	consumer.Consume(giftMessage(15))
+	ops := collectOperations(t, conn, 1)
+	if ops[0].Slot != "slot-coyote" {
+		t.Fatalf("trigger targeted %q, want the Coyote", ops[0].Slot)
+	}
 }
 
 func TestPairingRejectsUnknownAndDisabled(t *testing.T) {

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/ohmykreee/live-rechat/internal/config"
+	"github.com/ohmykreee/live-rechat/internal/dglabwave"
 )
 
 func TestWaveformFramesCoverDuration(t *testing.T) {
@@ -74,11 +75,59 @@ func TestCustomWaveformFrames(t *testing.T) {
 	}
 }
 
-func TestPulseFrequencyConversion(t *testing.T) {
-	cases := map[int]int{10: 100, 20: 50, 50: 20, 100: 10, 5: 120, 2: 180, 1: 240}
-	for hz, want := range cases {
-		if got := pulseFrequency(hz); got != want {
-			t.Fatalf("pulseFrequency(%d) = %d, want %d", hz, got, want)
+func TestPeriodEncoding(t *testing.T) {
+	cases := map[int]string{
+		10:   "0A0A0A0A64646464",
+		233:  "7F7F7F7F64646464",
+		333:  "9393939364646464",
+		1000: "F0F0F0F064646464",
+	}
+	for period, want := range cases {
+		if got := dglabwave.EncodeFrame(period, 100); got != want {
+			t.Fatalf("EncodeFrame(%d, 100) = %q, want %q", period, got, want)
+		}
+	}
+}
+
+func TestPreviewPreset(t *testing.T) {
+	consumer := &Consumer{}
+	preview, ok := consumer.PreviewPreset(config.DGLabWaveformTide)
+	if !ok || preview.Frames != 23 || preview.Sections != 1 || preview.DurationMS != 2300 {
+		t.Fatalf("unexpected tide preview: %+v, %v", preview, ok)
+	}
+	if _, ok := consumer.PreviewPreset("unknown"); ok {
+		t.Fatal("unknown preset must not preview")
+	}
+}
+
+func TestBuiltInPresetCycles(t *testing.T) {
+	cases := map[string]int{
+		config.DGLabWaveformSteady:    1,
+		config.DGLabWaveformBreathe:   12,
+		config.DGLabWaveformTide:      23,
+		config.DGLabWaveformPulse:     16,
+		config.DGLabWaveformTap:       84,
+		config.DGLabWaveformHeartbeat: 35,
+		config.DGLabWaveformBubble:    2,
+		config.DGLabWaveformRhythm:    13,
+		config.DGLabWaveformWave:      13,
+		config.DGLabWaveformClimb:     6,
+	}
+	for id, want := range cases {
+		if got := len(presets[id]); got != want {
+			t.Fatalf("preset %q has %d frames, want %d", id, got, want)
+		}
+	}
+}
+
+func TestBuiltInPresetsMatchConfig(t *testing.T) {
+	ids := config.DGLabWaveforms()
+	if len(presets) != len(ids) {
+		t.Fatalf("presets = %d, config ids = %d", len(presets), len(ids))
+	}
+	for _, id := range ids {
+		if len(presets[id]) == 0 {
+			t.Fatalf("preset %q has no frames", id)
 		}
 	}
 }

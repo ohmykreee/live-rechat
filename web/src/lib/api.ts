@@ -4,6 +4,7 @@ import type {
   ConfigResponse,
   DGLabPairing,
   DGLabRule,
+  DGLabWaveformPreview,
   Diagnostics,
   Mapping,
   MappingBatchDeleteResponse,
@@ -138,6 +139,16 @@ export const api = {
     request<{ ok: boolean }>('/api/consumers/dglab/test', {
       method: 'POST',
       body: JSON.stringify({ rule_id: rule.id })
+    }),
+  dglabWaveformPreview: (text: string) =>
+    request<DGLabWaveformPreview>('/api/consumers/dglab/waveform/preview', {
+      method: 'POST',
+      body: JSON.stringify({ text })
+    }),
+  dglabBuiltinWaveformPreview: (waveform: string) =>
+    request<DGLabWaveformPreview>('/api/consumers/dglab/waveform/preview', {
+      method: 'POST',
+      body: JSON.stringify({ waveform })
     }),
   testWebhook: (rule: WebhookRule) =>
     request<{ ok: boolean }>('/api/consumers/webhook/test', {

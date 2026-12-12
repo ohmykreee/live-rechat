@@ -6,6 +6,7 @@
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';
   import ExternalLink from '@lucide/svelte/icons/external-link';
+  import Eye from '@lucide/svelte/icons/eye';
   import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
   import GripVertical from '@lucide/svelte/icons/grip-vertical';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
@@ -27,6 +28,7 @@
     dglabCustomWaveformAvailable,
     parseDGLabPulse
   } from '$lib/dglab-pulse';
+  import { DGLAB_BUILTIN_WAVEFORMS, type DGLabBuiltinWaveform } from '$lib/dglab-waveforms';
   import { projectURL } from '$lib/project';
   import type { MatchRuleFields } from '$lib/match-rule';
   import { contentRegexApplies, validateMatchFields } from '$lib/match-rule';
@@ -35,6 +37,7 @@
   import { takeRuleForUndo } from '$lib/rule-undo';
   import { cn, moveItemToIndex, moveItemToPosition } from '$lib/utils';
   import DGLabRuleEditor from '$lib/components/DGLabRuleEditor.svelte';
+  import DGLabWaveformPreview from '$lib/components/DGLabWaveformPreview.svelte';
   import HighlightRuleEditor from '$lib/components/HighlightRuleEditor.svelte';
   import ImportExportDialog from '$lib/components/ImportExportDialog.svelte';
   import RuleDeleteDialog from '$lib/components/RuleDeleteDialog.svelte';
@@ -85,6 +88,11 @@
   let highlightDeleteOpen = $state(false);
   let highlightDeleteTarget = $state<WebHighlightRule | null>(null);
   let dglabOpen = $state(false);
+  let dglabPreviewOpen = $state(false);
+  let dglabPreviewText = $state('');
+  let dglabPreviewTitle = $state('');
+  let dglabPreviewPicker = $state(false);
+  let dglabPreviewWaveform = $state<DGLabBuiltinWaveform>('tide');
   let editingDGLab = $state(false);
   let dglabDraft = $state<DGLabRule>(blankDGLabRule());
   let dglabDeleteOpen = $state(false);
@@ -121,6 +129,9 @@
   const oscStatus = $derived(liveState?.osc);
   const dglabStatus = $derived(liveState?.dglab);
   const dglabDevices = $derived(dglabStatus?.devices ?? []);
+  const dglabUnsupportedSlots = $derived(
+    new Set(dglabDevices.filter((device) => !device.supported).map((device) => device.slot_id))
+  );
   const dglabCustomWaveforms = $derived(config.consumers.dglab.custom_waveforms);
   const dglabCustomSummaries = $derived(
     dglabCustomWaveforms.map((text) => {
@@ -582,7 +593,7 @@
       platforms: rule.platforms.length > 0 ? [...rule.platforms] : [...PLATFORMS],
       kind: rule.kind || 'gift',
       content_regex: rule.content_regex ?? '',
-      device_slots: [...(rule.device_slots ?? [])],
+      device_slots: dglabEditableDeviceSlots(rule.device_slots ?? []),
       channel: rule.channel === 'B' ? 'B' : 'A',
       waveform: rule.waveform ?? ''
     };
@@ -620,7 +631,7 @@
       name: dglabDraft.name.trim() || fallbackName,
       platforms: [...dglabDraft.platforms],
       content_regex: contentRegexApplies(dglabDraft.kind) ? dglabDraft.content_regex : '',
-      device_slots: [...dglabDraft.device_slots],
+      device_slots: dglabEditableDeviceSlots(dglabDraft.device_slots),
       intensity: Math.trunc(dglabDraft.intensity),
       duration_ms: Math.trunc(dglabDraft.duration_ms)
     };
@@ -643,7 +654,7 @@
       id: nextDGLabID(),
       name: t('consumers.dglab.ruleCopyName', { name: dglabRuleName(rule) }),
       platforms: [...rule.platforms],
-      device_slots: [...rule.device_slots],
+      device_slots: dglabEditableDeviceSlots(rule.device_slots),
       content_regex: rule.content_regex ?? ''
     };
     config.consumers.dglab.rules = [...config.consumers.dglab.rules, copy];
@@ -702,6 +713,17 @@
       notify('error', t('consumers.dglab.customWaveformInvalid', { message: t(result.error.key, result.error.params) }));
       return;
     }
+    try {
+      await api.dglabWaveformPreview(text.trim());
+    } catch (error) {
+      notify(
+        'error',
+        t('consumers.dglab.customWaveformInvalid', {
+          message: error instanceof Error ? error.message : String(error)
+        })
+      );
+      return;
+    }
     config.consumers.dglab.custom_waveforms[index] = text.trim();
     notify(
       'success',
@@ -742,10 +764,29 @@
     return new Set(dglabDevices.map((device) => device.client_seq)).size > 1;
   }
 
+  function dglabEditableDeviceSlots(slots: string[]): string[] {
+    return slots.filter((slot) => !dglabUnsupportedSlots.has(slot));
+  }
+
+  function openDGLabPreview(index: number): void {
+    dglabPreviewPicker = false;
+    dglabPreviewText = config.consumers.dglab.custom_waveforms[index] ?? '';
+    dglabPreviewTitle = `${dglabCustomSlotName(index)} · ${t('consumers.dglab.previewTitle')}`;
+    dglabPreviewOpen = true;
+  }
+
+  function openBuiltinDGLabPreview(): void {
+    dglabPreviewPicker = true;
+    dglabPreviewText = '';
+    dglabPreviewTitle = t('consumers.dglab.builtinWaveformDialogTitle');
+    dglabPreviewOpen = true;
+  }
+
   function dglabRuleSummary(rule: DGLabRule): string {
     const multipleClients = dglabMultipleClients();
-    const devices = rule.device_slots.length > 0
-      ? rule.device_slots.map((slot) => {
+    const slots = dglabEditableDeviceSlots(rule.device_slots);
+    const devices = slots.length > 0
+      ? slots.map((slot) => {
           const device = dglabDevices.find((item) => item.slot_id === slot);
           if (!device) return slot;
           const label = dglabDeviceLabel(device);
@@ -1898,7 +1939,7 @@
               <ul class="mt-2 space-y-2">
                 {#each dglabCustomWaveforms as text, index (index)}
                   <li class="rounded-md border bg-muted/20 p-2">
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
                       <span class="min-w-0 flex-1">
                         <span class="block text-xs font-medium">{dglabCustomSlotName(index)}</span>
                         <span class="block text-[11px] text-muted-foreground">
@@ -1932,6 +1973,15 @@
                       </Button>
                       {#if text.trim()}
                         <Button
+                          size="sm"
+                          variant="outline"
+                          class="h-7 gap-1 px-2 text-xs"
+                          onclick={() => openDGLabPreview(index)}
+                        >
+                          <Eye class="size-3" />
+                          {t('consumers.dglab.customWaveformPreview')}
+                        </Button>
+                        <Button
                           size="icon"
                           variant="ghost"
                           class="size-7"
@@ -1944,6 +1994,27 @@
                     </div>
                   </li>
                 {/each}
+                <li class="rounded-md border bg-muted/20 p-2">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="min-w-0 flex-1">
+                      <span class="block text-xs font-medium">{t('consumers.dglab.builtinWaveformTitle')}</span>
+                      <span class="block text-[11px] text-muted-foreground">
+                        {t('consumers.dglab.builtinWaveformHint', {
+                          count: DGLAB_BUILTIN_WAVEFORMS.length
+                        })}
+                      </span>
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      class="h-7 gap-1 px-2 text-xs"
+                      onclick={openBuiltinDGLabPreview}
+                    >
+                      <Eye class="size-3" />
+                      {t('consumers.dglab.customWaveformPreview')}
+                    </Button>
+                  </div>
+                </li>
               </ul>
               <p class="mt-2 text-[11px] text-muted-foreground">{t('consumers.dglab.customWaveformHardwareHint')}</p>
             </div>
@@ -1971,6 +2042,9 @@
                         <span class={cn('font-medium text-foreground', !device.connected && 'text-muted-foreground')}>
                           {dglabDeviceLabel(device)}
                         </span>
+                        {#if !device.supported}
+                          <span class="text-[11px] text-muted-foreground">{t('consumers.dglab.deviceUnsupported')}</span>
+                        {/if}
                         <Badge variant="outline" class="h-4 px-1.5 text-[11px] font-normal">
                           {dglabClientLabel(device.client_seq)}
                         </Badge>
@@ -1982,6 +2056,9 @@
               </ul>
             {:else}
               <p class="mt-2 text-xs text-muted-foreground">{t('consumers.dglab.noDevices')}</p>
+            {/if}
+            {#if dglabDevices.some((device) => !device.supported)}
+              <p class="mt-2 text-[11px] text-muted-foreground">{t('consumers.dglab.deviceUnsupportedHint')}</p>
             {/if}
           </div>
 
@@ -2347,6 +2424,14 @@
   onDelete={() => {
     if (dglabDraft) askDeleteDGLab(dglabDraft);
   }}
+/>
+
+<DGLabWaveformPreview
+  bind:open={dglabPreviewOpen}
+  bind:selected={dglabPreviewWaveform}
+  text={dglabPreviewText}
+  picker={dglabPreviewPicker}
+  title={dglabPreviewTitle}
 />
 
 <RuleDeleteDialog

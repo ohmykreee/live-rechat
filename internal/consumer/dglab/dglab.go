@@ -98,6 +98,9 @@ type Device struct {
 	IntensityA  int  `json:"intensity_a"`
 	IntensityB  int  `json:"intensity_b"`
 	Connected   bool `json:"connected"`
+	// Supported is false for devices this build cannot control. They stay in
+	// the connected list so the page can explain why they are not selectable.
+	Supported bool `json:"supported"`
 }
 
 // Status is shown on the configuration page and in diagnostics.
@@ -299,7 +302,7 @@ func (c *Consumer) fire(rule compiledRule) error {
 	c.mu.RUnlock()
 	if len(targets) == 0 {
 		if len(rule.DeviceSlots) > 0 {
-			return fmt.Errorf("the devices selected by rule \"%s\" are not connected, wait for the app to connect them", rule.Name)
+			return fmt.Errorf("the devices selected by rule \"%s\" are not connected or are not supported, connect a Coyote device and try again", rule.Name)
 		}
 		return errNoDevice
 	}
@@ -437,12 +440,7 @@ func (c *Consumer) selectDevicesLocked(slots []string) []deviceRecord {
 	records := c.sortedRecordsLocked()
 	if len(slots) == 0 {
 		for _, record := range records {
-			if record.info.connected() && strings.HasPrefix(strings.ToUpper(record.info.Type), "COYOTE") {
-				return []deviceRecord{record}
-			}
-		}
-		for _, record := range records {
-			if record.info.connected() {
+			if record.info.connected() && supportedDeviceType(record.info.Type) {
 				return []deviceRecord{record}
 			}
 		}
@@ -455,7 +453,7 @@ func (c *Consumer) selectDevicesLocked(slots []string) []deviceRecord {
 	selected := make([]deviceRecord, 0, len(slots))
 	seen := make(map[string]bool, len(slots))
 	for _, record := range records {
-		if !record.info.connected() || !wanted[record.info.SlotID] || seen[record.info.SlotID] {
+		if !record.info.connected() || !wanted[record.info.SlotID] || seen[record.info.SlotID] || !supportedDeviceType(record.info.Type) {
 			continue
 		}
 		seen[record.info.SlotID] = true
@@ -512,7 +510,15 @@ func deviceFromInfo(info deviceInfo) Device {
 		IntensityA: intValue(info.Props["intensityA"]),
 		IntensityB: intValue(info.Props["intensityB"]),
 		Connected:  info.connected(),
+		Supported:  supportedDeviceType(info.Type),
 	}
+}
+
+// supportedDeviceType reports whether this build can control the device. The
+// V4 app currently reports COYOTE_020 and COYOTE_030; other device types stay
+// visible on the page but cannot be selected by a rule.
+func supportedDeviceType(deviceType string) bool {
+	return strings.HasPrefix(strings.ToUpper(deviceType), "COYOTE")
 }
 
 func channelIntensity(info deviceInfo, channel int) int {

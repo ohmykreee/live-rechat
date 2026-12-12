@@ -48,7 +48,7 @@
             <p class="text-sm font-medium">{banner.title}</p>
           {/if}
           <p class={banner.title ? 'mt-0.5 text-xs' : 'text-sm'}>
-            {banner.message}{#if banner.link}<a
+            {banner.message}{#if banner.link}{' '}<a
                 class="inline-flex items-center gap-0.5 font-medium text-foreground underline underline-offset-2 transition-colors {banner.tone === 'error'
                   ? 'decoration-destructive/50 hover:decoration-destructive'
                   : 'decoration-warning/60 hover:decoration-warning'}"

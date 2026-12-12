@@ -671,6 +671,87 @@ func TestDGLabRefreshEndpoint(t *testing.T) {
 	}
 }
 
+func TestDGLabWaveformPreviewEndpoint(t *testing.T) {
+	ts, _ := newTestServer(t)
+	var preview struct {
+		Speed      int  `json:"speed"`
+		Sections   int  `json:"sections"`
+		RestMS     int  `json:"rest_ms"`
+		DurationMS int  `json:"duration_ms"`
+		RenderedMS int  `json:"rendered_ms"`
+		Frames     int  `json:"frames"`
+		Truncated  bool `json:"truncated"`
+		Samples    []struct {
+			TimeMS    int `json:"time_ms"`
+			Amplitude int `json:"amplitude"`
+			PeriodMS  int `json:"period_ms"`
+			Section   int `json:"section"`
+		} `json:"samples"`
+	}
+	postJSON(t, ts.URL+"/api/consumers/dglab/waveform/preview", map[string]any{
+		"text": "Dungeonlab+pulse:35,1,8=0,20,0,1,1/0-1,100-1",
+	}, &preview)
+	if preview.Speed != 1 || preview.Sections != 1 || preview.RestMS != 3500 {
+		t.Fatalf("unexpected preview summary: %+v", preview)
+	}
+	if preview.DurationMS != 3700 || preview.RenderedMS != 3700 || preview.Frames != 37 || preview.Truncated {
+		t.Fatalf("unexpected preview timing: %+v", preview)
+	}
+	if len(preview.Samples) != 148 {
+		t.Fatalf("preview samples = %d, want 148", len(preview.Samples))
+	}
+	if preview.Samples[8].Section != 0 || preview.Samples[8].Amplitude != 0 {
+		t.Fatalf("unexpected rest sample: %+v", preview.Samples[8])
+	}
+
+	var builtin struct {
+		Sections   int  `json:"sections"`
+		Speed      int  `json:"speed"`
+		RestMS     int  `json:"rest_ms"`
+		DurationMS int  `json:"duration_ms"`
+		RenderedMS int  `json:"rendered_ms"`
+		Frames     int  `json:"frames"`
+		Truncated  bool `json:"truncated"`
+		Samples    []struct {
+			TimeMS    int `json:"time_ms"`
+			Amplitude int `json:"amplitude"`
+			PeriodMS  int `json:"period_ms"`
+			Section   int `json:"section"`
+		} `json:"samples"`
+	}
+	postJSON(t, ts.URL+"/api/consumers/dglab/waveform/preview", map[string]any{"waveform": "tide"}, &builtin)
+	if builtin.Sections != 1 || builtin.Speed != 1 || builtin.RestMS != 0 || builtin.DurationMS != 2300 {
+		t.Fatalf("unexpected built-in summary: %+v", builtin)
+	}
+	if builtin.Frames != 23 || len(builtin.Samples) != 92 || builtin.Truncated {
+		t.Fatalf("unexpected built-in timing: %+v", builtin)
+	}
+	if builtin.Samples[0].Section != 1 || builtin.Samples[0].Amplitude != 0 || builtin.Samples[0].PeriodMS != 10 {
+		t.Fatalf("unexpected built-in sample: %+v", builtin.Samples[0])
+	}
+
+	body, _ := json.Marshal(map[string]string{"text": "not a pulse file"})
+	response, err := http.Post(ts.URL+"/api/consumers/dglab/waveform/preview", "application/json", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid waveform status = %d, want 400", response.StatusCode)
+	}
+	var failure struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&failure); err != nil {
+		t.Fatal(err)
+	}
+	if failure.Error.Code != "dglab_waveform_invalid" {
+		t.Fatalf("unexpected error code: %+v", failure)
+	}
+}
+
 func TestCheckUpdateRefreshesState(t *testing.T) {
 	ts, application := newTestServer(t)
 	tag, latest := newerRelease(t)
