@@ -2,7 +2,8 @@
 #
 # `build.yml` (push to `main`, manual) and `release.yml` (release created)
 # both `uses:` this file, so the two cannot drift. Nothing here packages or
-# uploads a release; it is pass/fail only.
+# uploads a release; the only outbound call is the coverage report to
+# Coveralls, which cannot fail the gate (see the last step).
 #
 # Ubuntu only, on purpose. The Go tests and the frontend build are platform
 # independent, and the release binaries are cross-compiled from Ubuntu by
@@ -65,5 +66,22 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      # `-coverprofile` writes the profile Coveralls consumes below. Atomic
+      # mode keeps hit counts correct when tests exercise instrumented code
+      # concurrently.
       - name: Test
-        run: go test ./...
+        run: go test -covermode=atomic -coverprofile=coverage.out ./...
+
+      # Coverage is a trend, not a gate: `fail-on-error: false` keeps an
+      # unreachable Coveralls from blocking a release. Tag pushes are skipped
+      # so the build is not filed under a branch named after the tag -- the
+      # same commit already reported when it reached `main`. `github.token` is
+      # the automatic token of the caller, so no repository secret is needed.
+      - name: Upload the coverage report to Coveralls
+        if: github.ref_type == 'branch'
+        uses: coverallsapp/github-action@v2
+        with:
+          github-token: ${{ github.token }}
+          file: coverage.out
+          format: golang
+          fail-on-error: false

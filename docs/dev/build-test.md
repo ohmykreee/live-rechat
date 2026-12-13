@@ -169,7 +169,10 @@ node scripts/make-icon.mjs
 
 - Ubuntu，Go 版本取自 `go.mod`，Node.js `26.14.0`，pnpm `12.8.1`；
 - `pnpm install --frozen-lockfile`、`pnpm check`、`pnpm build`；
-- `go vet ./...`、`go test ./...`。
+- `go vet ./...`、`go test -covermode=atomic -coverprofile=coverage.out ./...`；
+- 把 `coverage.out` 以 `golang` 格式上传到 Coveralls。
+
+覆盖率用 `coverallsapp/github-action` 上传，仓库在 coveralls.io 首次收到报告时自动创建；鉴权用 `github.token`（workflow 自动注入，可复用时也是调用方的 token），不需要额外 secret。这份报告只用于趋势，`fail-on-error: false`，Coveralls 不可用时门禁仍只看测试结果。标签推送跳过上传：同一次提交在进入 `main` 时已经报过，否则会多出一个以标签命名的分支。
 
 `build.yml` 在推送到 `main` 或手动运行时执行 `checks`，再为六个目标各构建一个压缩包并上传 artifact。两个工作流都使用 `fetch-depth: 0`，否则标签信息缺失，正式版会被误判为 nightly。
 
