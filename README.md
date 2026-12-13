@@ -12,8 +12,8 @@
     <a href="https://github.com/ohmykreee/live-rechat/actions/workflows/build.yml"><img src="https://github.com/ohmykreee/live-rechat/actions/workflows/build.yml/badge.svg" alt="Build"></a>
     <a href="https://github.com/ohmykreee/live-rechat/releases"><img src="https://img.shields.io/github/v/release/ohmykreee/live-rechat?style=flat&color=34D399" alt="Release"></a>
     <img src="https://img.shields.io/badge/Go-1.26%2B-00ADD8?style=flat&logo=go&logoColor=white" alt="Go 1.26+">
-    <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-34D399?style=flat" alt="Windows / Linux / macOS">
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg?style=flat" alt="MIT 许可证"></a>
+    <a href='https://coveralls.io/github/ohmykreee/live-rechat?branch=main'><img src='https://coveralls.io/repos/github/ohmykreee/live-rechat/badge.svg?branch=main' alt='Coverage Status' /></a>
   </p>
 
   <p>
