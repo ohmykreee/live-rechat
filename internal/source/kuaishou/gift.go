@@ -3,6 +3,8 @@ package kuaishou
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -13,6 +15,8 @@ import (
 	"github.com/ohmykreee/live-rechat/internal/source"
 )
 
+var kuaishouGiftCatalogURL = "https://v.m.chenzhongtech.com/rest/wd/live/gift/all"
+
 type giftInfo struct {
 	ID        uint64
 	Name      string
@@ -21,10 +25,8 @@ type giftInfo struct {
 }
 
 type giftCatalog struct {
-	mu      sync.RWMutex
-	items   map[uint64]giftInfo
-	loaded  bool
-	loading bool
+	mu    sync.RWMutex
+	items map[uint64]giftInfo
 }
 
 func (g *giftCatalog) get(id uint64) (giftInfo, bool) {
@@ -52,45 +54,57 @@ func (g *giftCatalog) set(items []domain.GiftItem) {
 	}
 	g.mu.Lock()
 	g.items = next
-	g.loaded = true
 	g.mu.Unlock()
 }
 
 func (s *Source) loadGiftCatalog(ctx context.Context, client *http.Client, rt source.Runtime) {
-	catalog := &s.gifts
+	s.catalogMu.Lock()
+	defer s.catalogMu.Unlock()
 	if cached := rt.CachedGiftCatalog(domain.PlatformKuaishou); len(cached) > 0 {
-		catalog.set(cached)
+		s.gifts.set(cached)
 	}
 	if !rt.NeedsGiftCatalog(domain.PlatformKuaishou) {
 		return
 	}
-
-	catalog.mu.Lock()
-	if catalog.loading {
-		catalog.mu.Unlock()
-		return
-	}
-	catalog.loading = true
-	catalog.mu.Unlock()
-
-	items, err := fetchGiftCatalog(ctx, client, s)
-	catalog.mu.Lock()
-	catalog.loading = false
-	catalog.mu.Unlock()
-	if err != nil {
+	if err := s.refreshWebGiftCatalogLocked(ctx, client, rt); err != nil {
 		s.logger.Warn("kuaishou gift catalog load failed", "error", err)
-		return
+	}
+}
+
+func (s *Source) refreshWebGiftCatalog(ctx context.Context, client *http.Client, rt source.Runtime) error {
+	s.catalogMu.Lock()
+	defer s.catalogMu.Unlock()
+	return s.refreshWebGiftCatalogLocked(ctx, client, rt)
+}
+
+func (s *Source) refreshWebGiftCatalogLocked(ctx context.Context, client *http.Client, rt source.Runtime) error {
+	items, err := fetchGiftCatalog(ctx, client, s)
+	if err != nil {
+		return fmt.Errorf("could not fetch the Kuaishou gift list; check the network and try again: %w", err)
 	}
 	if len(items) == 0 {
-		s.logger.Warn("kuaishou gift catalog empty")
-		return
+		return errors.New("Kuaishou returned an empty gift list; try again later")
 	}
 	converted := catalogItems(items)
-	catalog.set(converted)
+	s.gifts.set(converted)
 	if err := rt.SaveGiftCatalog(domain.PlatformKuaishou, converted); err != nil {
-		s.logger.Warn("kuaishou gift catalog save failed", "error", err)
+		return fmt.Errorf("cannot save the Kuaishou gift list; try again later: %w", err)
 	}
 	s.logger.Info("kuaishou gift catalog updated", "count", len(items))
+	return nil
+}
+
+// RefreshGiftCatalog forces a catalog fetch for the active Kuaishou method
+// without restarting the source.
+func (s *Source) RefreshGiftCatalog(ctx context.Context, rt source.Runtime) error {
+	switch s.cfg.Method {
+	case "web":
+		return s.refreshWebGiftCatalog(ctx, s.httpClient(), rt)
+	case "companion":
+		return s.refreshCompanionGiftCatalog(ctx, rt, true)
+	default:
+		return errors.New("this Kuaishou connection method does not provide a gift list; switch to direct or live companion mode and try again")
+	}
 }
 
 func catalogItems(items map[uint64]giftInfo) []domain.GiftItem {
@@ -110,7 +124,7 @@ func catalogItems(items map[uint64]giftInfo) []domain.GiftItem {
 }
 
 func fetchGiftCatalog(ctx context.Context, client *http.Client, s *Source) (map[uint64]giftInfo, error) {
-	endpoint := "https://v.m.chenzhongtech.com/rest/wd/live/gift/all"
+	endpoint := kuaishouGiftCatalogURL
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, nil)
 	if err != nil {
 		return nil, err

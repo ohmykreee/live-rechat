@@ -43,6 +43,7 @@ func (s *Source) runOfficial(ctx context.Context, rt source.Runtime) error {
 	if err != nil {
 		return err
 	}
+	s.officialRoomID.Store(info.Data.AnchorInfo.RoomID)
 	// Release the session on every exit path. The open platform limits how many
 	// sessions one room may start, so leaving them behind blocks reconnects.
 	defer s.endOfficialGame(client, info.Data.GameInfo.GameID)

@@ -156,7 +156,11 @@ export const api = {
       body: JSON.stringify({ rule_id: rule.id })
     }),
   refreshGiftCatalog: () =>
-    request<{ ok: boolean; platforms: string[] }>('/api/gifts/refresh', {
+    request<{
+      ok: boolean;
+      platforms: string[];
+      failures: { platform: string; message: string }[];
+    }>('/api/gifts/refresh', {
       method: 'POST'
     }),
   fixFirewall: () =>

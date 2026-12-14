@@ -22,10 +22,11 @@ import (
 )
 
 type fakeRuntime struct {
-	events    []domain.Event
-	connected string
-	warnings  []string
-	gifts     []domain.GiftItem
+	events     []domain.Event
+	connected  string
+	warnings   []string
+	gifts      []domain.GiftItem
+	needsCalls int
 }
 
 func (f *fakeRuntime) Emit(event domain.Event) { f.events = append(f.events, event) }
@@ -34,7 +35,10 @@ func (f *fakeRuntime) Warn(detail string)      { f.warnings = append(f.warnings,
 func (f *fakeRuntime) CachedGiftCatalog(string) []domain.GiftItem {
 	return f.gifts
 }
-func (f *fakeRuntime) NeedsGiftCatalog(string) bool { return false }
+func (f *fakeRuntime) NeedsGiftCatalog(string) bool {
+	f.needsCalls++
+	return false
+}
 func (f *fakeRuntime) SaveGiftCatalog(_ string, items []domain.GiftItem) error {
 	f.gifts = items
 	return nil

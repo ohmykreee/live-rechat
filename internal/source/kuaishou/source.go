@@ -3,6 +3,7 @@ package kuaishou
 import (
 	"context"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/ohmykreee/live-rechat/internal/domain"
@@ -23,6 +24,7 @@ type Source struct {
 	cfg                   Config
 	logger                *slog.Logger
 	gifts                 giftCatalog
+	catalogMu             sync.Mutex
 	companionSeen         map[string]bool
 	companionGiftTotals   map[string]int
 	companionGiftPairs    map[string][]companionGiftPair

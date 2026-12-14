@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/ohmykreee/live-rechat/internal/domain"
@@ -29,9 +30,12 @@ type Config struct {
 
 // Source implements exactly one AcFun connection method per instance.
 type Source struct {
-	cfg    Config
-	logger *slog.Logger
-	gifts  giftCatalog
+	cfg            Config
+	logger         *slog.Logger
+	gifts          giftCatalog
+	catalogMu      sync.Mutex
+	catalogStateMu sync.RWMutex
+	catalogSession *giftCatalogSession
 }
 
 func New(cfg Config, logger *slog.Logger) *Source {
@@ -70,9 +74,12 @@ func (s *Source) run(ctx context.Context, rt source.Runtime) error {
 	if err != nil {
 		return err
 	}
+	session := &giftCatalogSession{client: client, authorID: authorID, cred: cred, play: play}
+	s.setGiftCatalogSession(session)
+	defer s.clearGiftCatalogSession(session)
 
 	s.emitRoomInfo(ctx, rt, client, authorID)
-	s.loadGiftCatalog(ctx, client, authorID, cred, play, rt)
+	s.loadGiftCatalog(ctx, session, rt)
 
 	parser := &parser{
 		source: s.cfg.Method,
@@ -80,14 +87,14 @@ func (s *Source) run(ctx context.Context, rt source.Runtime) error {
 		gifts:  &s.gifts,
 		combos: newComboTracker(),
 	}
-	parser.refreshCatalog = s.catalogRefresher(ctx, client, authorID, cred, play, rt)
+	parser.refreshCatalog = s.catalogRefresher(ctx, session, rt)
 
 	return s.runSession(ctx, rt, cred, play, parser)
 }
 
 // catalogRefresher returns a one-shot catalog fetch for gifts that popped up
 // after the initial load.
-func (s *Source) catalogRefresher(ctx context.Context, client *apiClient, authorID string, cred credential, play playInfo, rt source.Runtime) func() {
+func (s *Source) catalogRefresher(ctx context.Context, session *giftCatalogSession, rt source.Runtime) func() {
 	used := false
 	return func() {
 		if used || ctx.Err() != nil {
@@ -96,7 +103,9 @@ func (s *Source) catalogRefresher(ctx context.Context, client *apiClient, author
 		used = true
 		fetchCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		s.refreshGiftCatalog(fetchCtx, client, authorID, cred, play, rt)
+		if err := s.refreshGiftCatalog(fetchCtx, session, rt); err != nil {
+			s.logger.Warn("acfun gift catalog load failed", "error", err)
+		}
 	}
 }
 

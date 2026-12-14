@@ -22,9 +22,10 @@ const (
 	visitorLoginURL = "https://id.app.acfun.cn/rest/app/visitor/login"
 	webTokenURL     = "https://id.app.acfun.cn/rest/web/token/get"
 	startPlayURL    = "https://api.kuaishouzt.com/rest/zt/live/web/startPlay"
-	giftListURL     = "https://api.kuaishouzt.com/rest/zt/live/web/gift/list"
 	liveInfoURL     = "https://live.acfun.cn/api/live/info"
 )
+
+var giftListURL = "https://api.kuaishouzt.com/rest/zt/live/web/gift/list"
 
 // Token parameter names differ between the anonymous and the logged-in
 // identity, and the room API rejects a session whose name does not match.
@@ -272,7 +273,7 @@ func (c *apiClient) giftList(ctx context.Context, authorID string, cred credenti
 		return nil, err
 	}
 	if payload.Result != 1 {
-		return nil, fmt.Errorf("AcFun refused the gift list (%d), will retry on the next connection", payload.Result)
+		return nil, fmt.Errorf("AcFun refused the gift list (%d); try again later", payload.Result)
 	}
 	return payload.Data.GiftList, nil
 }

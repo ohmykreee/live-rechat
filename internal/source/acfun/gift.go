@@ -2,6 +2,8 @@ package acfun
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"sync"
@@ -55,10 +57,8 @@ type giftInfo struct {
 
 // giftCatalog keeps the room gift list in memory for one connection.
 type giftCatalog struct {
-	mu      sync.RWMutex
-	items   map[int64]giftInfo
-	loading bool
-	loaded  bool
+	mu    sync.RWMutex
+	items map[int64]giftInfo
 }
 
 func (g *giftCatalog) get(id int64) (giftInfo, bool) {
@@ -71,40 +71,92 @@ func (g *giftCatalog) get(id int64) (giftInfo, bool) {
 func (g *giftCatalog) set(items map[int64]giftInfo) {
 	g.mu.Lock()
 	g.items = items
-	g.loaded = true
 	g.mu.Unlock()
+}
+
+// giftCatalogSession holds the room identity and handshake needed by the gift
+// list endpoint for one live connection.
+type giftCatalogSession struct {
+	client   *apiClient
+	authorID string
+	cred     credential
+	play     playInfo
+}
+
+func (s *Source) setGiftCatalogSession(session *giftCatalogSession) {
+	s.catalogStateMu.Lock()
+	s.catalogSession = session
+	s.catalogStateMu.Unlock()
+}
+
+func (s *Source) clearGiftCatalogSession(session *giftCatalogSession) {
+	s.catalogStateMu.Lock()
+	if s.catalogSession == session {
+		s.catalogSession = nil
+	}
+	s.catalogStateMu.Unlock()
+}
+
+func (s *Source) currentGiftCatalogSession() *giftCatalogSession {
+	s.catalogStateMu.RLock()
+	defer s.catalogStateMu.RUnlock()
+	return s.catalogSession
 }
 
 // loadGiftCatalog seeds the catalog from the local copy and refreshes it when
 // the stored one is missing or stale.
-func (s *Source) loadGiftCatalog(ctx context.Context, client *apiClient, authorID string, cred credential, play playInfo, rt source.Runtime) {
+func (s *Source) loadGiftCatalog(ctx context.Context, session *giftCatalogSession, rt source.Runtime) {
+	s.catalogMu.Lock()
+	defer s.catalogMu.Unlock()
 	if cached := rt.CachedGiftCatalog(domain.PlatformAcFun); len(cached) > 0 {
 		s.gifts.set(convertCachedGifts(cached))
 	}
 	if !rt.NeedsGiftCatalog(domain.PlatformAcFun) {
 		return
 	}
-	s.refreshGiftCatalog(ctx, client, authorID, cred, play, rt)
+	if err := s.refreshGiftCatalogLocked(ctx, session, rt); err != nil {
+		s.logger.Warn("acfun gift catalog load failed", "error", err)
+	}
 }
 
-// refreshGiftCatalog fetches the room gift list once per attempt.
-func (s *Source) refreshGiftCatalog(ctx context.Context, client *apiClient, authorID string, cred credential, play playInfo, rt source.Runtime) {
-	s.gifts.mu.Lock()
-	if s.gifts.loading {
-		s.gifts.mu.Unlock()
-		return
+// RefreshGiftCatalog forces a room gift list fetch. It reuses the active live
+// session so the platform connection is not interrupted.
+func (s *Source) RefreshGiftCatalog(ctx context.Context, rt source.Runtime) error {
+	if s.cfg.Method != methodAnonymous && s.cfg.Method != methodLogin {
+		return source.ErrNotConfigured
 	}
-	s.gifts.loading = true
-	s.gifts.mu.Unlock()
+	session := s.currentGiftCatalogSession()
+	if session == nil {
+		authorID, err := parseAuthorID(s.cfg.Room)
+		if err != nil {
+			return err
+		}
+		client := newAPIClient(s.cfg.Cookie, s.logger)
+		cred, err := client.authenticate(ctx, s.cfg.Method)
+		if err != nil {
+			return fmt.Errorf("cannot refresh the AcFun gift list: %w", err)
+		}
+		play, err := client.startPlay(ctx, authorID, cred)
+		if err != nil {
+			return fmt.Errorf("cannot refresh the AcFun gift list: %w", err)
+		}
+		session = &giftCatalogSession{client: client, authorID: authorID, cred: cred, play: play}
+	}
+	return s.refreshGiftCatalog(ctx, session, rt)
+}
 
-	entries, err := client.giftList(ctx, authorID, cred, play.liveID)
+// refreshGiftCatalog fetches the room gift list and replaces the in-memory
+// lookup used by gift events.
+func (s *Source) refreshGiftCatalog(ctx context.Context, session *giftCatalogSession, rt source.Runtime) error {
+	s.catalogMu.Lock()
+	defer s.catalogMu.Unlock()
+	return s.refreshGiftCatalogLocked(ctx, session, rt)
+}
 
-	s.gifts.mu.Lock()
-	s.gifts.loading = false
-	s.gifts.mu.Unlock()
+func (s *Source) refreshGiftCatalogLocked(ctx context.Context, session *giftCatalogSession, rt source.Runtime) error {
+	entries, err := session.client.giftList(ctx, session.authorID, session.cred, session.play.liveID)
 	if err != nil {
-		s.logger.Warn("acfun gift catalog load failed", "error", err)
-		return
+		return fmt.Errorf("could not fetch the AcFun gift list; check the network and try again: %w", err)
 	}
 
 	items := map[int64]giftInfo{}
@@ -124,8 +176,7 @@ func (s *Source) refreshGiftCatalog(ctx context.Context, client *apiClient, auth
 		}
 	}
 	if len(items) == 0 {
-		s.logger.Warn("acfun gift catalog empty")
-		return
+		return errors.New("AcFun returned an empty gift list; try again later")
 	}
 	s.gifts.set(items)
 	catalog := make([]domain.GiftItem, 0, len(items))
@@ -141,9 +192,10 @@ func (s *Source) refreshGiftCatalog(ctx context.Context, client *apiClient, auth
 		})
 	}
 	if err := rt.SaveGiftCatalog(domain.PlatformAcFun, catalog); err != nil {
-		s.logger.Warn("acfun gift catalog save failed", "error", err)
+		return fmt.Errorf("cannot save the AcFun gift list; try again later: %w", err)
 	}
 	s.logger.Info("acfun gift catalog updated", "count", len(items))
+	return nil
 }
 
 // convertCachedGifts rebuilds the in-memory catalog from the stored entries.

@@ -584,12 +584,16 @@ func (s *Server) handleFirewallFix(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRefreshGiftCatalog(w http.ResponseWriter, r *http.Request) {
-	platforms, err := s.app.RefreshGiftCatalog(r.Context())
+	result, err := s.app.RefreshGiftCatalog(r.Context())
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "gift_refresh_failed", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "platforms": platforms})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":        len(result.Failures) == 0,
+		"platforms": result.Platforms,
+		"failures":  result.Failures,
+	})
 }
 
 func (s *Server) handleDemoEvent(w http.ResponseWriter, r *http.Request) {

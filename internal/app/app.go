@@ -241,36 +241,60 @@ func (a *App) saveGiftCatalog(platform string, items []domain.GiftItem) error {
 	return nil
 }
 
-// RefreshGiftCatalog forces a manual catalog fetch by reconnecting the enabled
-// platforms. Automatic refreshes run when a catalog platform is enabled.
-func (a *App) RefreshGiftCatalog(ctx context.Context) ([]string, error) {
-	a.mu.RLock()
-	cfg := a.cfg
-	a.mu.RUnlock()
-	specs := a.sourceSpecs(cfg)
-	wanted := map[string]bool{}
-	for _, platform := range catalogPlatforms(cfg) {
-		wanted[platform] = true
+const giftCatalogRefreshTimeout = 30 * time.Second
+
+// GiftCatalogRefreshFailure describes one enabled platform whose catalog could
+// not be refreshed. The other platforms can still have updated successfully.
+type GiftCatalogRefreshFailure struct {
+	Platform string `json:"platform"`
+	Message  string `json:"message"`
+}
+
+// GiftCatalogRefreshResult lists the platforms whose catalogs were refreshed
+// and the ones that failed.
+type GiftCatalogRefreshResult struct {
+	Platforms []string                    `json:"platforms"`
+	Failures  []GiftCatalogRefreshFailure `json:"failures"`
+}
+
+// RefreshGiftCatalog forces a manual catalog fetch for every enabled platform
+// that provides one. Each source fetches beside its live connection, so an
+// active platform connection is kept.
+func (a *App) RefreshGiftCatalog(ctx context.Context) (GiftCatalogRefreshResult, error) {
+	platforms := catalogPlatforms(a.Config())
+	if len(platforms) == 0 {
+		return GiftCatalogRefreshResult{}, errors.New("enable and save a platform that provides a gift catalog first")
 	}
-	var refreshed []string
-	for _, spec := range specs {
-		if !wanted[spec.ID] {
+
+	outcomes := make([]error, len(platforms))
+	var wg sync.WaitGroup
+	for index, platform := range platforms {
+		wg.Add(1)
+		go func(index int, platform string) {
+			defer wg.Done()
+			fetchCtx, cancel := context.WithTimeout(ctx, giftCatalogRefreshTimeout)
+			defer cancel()
+			outcomes[index] = a.sources.RefreshGiftCatalog(fetchCtx, platform)
+		}(index, platform)
+	}
+	wg.Wait()
+
+	result := GiftCatalogRefreshResult{
+		Platforms: []string{},
+		Failures:  []GiftCatalogRefreshFailure{},
+	}
+	for index, platform := range platforms {
+		if err := outcomes[index]; err != nil {
+			a.logger.Warn("gift catalog refresh failed", "platform", platform, "error", err)
+			result.Failures = append(result.Failures, GiftCatalogRefreshFailure{
+				Platform: platform,
+				Message:  err.Error(),
+			})
 			continue
 		}
-		if err := a.repo.InvalidateGiftCatalog(ctx, spec.ID); err != nil {
-			return refreshed, err
-		}
-		a.catalogMu.Lock()
-		a.catalogRefresh[spec.ID] = true
-		a.catalogMu.Unlock()
-		a.sources.Restart(spec.ID)
-		refreshed = append(refreshed, spec.ID)
+		result.Platforms = append(result.Platforms, platform)
 	}
-	if len(refreshed) == 0 {
-		return nil, errors.New("enable and save a platform that provides a gift catalog first")
-	}
-	a.sources.Apply(specs)
-	return refreshed, nil
+	return result, nil
 }
 
 // OpenKuaishouCompanion starts the installed live companion, or reports that

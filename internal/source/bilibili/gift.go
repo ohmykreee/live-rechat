@@ -3,16 +3,21 @@ package bilibili
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ohmykreee/live-rechat/internal/domain"
 	"github.com/ohmykreee/live-rechat/internal/source"
 )
+
+var bilibiliGiftCatalogURL = "https://api.live.bilibili.com/xlive/web-room/v1/giftPanel/roomGiftList"
+var bilibiliRoomInitURL = "https://api.live.bilibili.com/room/v1/Room/room_init"
 
 type giftCatalogResponse struct {
 	Code    int    `json:"code"`
@@ -38,24 +43,53 @@ func (s *Source) loadGiftCatalog(ctx context.Context, client *http.Client, roomI
 	if !rt.NeedsGiftCatalog(domain.PlatformBilibili) {
 		return
 	}
+	if err := s.refreshGiftCatalog(ctx, client, roomID, rt); err != nil {
+		s.logger.Warn("bilibili gift catalog load failed", "error", err)
+	}
+}
+
+// RefreshGiftCatalog forces a gift panel fetch for the configured room without
+// touching the running danmaku connection.
+func (s *Source) RefreshGiftCatalog(ctx context.Context, rt source.Runtime) error {
+	client := &http.Client{Timeout: 20 * time.Second}
+	switch s.cfg.Method {
+	case "web":
+		roomID, err := s.resolveRoom(ctx, client, s.httpHeaders())
+		if err != nil {
+			return err
+		}
+		return s.refreshGiftCatalog(ctx, client, roomID, rt)
+	case "official":
+		roomID := s.officialRoomID.Load()
+		if roomID <= 0 {
+			return errors.New("connect the Bilibili official room first, then refresh the gift list")
+		}
+		return s.refreshGiftCatalog(ctx, client, roomID, rt)
+	default:
+		return source.ErrNotConfigured
+	}
+}
+
+func (s *Source) refreshGiftCatalog(ctx context.Context, client *http.Client, roomID int64, rt source.Runtime) error {
+	s.catalogMu.Lock()
+	defer s.catalogMu.Unlock()
+
 	items, err := s.fetchGiftCatalog(ctx, client, roomID)
 	if err != nil {
-		s.logger.Warn("bilibili gift catalog fetch failed", "error", err)
-		return
+		return fmt.Errorf("could not fetch the Bilibili gift list; check the network and try again: %w", err)
 	}
 	if len(items) == 0 {
-		s.logger.Warn("bilibili gift catalog empty")
-		return
+		return errors.New("Bilibili returned an empty gift list; try again later")
 	}
 	if err := rt.SaveGiftCatalog(domain.PlatformBilibili, items); err != nil {
-		s.logger.Warn("bilibili gift catalog save failed", "error", err)
-		return
+		return fmt.Errorf("cannot save the Bilibili gift list; try again later: %w", err)
 	}
 	s.logger.Info("bilibili gift catalog updated", "count", len(items))
+	return nil
 }
 
 func (s *Source) fetchGiftCatalog(ctx context.Context, client *http.Client, roomID int64) ([]domain.GiftItem, error) {
-	endpoint, err := url.Parse("https://api.live.bilibili.com/xlive/web-room/v1/giftPanel/roomGiftList")
+	endpoint, err := url.Parse(bilibiliGiftCatalogURL)
 	if err != nil {
 		return nil, err
 	}

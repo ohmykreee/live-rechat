@@ -105,7 +105,17 @@
     if (refreshingGifts) return;
     refreshingGifts = true;
     try {
-      await api.refreshGiftCatalog();
+      const result = await api.refreshGiftCatalog();
+      if (result.failures.length > 0) {
+        const message = result.failures
+          .map((failure) => `${t(`platform.${failure.platform}`)}: ${failure.message}`)
+          .join('; ');
+        notify(
+          'error',
+          t(result.platforms.length > 0 ? 'settings.giftsRefreshPartial' : 'settings.giftsRefreshFailed', { message })
+        );
+        return;
+      }
       notify('success', t('settings.giftsRefreshed'));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

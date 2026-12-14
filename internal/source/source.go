@@ -50,6 +50,13 @@ type CatalogHooks struct {
 	Save         func(platform string, items []domain.GiftItem) error
 }
 
+// GiftCatalogRefresher is implemented by sources that can fetch a fresh gift
+// catalog without interrupting their live connection. The source replaces its
+// in-memory lookup before saving the catalog through runtime.
+type GiftCatalogRefresher interface {
+	RefreshGiftCatalog(ctx context.Context, runtime Runtime) error
+}
+
 // Source connects to one platform using exactly one method. Run blocks until
 // the context is cancelled or the connection fails.
 type Source interface {
@@ -272,6 +279,26 @@ func (m *Manager) StopAll() {
 		}
 	}
 	m.entries = map[string]*entry{}
+}
+
+// RefreshGiftCatalog asks the running source to fetch a fresh catalog without
+// restarting its connection.
+func (m *Manager) RefreshGiftCatalog(ctx context.Context, id string) error {
+	m.mu.Lock()
+	existing, ok := m.entries[id]
+	var src Source
+	if ok && !existing.stopped {
+		src = existing.source
+	}
+	m.mu.Unlock()
+	if src == nil {
+		return fmt.Errorf("source %s is not running; check the connection settings and try again", id)
+	}
+	refresher, ok := src.(GiftCatalogRefresher)
+	if !ok {
+		return fmt.Errorf("source %s does not provide a gift catalog", id)
+	}
+	return refresher.RefreshGiftCatalog(ctx, managerRuntime{ctx: ctx, manager: m, entryID: id})
 }
 
 // Restart stops and removes a source; the next Apply starts it again.

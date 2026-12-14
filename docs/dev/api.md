@@ -37,7 +37,7 @@
 | POST | `/api/consumers/webhook/test` | 按已保存规则同步发送一次 Webhook 测试 |
 | POST | `/api/demo/event` | 注入一条后端演示事件；Web 界面不暴露 |
 | POST | `/api/browser/login` | 打开登录浏览器并等待凭证 |
-| POST | `/api/gifts/refresh` | 重连已开启平台并强制刷新礼物目录 |
+| POST | `/api/gifts/refresh` | 强制刷新已开启平台的礼物目录，不重连输入源 |
 | POST | `/api/server/firewall/fix` | 临时放行当前网页端口；仅 Windows，需要管理员授权 |
 | GET | `/overlay/ws` | 弹幕层 WebSocket |
 | GET | `/dglab` | DG-LAB 4 应用的 V4 配对与控制端点 |
@@ -67,7 +67,7 @@
 - `PUT /api/config` 返回 `{ok, restart_required, config}`。`restart_required` 非空时界面显示重启提示；配置仍然已保存。
 - `PUT /api/config` 的 JSON 类型错误会指出具体字段和收到的值（如 `config field consumers.webhook.timeout_ms has the wrong type: expected int, got number 100.5`），并同时写入日志；配置校验失败返回后端给出的英文原因。
 - `POST /api/browser/login` 是同步接口，默认最多等待 120 秒；浏览器窗口关闭或超时后返回失败。成功时只更新对应平台的登录字段，不覆盖页面中其他未保存修改。
-- `POST /api/gifts/refresh` 在没有可刷新平台时返回 400；成功时返回 `{ok, platforms}`，平台重连会中断当前连接。
+- `POST /api/gifts/refresh` 在没有已开启且支持礼物目录的平台时返回 400；否则同步尝试刷新各平台，返回 `{ok, platforms, failures}`。`platforms` 是刷新成功的平台，`failures` 的每项包含 `{platform, message}`，`ok` 仅在全部成功时为 `true`；一个平台失败不影响其他平台。刷新不会中断当前平台连接。
 - `GET /api/state` 的 `update` 是程序启动时后台检查 GitHub 最新 release 的结果，首次检查完成前为 `null`。`POST /api/update/check` 同步重新检查，返回相同的结构；检查失败也返回 200，用 `state: "failed"` 和英文 `error` 表示。
 - `GET /api/state` 返回当前构建的 `version`、`version_display`、`channel` 和 `commit`；`channel` 为 `release` 或 `nightly`；其他构建按原值返回。界面用它判断导入文件是否来自同一版本与更新通道。
 - 版本检查结果的字段：`state` 为 `up_to_date`、`available` 或 `failed`；`current` 是当前版本，`latest` 是远端版本（都不带 `v` 前缀）；`release_url` 固定指向 `/releases/latest`；`checked_at` 是检查时间。比较只使用版本号，不区分 release 与 nightly：release `v1.0.9` 与 nightly `v1.0.9` 视为同一版本；本地版本相同或更高时都算已是最新，只有远端版本更高才返回 `available`。

@@ -2,6 +2,7 @@ package kuaishou
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -60,31 +61,58 @@ func (s *Source) runCompanion(ctx context.Context, rt source.Runtime) error {
 }
 
 func (s *Source) loadCompanionGiftCatalog(ctx context.Context, rt source.Runtime) {
+	if err := s.refreshCompanionGiftCatalog(ctx, rt, false); err != nil {
+		s.logger.Warn("kuaishou gift catalog load failed", "error", err)
+	}
+}
+
+func (s *Source) refreshCompanionGiftCatalog(ctx context.Context, rt source.Runtime, force bool) error {
+	s.catalogMu.Lock()
+	defer s.catalogMu.Unlock()
+
 	cached := rt.CachedGiftCatalog(domain.PlatformKuaishou)
 	local, localErr := companionGiftItems()
 	if localErr != nil {
 		s.logger.Debug("companion gift list unreadable, using cache", "error", localErr)
 	}
-	needsRefresh := rt.NeedsGiftCatalog(domain.PlatformKuaishou)
+	needsRefresh := false
+	if !force {
+		needsRefresh = rt.NeedsGiftCatalog(domain.PlatformKuaishou)
+	}
 	var online []domain.GiftItem
-	if !s.companionCatalogDone {
-		if gifts, err := fetchGiftCatalog(ctx, s.httpClient(), s); err != nil {
+	if force || !s.companionCatalogDone {
+		gifts, err := fetchGiftCatalog(ctx, s.httpClient(), s)
+		switch {
+		case err != nil && force:
+			return fmt.Errorf("could not fetch the Kuaishou gift list; check the network and try again: %w", err)
+		case err != nil:
 			s.logger.Warn("kuaishou online gift catalog failed", "error", err)
-		} else if len(gifts) > 0 {
+		case len(gifts) == 0 && force:
+			return errors.New("Kuaishou returned an empty gift list; try again later")
+		case len(gifts) == 0:
+			s.logger.Warn("kuaishou online gift catalog failed", "error", "empty gift list")
+		default:
 			online = catalogItems(gifts)
 			s.companionCatalogDone = true
 		}
 	}
 	merged := mergeGiftItems(cached, local, online)
 	if len(merged) == 0 {
-		return
+		if force {
+			return errors.New("Kuaishou returned no usable gifts; try again later")
+		}
+		return nil
 	}
 	s.gifts.set(merged)
-	if needsRefresh || len(online) > 0 {
+	if force || needsRefresh || len(online) > 0 {
 		if err := rt.SaveGiftCatalog(domain.PlatformKuaishou, merged); err != nil {
-			s.logger.Warn("kuaishou gift catalog save failed", "error", err)
+			return fmt.Errorf("cannot save the Kuaishou gift list; try again later: %w", err)
 		}
 	}
+	if len(online) > 0 {
+		s.logger.Info("kuaishou gift catalog updated", "count", len(merged))
+	}
+	return nil
 }
 
 // mergeGiftItems combines catalogs by source id. Later groups win for fields

@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -36,8 +37,10 @@ type Config struct {
 
 // Source implements exactly one Bilibili method per instance.
 type Source struct {
-	cfg    Config
-	logger *slog.Logger
+	cfg            Config
+	logger         *slog.Logger
+	catalogMu      sync.Mutex
+	officialRoomID atomic.Int64
 }
 
 func New(cfg Config, logger *slog.Logger) *Source {
@@ -232,7 +235,7 @@ func (s *Source) resolveRoom(ctx context.Context, client *http.Client, headers h
 	if err != nil || id <= 0 {
 		return 0, errors.New("invalid room ID, check it and try again")
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.live.bilibili.com/room/v1/Room/room_init?id="+strconv.FormatInt(id, 10), nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, bilibiliRoomInitURL+"?id="+strconv.FormatInt(id, 10), nil)
 	if err != nil {
 		return id, nil
 	}
