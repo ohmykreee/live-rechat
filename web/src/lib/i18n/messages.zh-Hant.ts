@@ -728,6 +728,7 @@ export const messages = {
   "settings.diagnostics.goroutines": "goroutine 計數",
   "settings.diagnostics.memory": "記憶體用量",
   "settings.diagnostics.memoryValue": "{value} MB",
+  "settings.diagnostics.avatarCache": "已快取頭像",
   "settings.diagnostics.failed": "診斷資訊讀取失敗",
   "settings.restartBadge": "重新啟動後生效",
   "settings.browserExecutablePlaceholder": "填寫瀏覽器程式的完整路徑",

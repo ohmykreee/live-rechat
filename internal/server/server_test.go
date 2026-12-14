@@ -271,6 +271,13 @@ func TestHealthConfigAndDiagnostics(t *testing.T) {
 	if diagnostics["version"] == "" || diagnostics["version_display"] == "" || diagnostics["channel"] == "" {
 		t.Fatalf("unexpected diagnostics: %+v", diagnostics)
 	}
+	cache, ok := diagnostics["avatar_cache"].(map[string]any)
+	if !ok {
+		t.Fatalf("diagnostics should include avatar_cache: %+v", diagnostics)
+	}
+	if cache["max_entries"] != float64(avatarCacheMaxEntries) || cache["max_bytes"] != float64(avatarCacheMaxBytes) {
+		t.Fatalf("unexpected avatar cache limits: %+v", cache)
+	}
 	if _, hasCookie := diagnostics["config"].(map[string]any)["sources"].(map[string]any)["bilibili"].(map[string]any)["cookie"].(string); !hasCookie {
 		t.Fatal("redacted diagnostics should still contain a cookie marker field")
 	}
@@ -299,6 +306,27 @@ func TestOverlayAllowsCrossOriginFraming(t *testing.T) {
 		response.Body.Close()
 		if got := response.Header.Get("X-Frame-Options"); got != tc.want {
 			t.Fatalf("GET %s: X-Frame-Options = %q, want %q", tc.path, got, tc.want)
+		}
+	}
+}
+
+func TestOverlayAllowsExternalImageReferrers(t *testing.T) {
+	ts, _ := newTestServer(t)
+	for _, tc := range []struct {
+		path string
+		want string
+	}{
+		{path: "/", want: "same-origin"},
+		{path: "/overlay", want: "no-referrer"},
+		{path: "/api/health", want: "same-origin"},
+	} {
+		response, err := http.Get(ts.URL + tc.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		if got := response.Header.Get("Referrer-Policy"); got != tc.want {
+			t.Fatalf("GET %s: Referrer-Policy = %q, want %q", tc.path, got, tc.want)
 		}
 	}
 }

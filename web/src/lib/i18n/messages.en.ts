@@ -728,6 +728,7 @@ export const messages = {
   "settings.diagnostics.goroutines": "Goroutine count",
   "settings.diagnostics.memory": "Memory usage",
   "settings.diagnostics.memoryValue": "{value} MB",
+  "settings.diagnostics.avatarCache": "Cached avatars",
   "settings.diagnostics.failed": "Could not read diagnostics",
   "settings.restartBadge": "Restart required",
   "settings.browserExecutablePlaceholder": "Enter the full path to the browser program",

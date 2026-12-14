@@ -89,7 +89,14 @@ func (s *Server) handlePutConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDiagnostics(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, s.app.Diagnostics())
+	response := struct {
+		app.Diagnostics
+		AvatarCache avatarCacheStats `json:"avatar_cache"`
+	}{Diagnostics: s.app.Diagnostics()}
+	if s.avatars != nil && s.avatars.cache != nil {
+		response.AvatarCache = s.avatars.cache.stats()
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 // handleCheckUpdate refreshes the newest GitHub release status on demand.

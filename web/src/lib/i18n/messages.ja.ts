@@ -728,6 +728,7 @@ export const messages = {
   "settings.diagnostics.goroutines": "goroutine 数",
   "settings.diagnostics.memory": "メモリ使用量",
   "settings.diagnostics.memoryValue": "{value} MB",
+  "settings.diagnostics.avatarCache": "キャッシュ済みアバター",
   "settings.diagnostics.failed": "診断情報を読み込めませんでした",
   "settings.restartBadge": "再起動後に反映",
   "settings.browserExecutablePlaceholder": "ブラウザーのプログラムの完全なパスを入力",

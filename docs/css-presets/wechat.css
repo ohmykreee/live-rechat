@@ -5,8 +5,9 @@
  * 也使用白色胶囊。弹幕层背景保持透明。
  * 把本文件全部内容粘贴到“显示与互动 → 网页弹幕 → 自定义 CSS”，保存后生效。
  *
- * 消息流本身没有头像元素，所以消息不显示头像；在场栏保留项目自带的
- * 头像圆或首字。隐藏事件图标、发送时间、平台名、身份标签和消息样式标签。
+ * 消息带头像时，在气泡左侧显示方形头像；没有头像的消息不占位。进场和轻量
+ * 互动是居中的系统提示，不显示头像。在场栏保留项目自带的头像圆或首字。
+ * 隐藏事件图标、发送时间、平台名、身份标签和消息样式标签。
  */
 
 .lr-overlay {
@@ -129,9 +130,23 @@
 }
 
 .lr-chat-line {
-  display: block;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   max-width: min(80%, 460px);
   padding-top: 15px;
+}
+
+.lr-chat-line > .lr-avatar,
+.lr-message-card > .lr-avatar,
+.lr-highlight-card > .lr-avatar {
+  width: 32px;
+  height: 32px;
+  align-self: flex-start;
+  border: 0;
+  border-radius: 4px;
+  background: #ededed;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
 .lr-chat-glow {
@@ -140,7 +155,8 @@
 
 .lr-chat-body {
   position: relative;
-  display: inline-block;
+  display: block;
+  min-width: 0;
   max-width: 100%;
   padding: 9px 12px;
   border-radius: 6px;
@@ -182,14 +198,25 @@
 .lr-message-card,
 .lr-highlight-card {
   position: relative;
-  display: block;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   width: fit-content;
-  padding: 9px 12px;
+  padding: 0;
   border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.lr-message-main {
+  min-width: 0;
+  flex: 1;
+  padding: 9px 12px;
   border-radius: 6px;
   background: #fff;
   box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
-  backdrop-filter: none;
 }
 
 .lr-message-card {
@@ -236,6 +263,10 @@
 
 .lr-message-card.lr-kind-paid_top,
 .lr-highlight-card.lr-kind-paid_top {
+  background: transparent;
+}
+
+.lr-kind-paid_top .lr-message-main {
   background: #e7f8ec;
 }
 
@@ -250,9 +281,19 @@
   text-align: center;
 }
 
+.lr-kind-interaction .lr-avatar,
+.lr-kind-enter .lr-avatar {
+  display: none;
+}
+
 .lr-kind-interaction .lr-message-main,
 .lr-kind-enter .lr-message-main {
+  display: block;
   width: 100%;
+  flex: none;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
   text-align: center;
 }
 

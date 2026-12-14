@@ -1,9 +1,10 @@
-/* 仿 YouTube 风格，对齐 blivechat 的文字覆写结果（不显示头像）。
+/* 仿 YouTube 风格，对齐 blivechat 的文字覆写结果。
  *
  * 透明背景、白色粗体、2px 黑色描边，用户名与正文同一行；用户名使用后端
- * 传入的匹配颜色。礼物和醒目留言使用 YouTube 留言卡的两段绿色，上舰消息
- * 使用绿色卡片，普通弹幕、互动和进场是文字行。右侧醒目消息区复用同一套
- * 文字和卡片样式；地址带 show_info 时，软件信息栏也沿用深色描边风格。
+ * 传入的匹配颜色。消息带头像时，在文字左侧显示一个带黑色描边的圆形头像；
+ * 没有头像的消息不占位。礼物和醒目留言使用 YouTube 留言卡的两段绿色，上舰
+ * 消息使用绿色卡片，普通弹幕、互动和进场是文字行。右侧醒目消息区复用同一
+ * 套文字、头像和卡片样式；地址带 show_info 时，软件信息栏也沿用深色描边风格。
  * 把本文件全部内容粘贴到“显示与互动 → 网页弹幕 → 自定义 CSS”，保存后生效。
  *
  * 顶部在场栏按同一深色描边风格重做。隐藏事件图标、发送时间、平台名、
@@ -128,7 +129,9 @@
 }
 
 .lr-chat-line {
-  display: block;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
   max-width: 100%;
   padding: 1px 4px;
 }
@@ -137,8 +140,22 @@
   display: none;
 }
 
+.lr-chat-line > .lr-avatar,
+.lr-message-card > .lr-avatar,
+.lr-highlight-card > .lr-avatar {
+  width: 24px;
+  height: 24px;
+  align-self: flex-start;
+  margin-top: 1px;
+  border: 2px solid #000;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.5);
+  box-shadow: none;
+}
+
 .lr-chat-body {
   display: block;
+  min-width: 0;
 }
 
 .lr-chat-meta {
@@ -191,7 +208,9 @@
 }
 
 .lr-message-card {
-  display: block;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
   max-width: 100%;
   padding: 1px 4px;
   border: 0;
@@ -199,6 +218,11 @@
   background: transparent;
   box-shadow: none;
   backdrop-filter: none;
+}
+
+.lr-message-main {
+  min-width: 0;
+  flex: 1;
 }
 
 .lr-event-icon {
@@ -250,17 +274,24 @@
 .lr-message-card.lr-kind-paid_top,
 .lr-highlight-card.lr-kind-gift,
 .lr-highlight-card.lr-kind-paid_top {
-  display: block;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
   max-width: 86vw;
-  padding: 0;
-  overflow: hidden;
-  border-radius: 4px;
-  background: #00e9b6;
+  padding: 1px 4px;
+  overflow: visible;
+  border-radius: 0;
+  background: transparent;
 }
 
 .lr-kind-gift .lr-message-main,
 .lr-kind-paid_top .lr-message-main {
-  width: 100%;
+  width: auto;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #00e9b6;
 }
 
 .lr-kind-gift .lr-message-heading,
@@ -303,8 +334,18 @@
 /* 上舰消息：参考 blivechat 的绿色会员卡。 */
 .lr-message-card.lr-kind-membership,
 .lr-highlight-card.lr-kind-membership {
-  display: block;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
   max-width: 86vw;
+  padding: 1px 4px;
+  border-radius: 0;
+  background: transparent;
+}
+
+.lr-kind-membership .lr-message-main {
+  min-width: 0;
+  flex: 1;
   padding: 10px 16px;
   border-radius: 4px;
   background: #0f9d58;
@@ -385,7 +426,9 @@
 }
 
 .lr-highlight-card {
-  display: block;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
   max-width: 100%;
   padding: 1px 4px;
   border: 0;

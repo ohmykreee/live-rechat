@@ -16,7 +16,7 @@
 | GET | `/api/state` | 源状态、处理统计、网页 / OSC / 郊狼 / Webhook 状态、版本检查、路径与覆盖项 |
 | GET | `/api/config` | `{config, runtime}`；包含登录信息、证书私钥等敏感字段 |
 | PUT | `/api/config` | 应用并保存整份配置 |
-| GET | `/api/diagnostics` | 诊断信息；配置为脱敏副本 |
+| GET | `/api/diagnostics` | 诊断信息；配置为脱敏副本；含头像缓存条数与上限 |
 | POST | `/api/update/check` | 立即检查 GitHub 最新 release，返回版本检查结果 |
 | GET | `/api/mappings` | 样式列表；支持 `platform`、`kind`、`q`、`limit`、`offset`、`include_demo` |
 | GET | `/api/mappings/stats` | 按消息类型统计样式数量；返回 `{kinds, total}`，不含 `demo` |
@@ -86,8 +86,9 @@
 - 控制台和弹幕层来自嵌入的 `web/dist`。根路径返回控制台入口 `index.html`；`/overlay` 与 `/overlay/` 返回弹幕层入口 `overlay/overlay.html`；`/assets/` 和 `/favicon.svg` 读取控制台构建产物；`/overlay/assets/` 和 `/overlay/favicon.svg` 读取弹幕层构建产物。
 - 弹幕层加载的脚本、样式、图标和 WebSocket 都在 `/overlay/` 下，不会请求 `/overlay/` 之外的路径（包括控制台的 `/assets`）；按路径划分反向代理权限时只放行这个前缀即可。
 - 静态页面不设置 `Cache-Control: no-store`；两个入口 HTML 都使用 `no-cache`，避免升级后仍打开旧入口。
-- 所有响应带 `X-Content-Type-Options: nosniff` 与 `Referrer-Policy: same-origin`；控制台带 `X-Frame-Options: SAMEORIGIN`，弹幕层不加该头，允许被第三方页面 iframe 嵌入。
+- 所有响应带 `X-Content-Type-Options: nosniff`。控制台与 API 使用 `Referrer-Policy: same-origin`；弹幕层使用 `no-referrer`，头像代理在服务端请求外部图片时也不发送 `Referer`，避免哔哩哔哩等图片站把 `localhost` 来源当作盗链拒绝。控制台带 `X-Frame-Options: SAMEORIGIN`，弹幕层不加该头，允许被第三方页面 iframe 嵌入。
 - 页面 CSP：`default-src 'self'`；图片允许 `https:` 和 `data:`；样式允许 `'unsafe-inline'`；脚本只允许 `'self'`；连接允许 `ws:` / `wss:` 和 `https://raw.githubusercontent.com`（总览页读取赞助名单）；字体允许 `'self'` 和 `data:`。
+- `GET /overlay/avatar?url=...` 是弹幕层专用的同源头像代理：只接受 HTTPS、443 端口、公共主机名和 `image/*`，单张上限 2 MiB，响应缓存一天。服务端另有最多 256 条、32 MiB、24 小时过期的 LRU 内存缓存，相同 URL 在缓存有效期内不会重复请求平台；条目或字节数超限时淘汰最久未使用的一条。OBS 等自带 `img-src` 白名单的浏览器只允许同源和 `data:` 图片，直接加载平台 CDN 会被拦截，所以弹幕层不直接使用外部头像地址。
 - 默认只监听回环地址。改为 `0.0.0.0` 或 `::` 后没有认证；HTTPS 只保护传输，不改变访问控制。
 
 ## WebSocket

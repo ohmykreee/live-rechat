@@ -560,6 +560,12 @@ export interface Diagnostics {
   goroutines: number;
   memory_alloc: number;
   source_count: number;
+  avatar_cache: {
+    entries: number;
+    bytes: number;
+    max_entries: number;
+    max_bytes: number;
+  };
 }
 
 export interface ApiErrorBody {

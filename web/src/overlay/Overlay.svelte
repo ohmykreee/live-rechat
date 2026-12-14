@@ -17,6 +17,8 @@
   import PlatformIcon from '$lib/components/platform-icon.svelte';
   import type { ChatMessage, Kind, OverlayConfig, Platform, Present, RoomStats } from '$lib/types';
   import { clockTime, initials } from '$lib/utils';
+  import { avatarImage } from './avatar';
+  import MessageAvatar from './MessageAvatar.svelte';
 
   const defaultConfig: OverlayConfig = {
     enabled: true,
@@ -304,11 +306,6 @@
     return /^#[0-9a-fA-F]{6}$/.test(message.color) ? message.color : '#E5E7EB';
   }
 
-  function avatarStyle(avatar?: string): string {
-    if (!avatar) return '';
-    return `background-image: url("${avatar.replaceAll('"', '%22')}")`;
-  }
-
   function isSpecial(message: ChatMessage): boolean {
     return message.kind !== 'message';
   }
@@ -393,7 +390,7 @@
             <span class="lr-present-avatar">
               <span class="lr-present-avatar-initials">{initials(person.user.name)}</span>
               {#if person.user.avatar}
-                <span class="lr-present-avatar-image" style={avatarStyle(person.user.avatar)}></span>
+                <span class="lr-present-avatar-image" style={avatarImage(person.user.avatar)}></span>
               {/if}
             </span>
             <span class="lr-present-name">{person.user.name}</span>
@@ -436,6 +433,7 @@
                     in:fly={{ y: 10, duration: config.animation ? 260 : 0 }}
                     style={`--lr-accent: ${color};`}
                   >
+                    <MessageAvatar src={message.user.avatar} />
                     <div class="lr-event-icon">
                       <Icon class="lr-icon size-4" strokeWidth={2} />
                     </div>
@@ -463,6 +461,7 @@
                     style={`--lr-accent: ${color};`}
                   >
                     <span class="lr-chat-glow"></span>
+                    <MessageAvatar src={message.user.avatar} />
                     <div class="lr-chat-body">
                       <div class="lr-chat-meta">
                         {#if clock}
@@ -511,6 +510,7 @@
                     in:fly={{ y: 10, duration: config.animation ? 260 : 0 }}
                     style={`--lr-accent: ${color};`}
                   >
+                    <MessageAvatar src={message.user.avatar} />
                     <div class="lr-event-icon">
                       <Icon class="lr-icon size-4" strokeWidth={2} />
                     </div>

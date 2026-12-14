@@ -6,8 +6,9 @@
  * 把本文件全部内容粘贴到“显示与互动 → 网页弹幕 → 自定义 CSS”，保存后生效。
  *
  * 顶部在场栏按霓虹 HUD 风格重做，隐藏事件图标和醒目消息区标题；超出
- * 一行宽度的旧消息会被裁掉，
- * 不滚动循环。消息之间用青色细分隔线分开。
+ * 一行宽度的旧消息会被裁掉，不滚动循环。消息之间用青色细分隔线分开。
+ * 消息带头像时，在文字左侧显示一个带青色描边和辉光的 36px 方形头像；头像
+ * 在所在消息元素内上下居中，没有头像的消息不占位。
  */
 
 .lr-overlay {
@@ -166,11 +167,36 @@
 .lr-chat-line {
   display: flex;
   flex: 0 0 auto;
-  flex-direction: column;
+  flex-direction: row;
   align-items: flex-start;
+  gap: 8px;
   width: max-content;
   max-width: min(46vw, 440px);
   padding: 0;
+}
+
+.lr-chat-line > .lr-avatar,
+.lr-message-card > .lr-avatar,
+.lr-highlight-card > .lr-avatar {
+  width: 36px;
+  height: 36px;
+  align-self: center;
+  border: 0;
+  border-radius: 4px;
+  background: rgba(2, 10, 16, 0.8);
+  box-shadow:
+    0 0 10px rgba(37, 244, 255, 0.35),
+    inset 0 0 8px rgba(37, 244, 255, 0.18);
+}
+
+.lr-chat-line > .lr-avatar::after,
+.lr-message-card > .lr-avatar::after,
+.lr-highlight-card > .lr-avatar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgba(37, 244, 255, 0.55);
+  border-radius: 4px;
 }
 
 .lr-chat-glow {
@@ -181,6 +207,7 @@
   display: flex;
   min-width: 0;
   max-width: 100%;
+  flex: 1;
   flex-direction: column;
 }
 
@@ -237,7 +264,9 @@
   flex: 0 0 auto;
   width: max-content;
   max-width: min(46vw, 440px);
-  flex-direction: column;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 8px;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -254,6 +283,7 @@
   display: flex;
   min-width: 0;
   max-width: 100%;
+  flex: 1;
   flex-direction: column;
 }
 
@@ -305,6 +335,15 @@
   border-radius: 4px;
   background: var(--neon-yellow);
   box-shadow: 0 0 20px rgba(255, 214, 0, 0.5);
+}
+
+.lr-kind-paid_top .lr-avatar {
+  background: rgba(20, 20, 20, 0.85);
+  box-shadow: none;
+}
+
+.lr-kind-paid_top .lr-avatar::after {
+  border-color: rgba(20, 20, 20, 0.3);
 }
 
 .lr-kind-paid_top .lr-message-heading {

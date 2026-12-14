@@ -28,6 +28,7 @@ type Server struct {
 	listener  net.Listener
 	tlsConfig *tls.Config
 	proxy     proxyResolver
+	avatars   *avatarProxy
 	assets    fs.FS
 	demoIndex atomic.Uint64
 }
@@ -39,10 +40,11 @@ func New(application *app.App, logger *slog.Logger, assets fs.FS) *Server {
 		logger = slog.Default()
 	}
 	s := &Server{
-		app:    application,
-		logger: logger,
-		proxy:  newProxyResolver(application.Config().Server.TrustedProxies),
-		assets: assets,
+		app:     application,
+		logger:  logger,
+		proxy:   newProxyResolver(application.Config().Server.TrustedProxies),
+		avatars: newAvatarProxy(),
+		assets:  assets,
 	}
 	s.handler = s.routes()
 	return s
@@ -80,6 +82,7 @@ func (s *Server) routes() http.Handler {
 	// The overlay owns everything below /overlay so it can be exposed through a
 	// reverse proxy without the console or its assets.
 	mux.HandleFunc("GET /overlay/ws", s.handleWebSocket)
+	mux.HandleFunc("GET "+avatarProxyPath, s.handleAvatar)
 	// The DG-LAB app pairs with this endpoint; the path is fixed so a pairing
 	// link keeps working across restarts of the console.
 	mux.HandleFunc("GET /dglab", s.handleDGLabWebSocket)
@@ -116,7 +119,14 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 			}
 		}
 		recorder.Header().Set("X-Content-Type-Options", "nosniff")
-		recorder.Header().Set("Referrer-Policy", "same-origin")
+		// Avatars are external images. Keep the stricter same-origin policy for
+		// the console and API, but never send a localhost Referer from the
+		// overlay: image hosts such as Bilibili reject it with 403.
+		referrerPolicy := "same-origin"
+		if isOverlayPath(r.URL.Path) {
+			referrerPolicy = "no-referrer"
+		}
+		recorder.Header().Set("Referrer-Policy", referrerPolicy)
 		// The overlay is embedded in third-party pages through an iframe, so it
 		// allows any origin; the console only allows same-origin embedding.
 		if !isOverlayPath(r.URL.Path) {
