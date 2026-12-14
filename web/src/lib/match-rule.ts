@@ -49,3 +49,34 @@ export function filterMappings(mappings: Mapping[], query: string): Mapping[] {
   if (!needle) return mappings;
   return mappings.filter((mapping) => mapping.name.toLocaleLowerCase().includes(needle));
 }
+
+export function validOSCParamName(param: string): boolean {
+  if ([...param].length > 64) return false;
+  for (const ch of param) {
+    if (ch.codePointAt(0)! < 0x80) {
+      if (!/[A-Za-z0-9_.]/.test(ch)) return false;
+    } else if (/\s|\p{Cc}|\p{Cf}/u.test(ch)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function validOSCValue(type: string, value: string): boolean {
+  if (type === 'bool') return value === 'true' || value === 'false';
+  if (type === 'int') {
+    if (!/^-?\d+$/.test(value.trim())) return false;
+    const parsed = Number(value);
+    return Number.isInteger(parsed) && parsed >= -2147483648 && parsed <= 2147483647;
+  }
+  return Number.isFinite(Number(value));
+}
+
+export function validWebhookURL(value: string): boolean {
+  try {
+    const parsed = new URL(value.trim());
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}

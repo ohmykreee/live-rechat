@@ -30,8 +30,8 @@
   } from '$lib/dglab-pulse';
   import { DGLAB_BUILTIN_WAVEFORMS, type DGLabBuiltinWaveform } from '$lib/dglab-waveforms';
   import { projectURL } from '$lib/project';
-  import type { MatchRuleFields } from '$lib/match-rule';
-  import { contentRegexApplies, validateMatchFields } from '$lib/match-rule';
+  import type { MatchRuleFields, MatchRuleForm } from '$lib/match-rule';
+  import { contentRegexApplies } from '$lib/match-rule';
   import type { AppConfig, DGLabDevice, DGLabPairing, DGLabRule, ImportedSettings, Kind, Mapping, Notify, OSCRule, Platform, RuleScope, StateResponse, WebHighlightRule, WebhookRule } from '$lib/types';
   import { KINDS, PLATFORMS } from '$lib/types';
   import { takeRuleForUndo } from '$lib/rule-undo';
@@ -41,6 +41,7 @@
   import HighlightRuleEditor from '$lib/components/HighlightRuleEditor.svelte';
   import ImportExportDialog from '$lib/components/ImportExportDialog.svelte';
   import RuleDeleteDialog from '$lib/components/RuleDeleteDialog.svelte';
+  import UrlCodeBlock from '$lib/components/UrlCodeBlock.svelte';
   import ThemeSelect from '$lib/components/ThemeSelect.svelte';
   import RuleEditor from '$lib/components/RuleEditor.svelte';
   import WebhookRuleEditor from '$lib/components/WebhookRuleEditor.svelte';
@@ -101,6 +102,10 @@
   let dglabRefreshing = $state(false);
   let dglabPairing = $state<DGLabPairing | null>(null);
   let dglabPairIndex = $state(0);
+  let dglabPairCustom = $state(false);
+  let dglabCustomScheme = $state<'ws' | 'wss'>('ws');
+  let dglabCustomHost = $state('');
+  let dglabCustomPort = $state('');
   let dglabQR = $state('');
   let dglabPairingLoading = $state(false);
   let dglabLinkCopied = $state(false);
@@ -141,7 +146,11 @@
       return result.ok ? result.summary : null;
     })
   );
-  const dglabPairURL = $derived(dglabPairing?.urls[dglabPairIndex] ?? '');
+  const dglabPairURL = $derived.by(() => {
+    if (!dglabPairing) return '';
+    if (dglabPairCustom) return customDGLabPairURL(dglabPairing);
+    return dglabPairing.urls[dglabPairIndex] ?? '';
+  });
   const webhookStatus = $derived(liveState?.webhook);
   const cssOverrideActive = $derived((config.consumers.web.css_override ?? '').trim().length > 0);
 
@@ -203,58 +212,7 @@
     notify('info', t('consumers.osc.ruleCopied'));
   }
 
-  function validParamName(param: string): boolean {
-    if ([...param].length > 64) return false;
-    for (const ch of param) {
-      if (ch.codePointAt(0)! < 0x80) {
-        if (!/[A-Za-z0-9_.]/.test(ch)) return false;
-      } else if (/\s|\p{Cc}|\p{Cf}/u.test(ch)) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  function validValue(type: string, value: string): boolean {
-    if (type === 'bool') return value === 'true' || value === 'false';
-    if (type === 'int') {
-      if (!/^-?\d+$/.test(value.trim())) return false;
-      const parsed = Number(value);
-      return Number.isInteger(parsed) && parsed >= -2147483648 && parsed <= 2147483647;
-    }
-    return Number.isFinite(Number(value));
-  }
-
-  function matchErrorText(error: Exclude<ReturnType<typeof validateMatchFields>, null>): string {
-    const keys = {
-      platform: 'rule.platformRequired',
-      kind: 'rule.kindRequired',
-      regexRequired: 'rule.regexRequired',
-      regexInvalid: 'rule.regexInvalid',
-      amountNegative: 'validation.amount',
-      amountFlow: 'validation.amountFlow'
-    };
-    return t(keys[error]);
-  }
-
-  function validateRule(rule: OSCRule): string | null {
-    const param = rule.param.trim();
-    if (!param) return t('validation.param');
-    const matchError = validateMatchFields(rule);
-    if (matchError) return matchErrorText(matchError);
-    if (!validParamName(param)) return t('validation.paramName');
-    if (!validValue(rule.value_type, rule.value)) return t('consumers.osc.invalidValue');
-    if (rule.reset_value.trim() && !validValue(rule.value_type, rule.reset_value)) return t('consumers.osc.invalidValue');
-    if (rule.reset_after_ms < 0) return t('validation.number', { field: t('consumers.osc.resetAfter') });
-    return null;
-  }
-
   function saveRule(): void {
-    const error = validateRule(draft);
-    if (error) {
-      notify('error', error);
-      return;
-    }
     const normalized: OSCRule = {
       ...draft,
       name: draft.name.trim() || draft.param.trim(),
@@ -492,17 +450,7 @@
     highlightOpen = true;
   }
 
-  function validateHighlightRule(rule: WebHighlightRule): string | null {
-    const matchError = validateMatchFields(rule);
-    return matchError ? matchErrorText(matchError) : null;
-  }
-
   function saveHighlight(): void {
-    const error = validateHighlightRule(highlightDraft);
-    if (error) {
-      notify('error', error);
-      return;
-    }
     const fallbackName = highlightDraft.kind ? t(`kind.${highlightDraft.kind}`) : t('consumers.web.highlightTitle');
     const normalized: WebHighlightRule = {
       ...highlightDraft,
@@ -601,30 +549,7 @@
     dglabOpen = true;
   }
 
-  function validateDGLabRule(rule: DGLabRule): string | null {
-    const matchError = validateMatchFields(rule);
-    if (matchError) return matchErrorText(matchError);
-    if (!Number.isFinite(rule.intensity) || rule.intensity < 0 || rule.intensity > 200) {
-      return t('consumers.dglab.intensityInvalid');
-    }
-    if (!Number.isFinite(rule.duration_ms) || rule.duration_ms < 100 || rule.duration_ms > 60000) {
-      return t('consumers.dglab.durationInvalid');
-    }
-    if (rule.intensity === 0 && !rule.waveform) {
-      return t('consumers.dglab.actionRequired');
-    }
-    if (rule.waveform.startsWith('custom') && !dglabCustomWaveformAvailable(config.consumers.dglab.custom_waveforms, rule.waveform)) {
-      return t('consumers.dglab.customWaveformMissing');
-    }
-    return null;
-  }
-
   function saveDGLab(): void {
-    const error = validateDGLabRule(dglabDraft);
-    if (error) {
-      notify('error', error);
-      return;
-    }
     const fallbackName = dglabDraft.kind ? t(`kind.${dglabDraft.kind}`) : t('consumers.dglab.defaultRuleName');
     const normalized: DGLabRule = {
       ...dglabDraft,
@@ -849,8 +774,9 @@
     try {
       const pairing = await api.dglabPairing();
       dglabPairing = pairing;
-      if (dglabPairIndex >= pairing.urls.length) dglabPairIndex = 0;
-      await renderDGLabQR(pairing.urls[dglabPairIndex] ?? '');
+      if (!dglabPairCustom && dglabPairIndex >= pairing.urls.length) dglabPairIndex = 0;
+      const url = dglabPairCustom ? customDGLabPairURL(pairing) : pairing.urls[dglabPairIndex] ?? '';
+      await renderDGLabQR(url);
     } catch (error) {
       notify('error', error instanceof Error ? error.message : String(error));
     } finally {
@@ -858,9 +784,58 @@
     }
   }
 
-  function selectDGLabPairURL(index: number): void {
-    dglabPairIndex = index;
-    void renderDGLabQR(dglabPairing?.urls[index] ?? '');
+  function customDGLabPairURL(pairing: DGLabPairing): string {
+    const host = dglabCustomHost.trim();
+    if (!host || /[\s/?#@]/.test(host)) return '';
+    const portText = dglabCustomPort.trim();
+    let portPart = '';
+    if (portText !== '') {
+      if (!/^\d+$/.test(portText)) return '';
+      const port = Number(portText);
+      if (!Number.isInteger(port) || port < 1 || port > 65535) return '';
+      portPart = `:${port}`;
+    }
+    const hostPart = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
+    const url = `${dglabCustomScheme}://${hostPart}${portPart}/dglab?tid=${encodeURIComponent(pairing.target_id)}`;
+    try {
+      if (!new URL(url).hostname) return '';
+      return url;
+    } catch {
+      return '';
+    }
+  }
+
+  function prefillDGLabCustom(): void {
+    const source = dglabPairing?.urls[dglabPairIndex] ?? dglabPairing?.urls[0] ?? '';
+    if (!source) return;
+    try {
+      const parsed = new URL(source);
+      if (!dglabCustomHost.trim()) {
+        dglabCustomHost = parsed.hostname;
+        dglabCustomScheme = parsed.protocol === 'wss:' ? 'wss' : 'ws';
+      }
+      if (!dglabCustomPort.trim()) dglabCustomPort = parsed.port;
+    } catch {
+      // Keep the current custom values.
+    }
+  }
+
+  function selectDGLabCustomScheme(value: string): void {
+    dglabCustomScheme = value === 'wss' ? 'wss' : 'ws';
+  }
+
+  function selectDGLabPairURL(value: string): void {
+    if (value === 'custom') {
+      dglabPairCustom = true;
+      prefillDGLabCustom();
+    } else {
+      dglabPairCustom = false;
+      dglabPairIndex = Number(value);
+    }
+    const url = dglabPairCustom
+      ? (dglabPairing ? customDGLabPairURL(dglabPairing) : '')
+      : (dglabPairing?.urls[dglabPairIndex] ?? '');
+    void renderDGLabQR(url);
   }
 
   function pairingHost(url: string): string {
@@ -927,29 +902,7 @@
     webhookOpen = true;
   }
 
-  function validWebhookURL(value: string): boolean {
-    try {
-      const parsed = new URL(value.trim());
-      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-    } catch {
-      return false;
-    }
-  }
-
-  function validateWebhookRule(rule: WebhookRule): string | null {
-    const matchError = validateMatchFields(rule);
-    if (matchError) return matchErrorText(matchError);
-    if (!rule.url.trim()) return t('consumers.webhook.urlRequired');
-    if (!validWebhookURL(rule.url)) return t('consumers.webhook.urlInvalid');
-    return null;
-  }
-
   function saveWebhook(): void {
-    const error = validateWebhookRule(webhookDraft);
-    if (error) {
-      notify('error', error);
-      return;
-    }
     const fallbackName = webhookDraft.kind ? t(`kind.${webhookDraft.kind}`) : t('consumers.webhook.defaultRuleName');
     const normalized: WebhookRule = {
       ...webhookDraft,
@@ -1136,6 +1089,12 @@
     untrack(() => void refreshDGLabPairing());
   });
 
+  $effect(() => {
+    if (!dglabPairCustom || !dglabPairing) return;
+    const url = dglabPairURL;
+    untrack(() => void renderDGLabQR(url));
+  });
+
   onDestroy(() => {
     window.clearTimeout(linkCopyTimer);
     if (dglabCopyTimer !== undefined) window.clearTimeout(dglabCopyTimer);
@@ -1199,6 +1158,88 @@
   </div>
 {/snippet}
 
+{#snippet matchRuleSummary(rule: MatchRuleForm, resetAfterMs: number)}
+  <span>{ruleFilter(rule)}</span>
+  <span>·</span>
+  <span>{amountLabel(rule)}</span>
+  {#if rule.content_regex}
+    <span>·</span>
+    <span class="max-w-48 truncate font-mono" title={rule.content_regex}>/{rule.content_regex}/</span>
+  {/if}
+  {#if resetAfterMs > 0}
+    <span>·</span>
+    <span>{t('consumers.osc.resetValueShort', { ms: resetAfterMs })}</span>
+  {/if}
+  {#if rule.mapping_name || rule.mapping_id}
+    <span>·</span>
+    <span class="truncate">{t('rule.mappingSummary', { name: rule.mapping_name || mappingByID(rule.mapping_id)?.name || rule.mapping_id })}</span>
+  {/if}
+{/snippet}
+
+{#snippet highlightRuleInfo(rule: WebHighlightRule)}
+  <div class="flex flex-wrap items-center gap-2">
+    <span class="text-sm font-medium">{highlightRuleName(rule)}</span>
+    <Badge
+      variant={rule.enabled ? 'secondary' : 'outline'}
+      class={rule.enabled ? 'border-success/30 bg-success/10 text-success' : ''}
+    >
+      {rule.enabled ? t('common.enabled') : t('consumers.web.highlightRuleDisabled')}
+    </Badge>
+  </div>
+  <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+    {@render matchRuleSummary(rule, 0)}
+  </div>
+{/snippet}
+
+{#snippet oscRuleInfo(rule: OSCRule)}
+  <div class="flex flex-wrap items-center gap-2">
+    <span class="text-sm font-medium">{rule.name || rule.param}</span>
+    <Badge
+      variant={rule.enabled ? 'secondary' : 'outline'}
+      class={rule.enabled ? 'border-success/30 bg-success/10 text-success' : ''}
+    >
+      {rule.enabled ? t('common.enabled') : t('consumers.osc.ruleDisabled')}
+    </Badge>
+    <Badge variant="secondary">{typeLabel(rule.value_type)}</Badge>
+  </div>
+  <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+    {@render matchRuleSummary(rule, rule.reset_after_ms)}
+  </div>
+  <p class="mt-1.5 font-mono text-xs text-muted-foreground">{oscAddress(rule)} → {rule.value}</p>
+{/snippet}
+
+{#snippet dglabRuleInfo(rule: DGLabRule)}
+  <div class="flex flex-wrap items-center gap-2">
+    <span class="text-sm font-medium">{dglabRuleName(rule)}</span>
+    <Badge
+      variant={rule.enabled ? 'secondary' : 'outline'}
+      class={rule.enabled ? 'border-success/30 bg-success/10 text-success' : ''}
+    >
+      {rule.enabled ? t('common.enabled') : t('consumers.dglab.ruleDisabled')}
+    </Badge>
+  </div>
+  <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+    {@render matchRuleSummary(rule, 0)}
+  </div>
+  <p class="mt-1.5 text-xs text-muted-foreground">{dglabRuleSummary(rule)}</p>
+{/snippet}
+
+{#snippet webhookRuleInfo(rule: WebhookRule)}
+  <div class="flex flex-wrap items-center gap-2">
+    <span class="text-sm font-medium">{webhookRuleName(rule)}</span>
+    <Badge
+      variant={rule.enabled ? 'secondary' : 'outline'}
+      class={rule.enabled ? 'border-success/30 bg-success/10 text-success' : ''}
+    >
+      {rule.enabled ? t('common.enabled') : t('consumers.webhook.ruleDisabled')}
+    </Badge>
+  </div>
+  <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+    {@render matchRuleSummary(rule, 0)}
+  </div>
+  <p class="mt-1.5 truncate font-mono text-xs text-muted-foreground" title={rule.url}>{rule.url}</p>
+{/snippet}
+
 {#snippet dglabRefreshButton()}
   <Button size="sm" variant="outline" class="shrink-0" disabled={dglabPairingLoading} onclick={() => void refreshDGLabPairing()}>
     {#if dglabPairingLoading}
@@ -1258,7 +1299,7 @@
               <ThemeSelect bind:value={config.consumers.web.theme} label={t('consumers.web.themeTitle')} />
             </div>
 
-            <div class="grid gap-4 sm:grid-cols-2">
+            <div class="grid gap-x-8 gap-y-4 sm:grid-cols-2">
               <div class="space-y-3">
                 <div class="space-y-2">
                   <Label for="web-max">{t('consumers.web.maxMessages')}</Label>
@@ -1343,11 +1384,9 @@
           </div>
 
           <div class="space-y-3 rounded-lg border p-3">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <div class="min-w-0 flex-1 space-y-1.5">
-                <p class="text-sm font-medium">{t('consumers.web.linkTitle')}</p>
-                <code class="block break-all font-mono text-[11px] text-muted-foreground">{overlayURL}</code>
-              </div>
+            <p class="text-sm font-medium">{t('consumers.web.linkTitle')}</p>
+            <div class="flex flex-wrap items-center gap-3 sm:flex-nowrap">
+              <UrlCodeBlock value={overlayURL} class="min-w-0 flex-1" />
               <Button variant="outline" size="sm" class="shrink-0" onclick={() => void copyOverlayLink()}>
                 {#if linkCopied}<Check class="size-3.5" />{:else}<Copy class="size-3.5" />{/if}
                 {linkCopied ? t('consumers.web.linkCopied') : t('consumers.web.copyLink')}
@@ -1424,7 +1463,10 @@
           <div class="rounded-lg border p-4">
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div class="min-w-0">
-                <p class="text-sm font-medium">{t('consumers.web.highlightTitle')}</p>
+                <div class="flex flex-wrap items-center gap-4">
+                  <p class="text-sm font-medium">{t('consumers.web.highlightTitle')}</p>
+                  <Switch bind:checked={config.consumers.web.highlight.enabled} aria-label={t('consumers.web.highlightEnabled')} />
+                </div>
                 <p class="mt-1 max-w-2xl text-xs text-muted-foreground">{t('consumers.web.highlightDescription')}</p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
@@ -1437,39 +1479,23 @@
               </div>
             </div>
 
-            <div class="mt-4 grid gap-3 sm:grid-cols-2">
-              <div class="rounded-lg border p-3">
-                <div class="flex items-center justify-between gap-4">
-                  <div>
-                    <p class="text-sm font-medium">{t('consumers.web.highlightEnabled')}</p>
-                    <p class="mt-0.5 text-xs text-muted-foreground">{t('consumers.web.highlightEnabledHint')}</p>
-                  </div>
-                  <Switch bind:checked={config.consumers.web.highlight.enabled} aria-label={t('consumers.web.highlightEnabled')} />
-                </div>
-              </div>
-              <div class="rounded-lg border p-3">
-                <div class="flex items-center justify-between gap-4">
-                  <div>
-                    <Label for="web-highlight-history">{t('consumers.web.highlightHistory')}</Label>
-                    <p class="mt-1.5 text-xs text-muted-foreground">{t('consumers.web.highlightHistoryHint')}</p>
-                  </div>
-                  <Input
-                    id="web-highlight-history"
-                    class="h-8 w-20 shrink-0"
-                    type="number"
-                    min="1"
-                    max="50"
-                    step="1"
-                    bind:value={config.consumers.web.highlight.history}
-                    onblur={() => {
-                      const value = config.consumers.web.highlight.history;
-                      if (Number.isFinite(value)) {
-                        config.consumers.web.highlight.history = Math.min(50, Math.max(1, Math.trunc(value)));
-                      }
-                    }}
-                  />
-                </div>
-              </div>
+            <div class="mt-4 space-y-2">
+              <Label for="web-highlight-history">{t('consumers.web.highlightHistory')}</Label>
+              <Input
+                id="web-highlight-history"
+                type="number"
+                min="1"
+                max="50"
+                step="1"
+                bind:value={config.consumers.web.highlight.history}
+                onblur={() => {
+                  const value = config.consumers.web.highlight.history;
+                  if (Number.isFinite(value)) {
+                    config.consumers.web.highlight.history = Math.min(50, Math.max(1, Math.trunc(value)));
+                  }
+                }}
+              />
+              <p class="text-xs text-muted-foreground">{t('consumers.web.highlightHistoryHint')}</p>
             </div>
 
             <div class="mt-4">
@@ -1505,28 +1531,7 @@
                         <div class="flex min-w-0 flex-1 items-start gap-2">
                           {@render ruleHandle('highlight', rule.id, index, highlightRuleName(rule))}
                           <div class="min-w-0 flex-1">
-                          <div class="flex flex-wrap items-center gap-2">
-                            <span class="text-sm font-medium">{highlightRuleName(rule)}</span>
-                            <Badge
-                              variant={rule.enabled ? 'secondary' : 'outline'}
-                              class={rule.enabled ? 'border-success/30 bg-success/10 text-success' : ''}
-                            >
-                              {rule.enabled ? t('common.enabled') : t('consumers.web.highlightRuleDisabled')}
-                            </Badge>
-                          </div>
-                          <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                            <span>{ruleFilter(rule)}</span>
-                            <span>·</span>
-                            <span>{amountLabel(rule)}</span>
-                            {#if rule.content_regex}
-                              <span>·</span>
-                              <span class="max-w-48 truncate font-mono" title={rule.content_regex}>/{rule.content_regex}/</span>
-                            {/if}
-                            {#if rule.mapping_name || rule.mapping_id}
-                              <span>·</span>
-                              <span class="truncate">{t('rule.mappingSummary', { name: rule.mapping_name || mappingByID(rule.mapping_id)?.name || rule.mapping_id })}</span>
-                            {/if}
-                          </div>
+                          {@render highlightRuleInfo(rule)}
                           </div>
                         </div>
                         <div class="flex shrink-0 items-center gap-1">
@@ -1703,34 +1708,7 @@
                       <div class="flex min-w-0 flex-1 items-start gap-2">
                         {@render ruleHandle('osc', rule.id, index, rule.name || rule.param)}
                         <div class="min-w-0 flex-1">
-                        <div class="flex flex-wrap items-center gap-2">
-                          <span class="text-sm font-medium">{rule.name || rule.param}</span>
-                          <Badge
-                            variant={rule.enabled ? 'secondary' : 'outline'}
-                            class={rule.enabled ? 'border-success/30 bg-success/10 text-success' : ''}
-                          >
-                            {rule.enabled ? t('common.enabled') : t('consumers.osc.ruleDisabled')}
-                          </Badge>
-                          <Badge variant="secondary">{typeLabel(rule.value_type)}</Badge>
-                        </div>
-                        <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                          <span>{ruleFilter(rule)}</span>
-                          <span>·</span>
-                          <span>{amountLabel(rule)}</span>
-                          {#if rule.content_regex}
-                            <span>·</span>
-                            <span class="max-w-48 truncate font-mono" title={rule.content_regex}>/{rule.content_regex}/</span>
-                          {/if}
-                          {#if rule.reset_after_ms > 0}
-                            <span>·</span>
-                            <span>{t('consumers.osc.resetValueShort', { ms: rule.reset_after_ms })}</span>
-                          {/if}
-                          {#if rule.mapping_name || rule.mapping_id}
-                            <span>·</span>
-                            <span class="truncate">{t('rule.mappingSummary', { name: rule.mapping_name || mappingByID(rule.mapping_id)?.name || rule.mapping_id })}</span>
-                          {/if}
-                        </div>
-                        <p class="mt-1.5 font-mono text-xs text-muted-foreground">{oscAddress(rule)} → {rule.value}</p>
+                        {@render oscRuleInfo(rule)}
                         </div>
                       </div>
                       <div class="flex shrink-0 items-center gap-1">
@@ -1794,20 +1772,6 @@
             <div class="flex flex-wrap items-center gap-3">
               <CardTitle>{t('consumers.dglab.title')}</CardTitle>
               <Switch bind:checked={config.consumers.dglab.enabled} aria-label={t('consumers.dglab.enabled')} />
-              <Button
-                size="sm"
-                variant="outline"
-                class="ml-auto"
-                disabled={dglabRefreshing}
-                onclick={() => void refreshDGLabState()}
-              >
-                {#if dglabRefreshing}
-                  <LoaderCircle class="size-3.5 animate-spin" />
-                {:else}
-                  <RefreshCw class="size-3.5" />
-                {/if}
-                {t('consumers.dglab.refreshDevices')}
-              </Button>
             </div>
             <CardDescription>{t('consumers.dglab.description')}</CardDescription>
           </div>
@@ -1844,33 +1808,86 @@
                 {/if}
               </div>
               <div class="min-w-0 flex-1 space-y-3">
-                {#if dglabPairURL}
+                {#if dglabPairing}
                   <div class="flex flex-wrap items-center gap-2">
-                    {#if (dglabPairing?.urls.length ?? 0) > 1}
-                      <Select
-                        type="single"
-                        value={String(dglabPairIndex)}
-                        onValueChange={(next) => selectDGLabPairURL(Number(next))}
-                      >
-                        <SelectTrigger class="w-full sm:w-72">
-                          <SelectValue>{pairingHost(dglabPairURL)}</SelectValue>
-                        </SelectTrigger>
-                        <SelectContent>
-                          {#each dglabPairing?.urls ?? [] as url, index (url)}
-                            <SelectItem value={String(index)} label={pairingHost(url)}>{pairingHost(url)}</SelectItem>
-                          {/each}
-                        </SelectContent>
-                      </Select>
-                    {:else}
-                      <p class="min-w-0 break-all font-mono text-xs text-muted-foreground">{dglabPairURL}</p>
-                    {/if}
+                    <Select
+                      type="single"
+                      value={dglabPairCustom ? 'custom' : String(dglabPairIndex)}
+                      onValueChange={(next) => selectDGLabPairURL(next)}
+                    >
+                      <SelectTrigger class="w-full sm:w-72">
+                        <SelectValue>
+                          {dglabPairCustom ? t('consumers.dglab.pairingCustom') : pairingHost(dglabPairURL)}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {#each dglabPairing.urls as url, index (url)}
+                          <SelectItem value={String(index)} label={pairingHost(url)}>{pairingHost(url)}</SelectItem>
+                        {/each}
+                        <SelectItem value="custom" label={t('consumers.dglab.pairingCustom')}>
+                          {t('consumers.dglab.pairingCustom')}
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
                     {@render dglabRefreshButton()}
-                    {#if (dglabPairing?.urls.length ?? 0) > 1}
-                      <p class="w-full break-all font-mono text-xs text-muted-foreground">{dglabPairURL}</p>
-                    {/if}
                   </div>
+                  {#if dglabPairCustom}
+                    <div class="grid gap-3 sm:grid-cols-[96px_minmax(0,1fr)_120px]">
+                      <div class="space-y-1.5">
+                        <Label for="dglab-custom-scheme">{t('consumers.dglab.pairingCustomScheme')}</Label>
+                        <Select
+                          type="single"
+                          value={dglabCustomScheme}
+                          onValueChange={(next) => selectDGLabCustomScheme(next)}
+                        >
+                          <SelectTrigger id="dglab-custom-scheme" class="w-full">
+                            <SelectValue>{dglabCustomScheme}</SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="ws" label="ws">ws</SelectItem>
+                            <SelectItem value="wss" label="wss">wss</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div class="space-y-1.5">
+                        <Label for="dglab-custom-host">{t('consumers.dglab.pairingCustomHost')}</Label>
+                        <Input
+                          id="dglab-custom-host"
+                          bind:value={dglabCustomHost}
+                          placeholder={t('consumers.dglab.pairingCustomHostPlaceholder')}
+                          autocomplete="off"
+                          spellcheck="false"
+                        />
+                      </div>
+                      <div class="space-y-1.5">
+                        <Label for="dglab-custom-port">{t('consumers.dglab.pairingCustomPort')}</Label>
+                        <Input
+                          id="dglab-custom-port"
+                          bind:value={dglabCustomPort}
+                          inputmode="numeric"
+                          placeholder={dglabCustomScheme === 'wss' ? '443' : '80'}
+                          autocomplete="off"
+                        />
+                      </div>
+                    </div>
+                    {#if dglabPairURL}
+                      <p class="text-xs text-muted-foreground">{t('consumers.dglab.pairingCustomHint')}</p>
+                    {:else}
+                      <p class="text-xs text-destructive">{t('consumers.dglab.pairingCustomInvalid')}</p>
+                    {/if}
+                  {/if}
+                  {#if dglabPairURL}
+                    <UrlCodeBlock value={dglabPairURL} class="min-w-0 text-xs" />
+                  {:else if !dglabPairCustom}
+                    <p class="min-w-0 text-xs text-muted-foreground">{t('consumers.dglab.pairingMissing')}</p>
+                  {/if}
                   <div class="flex flex-wrap items-center gap-2">
-                    <Button size="sm" variant="outline" onclick={() => void copyDGLabLink()}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={!dglabPairURL}
+                      onclick={() => void copyDGLabLink()}
+                    >
                       {#if dglabLinkCopied}
                         <Check class="size-3.5" />
                       {:else}
@@ -1984,7 +2001,7 @@
                         <Button
                           size="icon"
                           variant="ghost"
-                          class="size-7"
+                          class="size-7 text-muted-foreground hover:text-destructive"
                           aria-label={t('consumers.dglab.customWaveformClear')}
                           onclick={() => clearDGLabWaveform(index)}
                         >
@@ -2023,7 +2040,20 @@
           <div class="rounded-lg border p-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <p class="text-sm font-medium">{t('consumers.dglab.connectedDevices')}</p>
-              <Badge variant="outline">{dglabDevices.length}</Badge>
+              <Button
+                size="sm"
+                variant="outline"
+                class="h-7 shrink-0 px-2 text-xs"
+                disabled={dglabRefreshing}
+                onclick={() => void refreshDGLabState()}
+              >
+                {#if dglabRefreshing}
+                  <LoaderCircle class="size-3.5 animate-spin" />
+                {:else}
+                  <RefreshCw class="size-3.5" />
+                {/if}
+                {t('consumers.dglab.refreshDevices')}
+              </Button>
             </div>
             {#if dglabDevices.length > 0}
               <ul class="mt-2 grid gap-x-6 gap-y-2 text-xs text-muted-foreground sm:grid-cols-2">
@@ -2116,29 +2146,7 @@
                       <div class="flex min-w-0 flex-1 items-start gap-2">
                         {@render ruleHandle('dglab', rule.id, index, dglabRuleName(rule))}
                         <div class="min-w-0 flex-1">
-                        <div class="flex flex-wrap items-center gap-2">
-                          <span class="text-sm font-medium">{dglabRuleName(rule)}</span>
-                          <Badge
-                            variant={rule.enabled ? 'secondary' : 'outline'}
-                            class={rule.enabled ? 'border-success/30 bg-success/10 text-success' : ''}
-                          >
-                            {rule.enabled ? t('common.enabled') : t('consumers.dglab.ruleDisabled')}
-                          </Badge>
-                        </div>
-                        <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                          <span>{ruleFilter(rule)}</span>
-                          <span>·</span>
-                          <span>{amountLabel(rule)}</span>
-                          {#if rule.content_regex}
-                            <span>·</span>
-                            <span class="max-w-48 truncate font-mono" title={rule.content_regex}>/{rule.content_regex}/</span>
-                          {/if}
-                          {#if rule.mapping_name || rule.mapping_id}
-                            <span>·</span>
-                            <span class="truncate">{t('rule.mappingSummary', { name: rule.mapping_name || mappingByID(rule.mapping_id)?.name || rule.mapping_id })}</span>
-                          {/if}
-                        </div>
-                        <p class="mt-1.5 text-xs text-muted-foreground">{dglabRuleSummary(rule)}</p>
+                        {@render dglabRuleInfo(rule)}
                         </div>
                       </div>
                       <div class="flex shrink-0 items-center gap-1">
@@ -2222,7 +2230,7 @@
             {/if}
           </div>
 
-          <div class="space-y-2 sm:max-w-xs">
+          <div class="space-y-2">
             <Label for="webhook-timeout">{t('consumers.webhook.timeout')}</Label>
             <Input
               id="webhook-timeout"
@@ -2293,29 +2301,7 @@
                       <div class="flex min-w-0 flex-1 items-start gap-2">
                         {@render ruleHandle('webhook', rule.id, index, webhookRuleName(rule))}
                         <div class="min-w-0 flex-1">
-                        <div class="flex flex-wrap items-center gap-2">
-                          <span class="text-sm font-medium">{webhookRuleName(rule)}</span>
-                          <Badge
-                            variant={rule.enabled ? 'secondary' : 'outline'}
-                            class={rule.enabled ? 'border-success/30 bg-success/10 text-success' : ''}
-                          >
-                            {rule.enabled ? t('common.enabled') : t('consumers.webhook.ruleDisabled')}
-                          </Badge>
-                        </div>
-                        <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                          <span>{ruleFilter(rule)}</span>
-                          <span>·</span>
-                          <span>{amountLabel(rule)}</span>
-                          {#if rule.content_regex}
-                            <span>·</span>
-                            <span class="max-w-48 truncate font-mono" title={rule.content_regex}>/{rule.content_regex}/</span>
-                          {/if}
-                          {#if rule.mapping_name || rule.mapping_id}
-                            <span>·</span>
-                            <span class="truncate">{t('rule.mappingSummary', { name: rule.mapping_name || mappingByID(rule.mapping_id)?.name || rule.mapping_id })}</span>
-                          {/if}
-                        </div>
-                        <p class="mt-1.5 truncate font-mono text-xs text-muted-foreground" title={rule.url}>{rule.url}</p>
+                        {@render webhookRuleInfo(rule)}
                         </div>
                       </div>
                       <div class="flex shrink-0 items-center gap-1">
@@ -2438,34 +2424,34 @@
   bind:open={dglabDeleteOpen}
   title={t('consumers.dglab.ruleDeleteTitle')}
   description={t('consumers.dglab.ruleDeleteDescription')}
-  name={dglabDeleteTarget ? dglabRuleName(dglabDeleteTarget) : ''}
-  meta={dglabDeleteTarget ? dglabRuleSummary(dglabDeleteTarget) : ''}
   onConfirm={confirmDeleteDGLab}
-/>
+>
+  {#if dglabDeleteTarget}{@render dglabRuleInfo(dglabDeleteTarget)}{/if}
+</RuleDeleteDialog>
 
 <RuleDeleteDialog
   bind:open={webhookDeleteOpen}
   title={t('consumers.webhook.ruleDeleteTitle')}
   description={t('consumers.webhook.ruleDeleteDescription')}
-  name={webhookDeleteTarget ? webhookRuleName(webhookDeleteTarget) : ''}
-  meta={webhookDeleteTarget?.url ?? ''}
   onConfirm={confirmDeleteWebhook}
-/>
+>
+  {#if webhookDeleteTarget}{@render webhookRuleInfo(webhookDeleteTarget)}{/if}
+</RuleDeleteDialog>
 
 <RuleDeleteDialog
   bind:open={highlightDeleteOpen}
   title={t('consumers.web.highlightDeleteTitle')}
   description={t('consumers.web.highlightDeleteDescription')}
-  name={highlightDeleteTarget ? highlightRuleName(highlightDeleteTarget) : ''}
-  meta={highlightDeleteTarget ? ruleFilter(highlightDeleteTarget) : ''}
   onConfirm={confirmDeleteHighlight}
-/>
+>
+  {#if highlightDeleteTarget}{@render highlightRuleInfo(highlightDeleteTarget)}{/if}
+</RuleDeleteDialog>
 
 <RuleDeleteDialog
   bind:open={deleteOpen}
   title={t('consumers.osc.ruleDeleteTitle')}
   description={t('consumers.osc.ruleDeleteDescription')}
-  name={deleteTarget?.name ?? ''}
-  meta={deleteTarget ? oscAddress(deleteTarget) : ''}
   onConfirm={confirmDeleteRule}
-/>
+>
+  {#if deleteTarget}{@render oscRuleInfo(deleteTarget)}{/if}
+</RuleDeleteDialog>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Mapping, WebHighlightRule } from '$lib/types';
   import { t } from '$lib/i18n';
+  import { validateMatchFields } from '$lib/match-rule';
   import MatchRuleFields from '$lib/components/MatchRuleFields.svelte';
   import RuleDialog from '$lib/components/RuleDialog.svelte';
 
@@ -29,7 +30,7 @@
   nameLabel={t('rule.name')}
   namePlaceholder={t('rule.namePlaceholder')}
   {editing}
-  saveDisabled={rule.platforms.length === 0 || !rule.kind || (rule.kind === 'message' && !rule.content_regex.trim())}
+  saveDisabled={validateMatchFields(rule) !== null}
   {onSave}
   {onCancel}
   {onDelete}

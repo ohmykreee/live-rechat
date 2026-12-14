@@ -3,6 +3,7 @@
   import { t } from '$lib/i18n';
   import { Input } from '$lib/components/ui/input';
   import { Label } from '$lib/components/ui/label';
+  import { validateMatchFields, validWebhookURL } from '$lib/match-rule';
   import MatchRuleFields from '$lib/components/MatchRuleFields.svelte';
   import RuleDialog from '$lib/components/RuleDialog.svelte';
 
@@ -17,6 +18,13 @@
   };
 
   let { open = $bindable(false), rule, mappings, editing, onSave, onCancel, onDelete }: Props = $props();
+
+  const urlError = $derived.by(() => {
+    const url = rule.url.trim();
+    if (!url) return t('consumers.webhook.urlRequired');
+    if (!validWebhookURL(url)) return t('consumers.webhook.urlInvalid');
+    return '';
+  });
 </script>
 
 <RuleDialog
@@ -31,7 +39,7 @@
   nameLabel={t('rule.name')}
   namePlaceholder={t('consumers.webhook.ruleNamePlaceholder')}
   {editing}
-  saveDisabled={rule.platforms.length === 0 || !rule.kind || !rule.url.trim() || (rule.kind === 'message' && !rule.content_regex.trim())}
+  saveDisabled={validateMatchFields(rule) !== null || urlError !== ''}
   {onSave}
   {onCancel}
   {onDelete}
@@ -51,8 +59,13 @@
         placeholder={t('consumers.webhook.urlPlaceholder')}
         autocomplete="off"
         spellcheck="false"
+        aria-invalid={urlError !== ''}
       />
-      <p class="text-xs text-muted-foreground">{t('consumers.webhook.urlHint')}</p>
+      {#if urlError}
+        <p class="text-xs text-destructive">{urlError}</p>
+      {:else}
+        <p class="text-xs text-muted-foreground">{t('consumers.webhook.urlHint')}</p>
+      {/if}
     </div>
   </div>
 

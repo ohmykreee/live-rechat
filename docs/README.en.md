@@ -71,7 +71,7 @@ Rules for all four outputs share the same amount handling: Bilibili gold seeds, 
 - Set the temporary intensity, duration and a global intensity limit. The limit covers the final output (base intensity plus a temporary boost), and the app resets the temporary intensity to zero when the duration ends. Rules can be reordered by dragging and stop at the first match.
 - When the app exits or the network drops, the connection usually disappears within about 30 seconds; click "Refresh devices" next to the title to detect and clear a stale connection immediately.
 - After saving, you can send a test. The pairing link changes when the program restarts, so scan again after a restart.
-- When running in Docker, open the console through the host's LAN address; otherwise the QR code uses the container's internal address.
+- When running in Docker, the pairing address comes from the container's own network address; the phone may not reach it on the default bridge network, so use a network mode where that address is reachable.
 
 **Webhook: push messages to your own service**
 
@@ -202,7 +202,7 @@ The "Clear" button under "Message styles → Message handling" clears both the m
 
 Under "Settings → Connection settings", change the listen address to `0.0.0.0`, save and restart. The window then lists the LAN addresses you can use.
 
-Coyote pairing needs the phone to reach this port too. Open the console through a LAN address so the pairing QR code uses that address.
+Coyote pairing needs the phone to reach this port too. The pairing QR code uses addresses the program detects itself (the listened IPv4 address, or certificate domains when HTTPS is on). Behind a reverse proxy, make sure the generated address is directly reachable from the phone.
 
 A non-loopback listener has no login protection: anyone on the same network can open the console, the overlay and the configuration API. Enable it only on a trusted network, and switch back to `127.0.0.1` when you are done.
 

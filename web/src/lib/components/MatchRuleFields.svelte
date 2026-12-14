@@ -21,6 +21,26 @@
   const mappingHint = $derived(
     availableMappings.length === 0 ? t('rule.mappingEmpty') : t('rule.mappingHint')
   );
+  const platformInvalid = $derived(rule.platforms.length === 0);
+  const kindInvalid = $derived(!rule.kind);
+  const regexError = $derived.by(() => {
+    if (!contentRegexApplies(rule.kind)) return '';
+    if (rule.kind === 'message' && !rule.content_regex.trim()) return t('rule.regexRequired');
+    if (rule.content_regex.trim()) {
+      try {
+        new RegExp(rule.content_regex);
+      } catch {
+        return t('rule.regexInvalid');
+      }
+    }
+    return '';
+  });
+  const amountError = $derived.by(() => {
+    if (!Number.isFinite(rule.min_amount) || !Number.isFinite(rule.max_amount)) return t('validation.amount');
+    if (rule.min_amount < 0 || rule.max_amount < 0) return t('validation.amount');
+    if (rule.max_amount > 0 && rule.min_amount > rule.max_amount) return t('validation.amountFlow');
+    return '';
+  });
 
   function clearUnavailableMapping(): void {
     if (!rule.mapping_name) return;
@@ -66,7 +86,7 @@
         </Button>
       {/each}
     </div>
-    {#if rule.platforms.length === 0}
+    {#if platformInvalid}
       <p class="text-xs text-destructive">{t('rule.platformRequired')}</p>
     {/if}
   </div>
@@ -90,7 +110,7 @@
         </Button>
       {/each}
     </div>
-    {#if !rule.kind}
+    {#if kindInvalid}
       <p class="text-xs text-destructive">{t('rule.kindRequired')}</p>
     {/if}
   </div>
@@ -118,10 +138,15 @@
         bind:value={rule.content_regex}
         class="font-mono"
         placeholder={t('rule.contentRegexPlaceholder')}
+        aria-invalid={regexError !== ''}
       />
-      <p class="text-xs text-muted-foreground">
-        {rule.kind === 'message' ? t('rule.messageRegexHint') : t('rule.paidTopRegexHint')}
-      </p>
+      {#if regexError}
+        <p class="text-xs text-destructive">{regexError}</p>
+      {:else}
+        <p class="text-xs text-muted-foreground">
+          {rule.kind === 'message' ? t('rule.messageRegexHint') : t('rule.paidTopRegexHint')}
+        </p>
+      {/if}
     </div>
   {/if}
 
@@ -130,12 +155,15 @@
     <div class="grid grid-cols-2 gap-3">
       <div class="space-y-1.5">
         <span class="text-xs text-muted-foreground">{t('rule.minAmount')}</span>
-        <Input type="number" min="0" step="0.01" bind:value={rule.min_amount} />
+        <Input type="number" min="0" step="0.01" bind:value={rule.min_amount} aria-invalid={amountError !== ''} />
       </div>
       <div class="space-y-1.5">
         <span class="text-xs text-muted-foreground">{t('rule.maxAmount')}</span>
-        <Input type="number" min="0" step="0.01" bind:value={rule.max_amount} />
+        <Input type="number" min="0" step="0.01" bind:value={rule.max_amount} aria-invalid={amountError !== ''} />
       </div>
     </div>
+    {#if amountError}
+      <p class="text-xs text-destructive">{amountError}</p>
+    {/if}
   </div>
 </div>

@@ -430,7 +430,7 @@ func (s *Server) handleDGLabWaveformPreview(w http.ResponseWriter, r *http.Reque
 // handleDGLabPairing returns pairing links the phone can reach. The address
 // uses the current listener, so a saved port change is visible only after the
 // restart that applies it.
-func (s *Server) handleDGLabPairing(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleDGLabPairing(w http.ResponseWriter, _ *http.Request) {
 	cfg := s.app.Config()
 	port := cfg.Server.Port
 	loopback := config.HostIsLoopback(cfg.Server.Host)
@@ -443,7 +443,7 @@ func (s *Server) handleDGLabPairing(w http.ResponseWriter, r *http.Request) {
 		scheme = "wss"
 	}
 	targetID := s.app.DGLab().TargetID()
-	hosts := pairingHosts(r, loopback)
+	hosts := pairingHosts(cfg, loopback)
 	urls := make([]string, 0, len(hosts))
 	for _, host := range hosts {
 		urls = append(urls, fmt.Sprintf("%s://%s/dglab?tid=%s", scheme, net.JoinHostPort(host, strconv.Itoa(port)), targetID))
@@ -456,11 +456,13 @@ func (s *Server) handleDGLabPairing(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// pairingHosts lists addresses a phone on the same network can dial. The
-// request host comes first when the console is already open through the LAN,
-// then every interface IPv4 address. IPv6 is intentionally omitted: the
-// pairing link is meant to work on a plain home network without extra setup.
-func pairingHosts(r *http.Request, loopback bool) []string {
+// pairingHosts lists addresses a phone on the same network can dial. It only
+// uses hosts the backend already knows: the DNS names in the active HTTPS
+// certificate, then the configured IPv4 listener or the machine's interface
+// IPv4 addresses. The request Host is never used, so a reverse proxy domain
+// cannot leak into a pairing link that would not reach this listener. IPv6 is
+// intentionally omitted: the link is meant for a plain home network.
+func pairingHosts(cfg config.Config, loopback bool) []string {
 	seen := map[string]bool{}
 	hosts := make([]string, 0, 4)
 	add := func(host string) {
@@ -472,13 +474,19 @@ func pairingHosts(r *http.Request, loopback bool) []string {
 		seen[key] = true
 		hosts = append(hosts, host)
 	}
-	if !loopback {
-		if host := requestHostName(r.Host); host != "" && !config.HostIsLoopback(host) {
-			add(host)
+	if loopback {
+		add("127.0.0.1")
+		return hosts
+	}
+	if cfg.Server.HTTPS {
+		if certPEM, _, err := cfg.TLSMaterial(); err == nil && len(certPEM) > 0 {
+			for _, domain := range config.CertificateDomains(string(certPEM)) {
+				add(domain)
+			}
 		}
-		for _, host := range interfaceIPv4Hosts() {
-			add(host)
-		}
+	}
+	for _, host := range boundIPv4Hosts(cfg.Server.Host) {
+		add(host)
 	}
 	if len(hosts) == 0 {
 		add("127.0.0.1")
@@ -486,25 +494,20 @@ func pairingHosts(r *http.Request, loopback bool) []string {
 	return hosts
 }
 
-func requestHostName(hostport string) string {
-	host := strings.TrimSpace(hostport)
-	if host == "" {
-		return ""
-	}
-	if parsed, _, err := net.SplitHostPort(host); err == nil {
-		host = parsed
-	}
-	host = strings.Trim(host, "[]")
-	if ip := net.ParseIP(host); ip != nil {
-		if ip.IsUnspecified() {
-			return ""
-		}
-		if strings.Contains(host, ":") {
-			// IPv6 literals are skipped; the pairing link stays IPv4-only.
-			return ""
+// boundIPv4Hosts returns the IPv4 addresses the server can be reached on
+// without asking the browser: a specific IPv4 listener is used as-is, while a
+// wildcard listener enumerates the machine's interface addresses.
+func boundIPv4Hosts(bindHost string) []string {
+	host := strings.TrimSpace(bindHost)
+	if host != "" && !strings.EqualFold(host, "localhost") {
+		if ip := net.ParseIP(strings.Trim(host, "[]")); ip != nil && !ip.IsUnspecified() && !ip.IsLoopback() {
+			if v4 := ip.To4(); v4 != nil {
+				return []string{v4.String()}
+			}
+			return nil
 		}
 	}
-	return host
+	return interfaceIPv4Hosts()
 }
 
 func interfaceIPv4Hosts() []string {

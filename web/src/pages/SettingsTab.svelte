@@ -489,7 +489,7 @@
             {/if}
             {#if !externalCert && (config.server.tls_cert_pem || config.server.tls_key_pem)}
               <div class="flex justify-end">
-                <Button variant="ghost" size="sm" class="text-destructive" onclick={clearCertificate}>
+                <Button variant="ghost" size="sm" class="text-muted-foreground hover:text-destructive" onclick={clearCertificate}>
                   <Trash class="size-3.5" />
                   {t('settings.certClear')}
                 </Button>

@@ -75,7 +75,7 @@
 - `POST /api/server/firewall/fix` 使用监听器实际绑定的端口，而不是页面上尚未保存的端口。只接受本机发起的请求；远程调用返回 `firewall_local_only`，避免局域网设备让主机弹出授权窗口。只监听回环地址时返回 `loopback_only`，不会弹出授权；仅 Windows amd64 / arm64 返回 `{ok, port}`，其他系统返回 `firewall_unsupported`。用户取消授权返回 `firewall_cancelled`。规则在持有 WFP 动态会话的提权助手退出时自动删除，所以主进程退出或系统重启后不再放行。`GET /api/state` 的 `server.firewall_fix` 表示当前系统是否支持这个操作；界面据此显示按钮，监听地址为回环地址时只禁用按钮。
 - `POST /api/demo/event` 接受可选的 `{index}`，用于固定演示事件。仅用于后端调试，配置页不显示入口。
 
-`GET /api/consumers/dglab/pairing` 返回 `{target_id, urls, loopback, https}`。`urls` 是当前监听端口上可用的配对地址，优先当前访问地址，其次所有 IPv4 网卡地址；只监听本机时返回回环地址并把 `loopback` 置为 `true`。该接口不写入日志或诊断，配对 ID 只在内存中生成。协议与行为见 [`dglab.md`](dglab.md)。
+`GET /api/consumers/dglab/pairing` 返回 `{target_id, urls, loopback, https}`。`urls` 是当前监听端口上可用的配对地址，非回环监听时只取后端已知的地址：开启 HTTPS 时先列证书域名，再列配置的监听 IPv4 地址或 IPv4 网卡地址，不读取请求的 `Host`；只监听本机时返回回环地址并把 `loopback` 置为 `true`。该接口不写入日志或诊断，配对 ID 只在内存中生成。协议与行为见 [`dglab.md`](dglab.md)。
 
 `POST /api/consumers/dglab/test` 接受 `{rule_id}`，同步返回是否已下发。功能未开启、配置未保存、没有已连接设备或规则不存在时返回 400 和可操作的英文原因。
 

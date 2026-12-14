@@ -3,6 +3,7 @@
   import { t } from '$lib/i18n';
   import { Input } from '$lib/components/ui/input';
   import { wholeNumberText } from '$lib/utils';
+  import { validateMatchFields, validOSCParamName, validOSCValue } from '$lib/match-rule';
   import { Label } from '$lib/components/ui/label';
   import {
     Select,
@@ -28,6 +29,19 @@
 
   // Without auto reset there is no moment to send the reset value.
   const resetEnabled = $derived(rule.reset_after_ms > 0);
+  const paramError = $derived.by(() => {
+    const param = rule.param.trim();
+    if (!param) return t('validation.param');
+    if (!validOSCParamName(param)) return t('validation.paramName');
+    return '';
+  });
+  const valueError = $derived(validOSCValue(rule.value_type, rule.value) ? '' : t('consumers.osc.invalidValue'));
+  const resetValueError = $derived(
+    rule.reset_value.trim() && !validOSCValue(rule.value_type, rule.reset_value) ? t('consumers.osc.invalidValue') : ''
+  );
+  const resetAfterError = $derived(
+    rule.reset_after_ms < 0 ? t('validation.numberNotNegative', { field: t('consumers.osc.resetAfter') }) : ''
+  );
 
   function typeLabel(): string {
     if (rule.value_type === 'bool') return t('consumers.osc.valueTypeBool');
@@ -60,7 +74,7 @@
   nameLabel={t('rule.name')}
   namePlaceholder={t('rule.namePlaceholder')}
   {editing}
-  saveDisabled={rule.platforms.length === 0 || !rule.kind || (rule.kind === 'message' && !rule.content_regex.trim())}
+  saveDisabled={validateMatchFields(rule) !== null || paramError !== '' || valueError !== '' || resetValueError !== '' || resetAfterError !== ''}
   {onSave}
   {onCancel}
   {onDelete}
@@ -72,8 +86,18 @@
   <div class="grid gap-4 sm:grid-cols-2">
     <div class="space-y-2">
       <Label for="rule-param">{t('consumers.osc.param')}</Label>
-      <Input id="rule-param" bind:value={rule.param} placeholder={t('consumers.osc.paramPlaceholder')} class="font-mono" />
-      <p class="text-xs text-muted-foreground">{t('consumers.osc.paramHint')}</p>
+      <Input
+        id="rule-param"
+        bind:value={rule.param}
+        placeholder={t('consumers.osc.paramPlaceholder')}
+        class="font-mono"
+        aria-invalid={paramError !== ''}
+      />
+      {#if paramError}
+        <p class="text-xs text-destructive">{paramError}</p>
+      {:else}
+        <p class="text-xs text-muted-foreground">{t('consumers.osc.paramHint')}</p>
+      {/if}
     </div>
 
     <div class="space-y-2">
@@ -113,7 +137,11 @@
           inputmode={rule.value_type === 'int' ? 'numeric' : 'decimal'}
           onblur={() => dropIntFraction('value')}
           placeholder={rule.value_type === 'int' ? t('consumers.osc.valueHintInt') : t('consumers.osc.valueHintFloat')}
+          aria-invalid={valueError !== ''}
         />
+      {/if}
+      {#if valueError}
+        <p class="text-xs text-destructive">{valueError}</p>
       {/if}
     </div>
 
@@ -129,15 +157,20 @@
         onblur={() => {
           if (Number.isFinite(rule.reset_after_ms)) rule.reset_after_ms = Math.trunc(rule.reset_after_ms);
         }}
+        aria-invalid={resetAfterError !== ''}
       />
-      <p class="text-xs text-muted-foreground">{t('consumers.osc.resetAfterHint')}</p>
+      {#if resetAfterError}
+        <p class="text-xs text-destructive">{resetAfterError}</p>
+      {:else}
+        <p class="text-xs text-muted-foreground">{t('consumers.osc.resetAfterHint')}</p>
+      {/if}
     </div>
 
     <div class="space-y-2">
       <Label for="rule-reset-value">{t('consumers.osc.resetValue')}</Label>
       {#if rule.value_type === 'bool'}
         <Select type="single" bind:value={rule.reset_value} disabled={!resetEnabled}>
-          <SelectTrigger id="rule-reset-value" class="w-full">
+          <SelectTrigger id="rule-reset-value" class="w-full" aria-invalid={resetValueError !== ''}>
             <SelectValue>{rule.reset_value === 'true' ? 'true' : 'false'}</SelectValue>
           </SelectTrigger>
           <SelectContent>
@@ -153,9 +186,12 @@
           inputmode={rule.value_type === 'int' ? 'numeric' : 'decimal'}
           onblur={() => dropIntFraction('reset_value')}
           placeholder={rule.value_type === 'int' ? t('consumers.osc.valueHintInt') : t('consumers.osc.valueHintFloat')}
+          aria-invalid={resetValueError !== ''}
         />
       {/if}
-      {#if !resetEnabled}
+      {#if resetValueError}
+        <p class="text-xs text-destructive">{resetValueError}</p>
+      {:else if !resetEnabled}
         <p class="text-xs text-muted-foreground">{t('consumers.osc.resetValueDisabledHint')}</p>
       {/if}
     </div>

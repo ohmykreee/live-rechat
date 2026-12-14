@@ -2,6 +2,7 @@
   import type { DGLabChannel, DGLabDevice, DGLabRule, DGLabWaveform, Mapping } from '$lib/types';
   import { t } from '$lib/i18n';
   import { dglabCustomWaveformAvailable } from '$lib/dglab-pulse';
+  import { validateMatchFields } from '$lib/match-rule';
   import { DGLAB_BUILTIN_WAVEFORMS } from '$lib/dglab-waveforms';
   import { cn } from '$lib/utils';
   import { Button } from '$lib/components/ui/button';
@@ -54,6 +55,14 @@
   }
 
   const multipleClients = $derived(new Set(devices.map((device) => device.client_seq)).size > 1);
+  const intensityInvalid = $derived(
+    !Number.isFinite(rule.intensity) || rule.intensity < 0 || rule.intensity > 200
+  );
+  const durationInvalid = $derived(
+    !Number.isFinite(rule.duration_ms) || rule.duration_ms < 100 || rule.duration_ms > 60000
+  );
+  const waveformInvalid = $derived(!waveformAvailable(rule.waveform));
+  const actionError = $derived(rule.intensity === 0 && !rule.waveform ? t('consumers.dglab.actionRequired') : '');
 
   function deviceName(device: DGLabDevice): string {
     const label = `${device.name.trim() || device.slot_id} ${device.device_index}`;
@@ -73,7 +82,7 @@
   nameLabel={t('rule.name')}
   namePlaceholder={t('consumers.dglab.ruleNamePlaceholder')}
   {editing}
-  saveDisabled={rule.platforms.length === 0 || !rule.kind || (rule.kind === 'message' && !rule.content_regex.trim()) || (rule.intensity === 0 && !rule.waveform) || !waveformAvailable(rule.waveform)}
+  saveDisabled={validateMatchFields(rule) !== null || intensityInvalid || durationInvalid || actionError !== '' || waveformInvalid}
   {onSave}
   {onCancel}
   {onDelete}
@@ -200,8 +209,10 @@
           </Button>
         {/each}
       </div>
-      {#if rule.waveform && !waveformAvailable(rule.waveform)}
+      {#if waveformInvalid}
         <p class="text-xs text-destructive">{t('consumers.dglab.customWaveformMissing')}</p>
+      {:else if actionError}
+        <p class="text-xs text-destructive">{actionError}</p>
       {/if}
       <p class="text-xs text-muted-foreground">{t('consumers.dglab.waveformHint')}</p>
     </div>
@@ -216,8 +227,13 @@
           max="200"
           step="1"
           bind:value={rule.intensity}
+          aria-invalid={intensityInvalid}
         />
-        <p class="text-xs text-muted-foreground">{t('consumers.dglab.intensityHint')}</p>
+        {#if intensityInvalid}
+          <p class="text-xs text-destructive">{t('consumers.dglab.intensityInvalid')}</p>
+        {:else}
+          <p class="text-xs text-muted-foreground">{t('consumers.dglab.intensityHint')}</p>
+        {/if}
       </div>
       <div class="space-y-2">
         <Label for="dglab-rule-duration">{t('consumers.dglab.duration')}</Label>
@@ -228,8 +244,13 @@
           max="60000"
           step="100"
           bind:value={rule.duration_ms}
+          aria-invalid={durationInvalid}
         />
-        <p class="text-xs text-muted-foreground">{t('consumers.dglab.durationHint')}</p>
+        {#if durationInvalid}
+          <p class="text-xs text-destructive">{t('consumers.dglab.durationInvalid')}</p>
+        {:else}
+          <p class="text-xs text-muted-foreground">{t('consumers.dglab.durationHint')}</p>
+        {/if}
       </div>
     </div>
   </div>

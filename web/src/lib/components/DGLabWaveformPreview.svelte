@@ -32,12 +32,7 @@
     selected = $bindable('tide')
   }: Props = $props();
 
-  type Mark = {
-    time: number;
-    amplitude: number;
-  };
-
-  type DisplayMark = {
+  type DisplaySample = {
     key: string;
     left: number;
     amplitude: number;
@@ -63,41 +58,57 @@
   const currentFrame = $derived(
     preview ? Math.min(preview.frames, Math.floor(currentMS / 100) + 1) : 0
   );
-  const sample = $derived.by((): DGLabWaveformSample | null => {
+  const sampleIndex = $derived.by(() => {
     const samples = preview?.samples;
-    if (!samples?.length) return null;
-    const index = Math.min(samples.length - 1, Math.max(0, Math.floor(currentMS / SAMPLE_MS)));
-    return samples[index];
+    if (!samples?.length) return -1;
+    return Math.min(samples.length - 1, Math.max(0, Math.floor(currentMS / SAMPLE_MS)));
   });
+  const sample = $derived.by((): DGLabWaveformSample | null =>
+    preview && sampleIndex >= 0 ? preview.samples[sampleIndex] ?? null : null
+  );
 
-  const marks = $derived.by((): Mark[] => {
+  // A 25 ms sample holds the strength of the pulse that fires when its period
+  // is due. When the period is longer than one sample, the following samples
+  // are only frequency updates and do not fire a pulse of their own. Resolve
+  // that schedule against the sample grid so the bars, the readout below and
+  // the playhead all describe the same actual output; a point between pulses
+  // has amplitude 0.
+  const sampleAmplitudes = $derived.by((): number[] => {
     const samples = preview?.samples ?? [];
-    const result: Mark[] = [];
+    const result = new Array<number>(samples.length).fill(0);
     let phase = 0;
-    for (const item of samples) {
+    for (let index = 0; index < samples.length; index++) {
+      const item = samples[index];
       if (phase <= 0) {
-        if (item.amplitude > 0) result.push({ time: item.time_ms, amplitude: item.amplitude });
+        result[index] = item.amplitude;
         phase += Math.max(item.period_ms, 10);
       }
       phase -= SAMPLE_MS;
     }
     return result;
   });
+  const sampleAmplitude = $derived(
+    sampleIndex >= 0 ? sampleAmplitudes[sampleIndex] ?? 0 : 0
+  );
+  const sampleWidth = (SAMPLE_MS / WINDOW_MS) * 100;
 
   // The playhead stays in the middle of the chart; the waveform window scrolls
-  // under it. The window is clamped to the real file range instead of wrapping,
-  // so the end of the preview is not shown as a new beginning.
-  const visibleMarks = $derived.by((): DisplayMark[] => {
+  // under it. Each bar covers one 25 ms sample so the bar under the playhead
+  // always matches the amplitude readout. The window is clamped to the real
+  // file range instead of wrapping, so the end is not shown as a new beginning.
+  const visibleSamples = $derived.by((): DisplaySample[] => {
     if (!preview || durationMS <= 0) return [];
     const half = WINDOW_MS / 2;
-    const result: DisplayMark[] = [];
-    for (const mark of marks) {
-      const offset = mark.time - currentMS;
-      if (Math.abs(offset) > half) continue;
+    const result: DisplaySample[] = [];
+    for (let index = 0; index < preview.samples.length; index++) {
+      const amplitude = sampleAmplitudes[index] ?? 0;
+      if (amplitude <= 0) continue;
+      const offset = preview.samples[index].time_ms - currentMS;
+      if (offset < -half - SAMPLE_MS || offset > half) continue;
       result.push({
-        key: `${mark.time}`,
+        key: `${preview.samples[index].time_ms}`,
         left: 50 + (offset / WINDOW_MS) * 100,
-        amplitude: mark.amplitude
+        amplitude
       });
     }
     return result;
@@ -294,17 +305,20 @@
         {/if}
 
         <div class="relative h-44 overflow-hidden rounded-lg border bg-muted/20">
-          <div class="pointer-events-none absolute inset-0 flex flex-col justify-between py-1">
-            {#each [1, 2, 3, 4] as line (line)}
-              <div class="h-px w-full bg-border/60"></div>
-            {/each}
-          </div>
-          {#each visibleMarks as mark (mark.key)}
+          {#each visibleSamples as item (item.key)}
             <span
-              class="absolute bottom-0 w-1.5 rounded-t bg-primary/80"
-              style={`left: ${mark.left}%; height: ${mark.amplitude}%`}
+              class="absolute bottom-0 bg-primary"
+              style={`left: ${item.left}%; width: calc(${sampleWidth}% + 0.5px); height: ${item.amplitude}%`}
             ></span>
           {/each}
+          <div class="pointer-events-none absolute inset-0">
+            {#each [25, 50, 75] as line (line)}
+              <div
+                class="absolute inset-x-0 h-px -translate-y-1/2 bg-border/60"
+                style={`top: ${100 - line}%`}
+              ></div>
+            {/each}
+          </div>
           <span
             class="absolute inset-y-0 left-1/2 w-1 -translate-x-1/2 rounded-full bg-red-500 shadow-[0_0_0_1px_var(--background)] dark:bg-red-400"
             aria-hidden="true"
@@ -319,7 +333,7 @@
           <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums text-muted-foreground">
             <span>{seconds(currentMS, 2)} s</span>
             <span aria-hidden="true">·</span>
-            <span>{t('consumers.dglab.previewAmplitude')} {sample?.amplitude ?? 0}%</span>
+            <span>{t('consumers.dglab.previewAmplitude')} {sampleAmplitude}%</span>
             <span aria-hidden="true">·</span>
             <span>{t('consumers.dglab.previewFrequency')} {sample?.section === 0 ? '—' : hertz(sample?.period_ms ?? 0)}</span>
             <span aria-hidden="true">·</span>

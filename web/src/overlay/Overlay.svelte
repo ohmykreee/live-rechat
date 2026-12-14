@@ -409,7 +409,7 @@
   <div class="lr-stage">
     {#if !config.enabled}
       <div class="lr-state-card">
-        <Sparkles class="lr-icon size-5 text-primary/70" />
+        <img class="lr-info-icon" src="/overlay/favicon.svg" alt="" width="28" height="28" />
         <span class="lr-state-title text-[15px] font-medium text-white/85">{t('overlay.disabled')}</span>
         <span class="lr-state-hint text-[12px] text-white/38">{t('overlay.disabledHint')}</span>
       </div>

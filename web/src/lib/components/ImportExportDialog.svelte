@@ -341,14 +341,13 @@
 </Button>
 
 <Dialog bind:open>
-  <DialogContent class={stage === 'main' ? 'sm:max-w-3xl' : 'sm:max-w-lg'}>
-    <div
-      class="relative space-y-4"
-      role="presentation"
-      ondragover={handleDragOver}
-      ondragleave={handleDragLeave}
-      ondrop={handleDrop}
-    >
+  <DialogContent
+    class={stage === 'main' ? 'sm:max-w-3xl' : 'sm:max-w-lg'}
+    ondragover={handleDragOver}
+    ondragleave={handleDragLeave}
+    ondrop={handleDrop}
+  >
+    <div class="relative max-h-[calc(100dvh-5rem)] space-y-4 overflow-y-auto" role="presentation">
       <DialogHeader>
         <DialogTitle>{stage === 'main' ? t('transfer.title') : t('transfer.confirmTitle')}</DialogTitle>
         <DialogDescription>
@@ -381,7 +380,7 @@
             <div class="flex flex-1 items-center justify-center py-4">
               <button
                 type="button"
-                class="flex min-h-40 w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-6 text-center transition-colors hover:border-primary/60 hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                class="m-1 flex min-h-40 w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-6 text-center transition-colors hover:border-primary/60 hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                 onclick={() => fileInput?.click()}
               >
                 <FileJson class="size-5 text-muted-foreground" />
@@ -475,14 +474,14 @@
         </DialogFooter>
       {/if}
 
-      {#if dragging}
-        <div
-          class="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-primary bg-background/90"
-        >
-          <FileJson class="size-6 text-primary" />
-          <p class="text-sm font-medium">{t('transfer.dropOverlay')}</p>
-        </div>
-      {/if}
     </div>
+    {#if dragging}
+      <div
+        class="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-primary bg-background/90"
+      >
+        <FileJson class="size-6 text-primary" />
+        <p class="text-sm font-medium">{t('transfer.dropOverlay')}</p>
+      </div>
+    {/if}
   </DialogContent>
 </Dialog>

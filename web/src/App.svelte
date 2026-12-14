@@ -64,6 +64,16 @@
   let systemDark = $state(window.matchMedia('(prefers-color-scheme: dark)').matches);
 
   const dirty = $derived(config ? JSON.stringify(config) !== original : false);
+
+  $effect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  });
   const onlineCount = $derived(
     liveState?.sources.filter((source) => source.id !== 'demo' && source.state === 'online').length ?? 0
   );

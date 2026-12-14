@@ -132,7 +132,7 @@ APP → ws://<电脑地址>:<端口>/dglab?tid=<配对 ID>
   - 上传时前端先用 `web/src/lib/dglab-pulse.ts` 做同样的校验，并调用预览接口让后端确认；配置加载和保存时 `internal/dglabwave` 再校验一次，错误信息会指出槽位或小节。
 - 规则编译阶段把自定义槽位解析成帧并缓存，触发时按规则持续时间循环或截断，与内置预设计算方式一致。
 - 规则持续时间决定帧数，预设循环填充；最大 60000 毫秒即 600 帧，一帧请求体保持在十几 KB，可用一次 `device.op` 发完。
-- 预览弹窗由自定义槽位的「预览」按钮打开。前端调用 `POST /api/consumers/dglab/waveform/preview`，后端用同一解析器返回 25 ms 样本、周期、幅值、小节和渲染长度；弹窗只负责播放和显示，不重新解析波形。
+- 预览弹窗由自定义槽位的「预览」按钮打开。前端调用 `POST /api/consumers/dglab/waveform/preview`，后端用同一解析器返回 25 ms 样本、周期、幅值、小节和渲染长度；弹窗只负责播放和显示，不重新解析波形。样本幅值是脉冲触发时的强度，周期长于 25 ms 时后续样本只更新频率、不单独触发脉冲；预览按周期调度得出每个 25 ms 样本的有效幅值，柱状图和状态栏的幅值都读取这个结果。
 - 强度值与频率值在生成时钳制在协议范围内，测试会检查每一帧的长度和取值范围。
 - `.pulse` 没有官方格式文档，解析规则是按社区实现和 APP 导出样本归纳的；实际强度、频率和体感以硬件与应用表现为准，页面提示也这样说明。
 
@@ -140,8 +140,8 @@ APP → ws://<电脑地址>:<端口>/dglab?tid=<配对 ID>
 
 - `GET /api/state` 的 `dglab` 字段：`enabled`、`rules`、`paired`、`devices`、`sent`、`missed`、`last_sent_at`、`last_error`。`devices` 的每一项包含 `slot_id`、`name`、`type`、`client_seq`、`device_index`、`battery`、`intensity_a`、`intensity_b`、`connected`、`supported`；`client_seq` 按应用接入顺序从 1 开始，`device_index` 是同一应用内的设备序号，页面据此显示“设备名 序号 · 应用 N”。`supported` 为 `false` 的设备仍会列出并标注「不支持」，但规则不会选中它。
 - `GET /api/diagnostics` 的 `dglab_consumer` 是同一份状态。
-- `GET /api/consumers/dglab/pairing` 返回 `target_id`、`urls`、`loopback`、`https`。地址优先使用当前访问地址，其次列出所有 IPv4 网卡地址；只监听本机时返回回环地址并把 `loopback` 标为 `true`，页面据此提示修改监听地址。
-- `POST /api/consumers/dglab/refresh` 强制刷新连接状态：先向每个应用连接发 ping，关闭没有 pong 的客户端，再向存活的应用请求 `devices.get`，并等待最多 400 毫秒让新设备状态到达；返回 `{ok, clients}`。页面标题右侧的「刷新设备」调用它，随后重新读取 `/api/state`。
+- `GET /api/consumers/dglab/pairing` 返回 `target_id`、`urls`、`loopback`、`https`。非回环监听时，地址只使用后端已知的地址：开启 HTTPS 时先列证书中的域名，再列配置的监听 IPv4 地址（监听通配地址时列出所有 IPv4 网卡地址）；不读取请求的 `Host` 或浏览器访问域名。只监听本机时返回回环地址并把 `loopback` 标为 `true`，页面据此提示修改监听地址。
+- `POST /api/consumers/dglab/refresh` 强制刷新连接状态：先向每个应用连接发 ping，关闭没有 pong 的客户端，再向存活的应用请求 `devices.get`，并等待最多 400 毫秒让新设备状态到达；返回 `{ok, clients}`。「已连接的设备」右上角的「刷新设备」调用它，随后重新读取 `/api/state`。
 - `POST /api/consumers/dglab/test` 接收 `{"rule_id":"…"}`，按已保存的规则触发一次。测试要求功能已开启、配置已保存且手机已连接；失败时把可直接处理的原因返回给页面。
 - `POST /api/consumers/dglab/waveform/preview` 接收 `{"text":"…"}` 或 `{"waveform":"tide"}`：前者用与规则编译相同的 `internal/dglabwave` 解析器，后者用内置预设的实际帧；两者返回 `{speed,sections,rest_ms,duration_ms,rendered_ms,frames,truncated,samples}`。`samples` 是 25 ms 样本，包含 `time_ms`、`amplitude`、`period_ms`、`section`（0 表示休息段）；`rendered_ms` 最多 60000。自定义 `.pulse` 的 `rendered_ms` 是实际文件长度（含休息段）；内置预设短于 2 秒时会重复到至少 2 秒，`duration_ms` 仍表示预设周期。解析失败返回 400 和 `dglab_waveform_invalid`；未知内置波形返回 `dglab_waveform_unknown`。错误原因可直接展示。
 - 没有可用设备时，命中事件计入 `missed` 而不是逐条写日志；发送失败时写入 `last_error`。

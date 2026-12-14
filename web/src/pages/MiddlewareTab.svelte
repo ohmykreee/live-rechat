@@ -307,6 +307,13 @@
     deleteOpen = true;
   }
 
+  function deleteEditing(): void {
+    const mapping = editing;
+    if (!mapping) return;
+    askDelete(mapping);
+    editOpen = false;
+  }
+
   async function confirmDelete(): Promise<void> {
     if (!deleting) return;
     deleteBusy = true;
@@ -354,6 +361,27 @@
   });
 </script>
 
+{#snippet mappingInfo(mapping: Mapping, full: boolean)}
+  <span class="size-2.5 shrink-0 rounded-full" style={`background-color: ${mapping.color}`}></span>
+  <div class="min-w-0 flex-1">
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="truncate text-sm font-medium">{mapping.name}</span>
+      {#if mapping.builtin}
+        <Badge variant="outline">{t('middleware.mappingBuiltin')}</Badge>
+      {:else if mapping.auto_generated}
+        <Badge variant="outline">{t('middleware.mappingAuto')}</Badge>
+      {/if}
+    </div>
+    <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+      <span>{t(`platform.${mapping.platform}`)}</span>
+      <span>·</span>
+      <span>{t(`kind.${mapping.kind}`)}</span>
+      <span>·</span>
+      <span class={full ? 'break-all' : 'truncate'}>{mapping.text_template}</span>
+    </div>
+  </div>
+{/snippet}
+
 <div class="space-y-5">
   <Card>
     <CardHeader class="gap-3">
@@ -362,7 +390,6 @@
           <CardTitle>{t('middleware.mappingTitle')}</CardTitle>
           <CardDescription class="mt-1">{t('middleware.mappingDescription')}</CardDescription>
         </div>
-        <Badge variant="secondary">{t('middleware.mappingCount', { count: total })}</Badge>
       </div>
       <div class="flex flex-wrap items-center gap-2 pt-1">
         <div class="relative min-w-48 flex-1">
@@ -467,24 +494,7 @@
                 onCheckedChange={(checked) => toggleSelection(mapping.id, checked === true)}
                 aria-label={t('middleware.mappingSelect', { name: mapping.name })}
               />
-              <span class="size-2.5 shrink-0 rounded-full" style={`background-color: ${mapping.color}`}></span>
-              <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="truncate text-sm font-medium">{mapping.name}</span>
-                  {#if mapping.builtin}
-                    <Badge variant="outline">{t('middleware.mappingBuiltin')}</Badge>
-                  {:else if mapping.auto_generated}
-                    <Badge variant="outline">{t('middleware.mappingAuto')}</Badge>
-                  {/if}
-                </div>
-                <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                  <span>{t(`platform.${mapping.platform}`)}</span>
-                  <span>·</span>
-                  <span>{t(`kind.${mapping.kind}`)}</span>
-                  <span>·</span>
-                  <span class="truncate">{mapping.text_template}</span>
-                </div>
-              </div>
+              {@render mappingInfo(mapping, false)}
               <div class="flex items-center gap-1">
                 <Button variant="ghost" size="icon-sm" onclick={() => openEdit(mapping)} aria-label={t('common.edit')}>
                   <Pencil class="size-3.5" />
@@ -563,7 +573,7 @@
           <p class="text-sm font-medium">{t('middleware.queueTitle')}</p>
           <p class="mt-0.5 text-xs text-muted-foreground">{t('middleware.queueHint')}</p>
         </div>
-        <Button variant="outline" size="sm" disabled={clearingQueue} onclick={() => void clearQueue()}>
+        <Button variant="outline" size="sm" class="text-muted-foreground hover:text-destructive" disabled={clearingQueue} onclick={() => void clearQueue()}>
           {#if clearingQueue}
             <LoaderCircle class="size-3.5 animate-spin" />
           {:else}
@@ -645,6 +655,11 @@
       {/if}
     </div>
     <DialogFooter>
+      {#if editing}
+        <Button variant="ghost" size="sm" class="mr-auto text-muted-foreground hover:text-destructive" onclick={deleteEditing}>
+          {t('common.delete')}
+        </Button>
+      {/if}
       <Button variant="outline" size="sm" onclick={() => (editOpen = false)}>{t('common.cancel')}</Button>
       <Button size="sm" disabled={editSaving || editInvalid} onclick={() => void saveEdit()}>
         {#if editSaving}<LoaderCircle class="size-3.5 animate-spin" />{/if}
@@ -661,8 +676,11 @@
       <DialogDescription>{t('middleware.mappingDeleteDescription')}</DialogDescription>
     </DialogHeader>
     <div class="rounded-lg border bg-muted/40 px-3 py-2.5">
-      <p class="text-sm font-medium">{deleting?.name}</p>
-      <p class="mt-1 text-xs text-muted-foreground">{deleting ? `${t(`platform.${deleting.platform}`)} · ${t(`kind.${deleting.kind}`)}` : ''}</p>
+      {#if deleting}
+        <div class="flex flex-wrap items-center gap-3">
+          {@render mappingInfo(deleting, true)}
+        </div>
+      {/if}
     </div>
     <DialogFooter>
       <Button variant="outline" size="sm" onclick={() => (deleteOpen = false)}>{t('common.cancel')}</Button>

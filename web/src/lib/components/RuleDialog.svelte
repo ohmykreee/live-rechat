@@ -60,7 +60,7 @@
       <DialogDescription>{description}</DialogDescription>
     </DialogHeader>
 
-    <div class="max-h-[60vh] space-y-5 overflow-y-auto pr-1">
+    <div class="-m-2 max-h-[60vh] space-y-5 overflow-y-auto p-2">
       <div class="flex items-center gap-4 rounded-lg border p-3">
         <div>
           <p class="text-sm font-medium">{enabledLabel}</p>
@@ -81,7 +81,7 @@
 
     <DialogFooter>
       {#if editing && onDelete}
-        <Button variant="ghost" size="sm" class="mr-auto text-destructive hover:text-destructive" onclick={() => onDelete?.()}>
+        <Button variant="ghost" size="sm" class="mr-auto text-muted-foreground hover:text-destructive" onclick={() => onDelete?.()}>
           {t('common.delete')}
         </Button>
       {/if}
