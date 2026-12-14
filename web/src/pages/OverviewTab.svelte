@@ -21,7 +21,7 @@
   import { api } from '$lib/api';
   import { sortByInitial } from '$lib/name-sort';
   import { t } from '$lib/i18n';
-  import { sponsorURL } from '$lib/project';
+  import { sponsorSources } from '$lib/project';
   import type { AppConfig, Kind, SourceStatus, StateResponse } from '$lib/types';
   import { KINDS, PLATFORMS } from '$lib/types';
   import { initials, shortTime } from '$lib/utils';
@@ -42,9 +42,24 @@
   type SponsorTiers = { diamond: Sponsor[]; platinum: Sponsor[]; gold: Sponsor[] };
 
   const TIERS = [
-    { key: 'diamond', label: 'overview.tierDiamond', icon: Gem },
-    { key: 'platinum', label: 'overview.tierPlatinum', icon: Crown },
-    { key: 'gold', label: 'overview.tierGold', icon: Medal }
+    {
+      key: 'diamond',
+      label: 'overview.tierDiamond',
+      icon: Gem,
+      hoverBorder: 'hover:border-sky-400 hover:ring-sky-400/30'
+    },
+    {
+      key: 'platinum',
+      label: 'overview.tierPlatinum',
+      icon: Crown,
+      hoverBorder: 'hover:border-slate-400 hover:ring-slate-400/30'
+    },
+    {
+      key: 'gold',
+      label: 'overview.tierGold',
+      icon: Medal,
+      hoverBorder: 'hover:border-amber-400 hover:ring-amber-400/30'
+    }
   ] as const;
   const KIND_ICONS: Record<Kind, typeof MessageSquare> = {
     message: MessageSquare,
@@ -117,6 +132,50 @@
     return out;
   }
 
+  async function fetchSponsorTiers(url: string): Promise<SponsorTiers | null> {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch(url, {
+        cache: 'no-store',
+        referrerPolicy: 'no-referrer',
+        signal: controller.signal
+      });
+      if (!response.ok) return null;
+      const payload: unknown = await response.json();
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+      const record = payload as Record<string, unknown>;
+      return {
+        diamond: normalizeSponsors(record.diamond),
+        platinum: normalizeSponsors(record.platinum),
+        gold: normalizeSponsors(record.gold)
+      };
+    } catch {
+      return null;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+
+  function mergeSponsorTiers(primary: SponsorTiers | null, fallback: SponsorTiers | null): SponsorTiers {
+    const sortByName = (list: Sponsor[]) => sortByInitial(list, (sponsor) => sponsor.name);
+    const mergeTier = (first: Sponsor[], second: Sponsor[]): Sponsor[] => {
+      const seen = new Set<string>();
+      const merged: Sponsor[] = [];
+      for (const sponsor of [...(first ?? []), ...(second ?? [])]) {
+        if (seen.has(sponsor.name)) continue;
+        seen.add(sponsor.name);
+        merged.push(sponsor);
+      }
+      return sortByName(merged);
+    };
+    return {
+      diamond: mergeTier(primary?.diamond ?? [], fallback?.diamond ?? []),
+      platinum: mergeTier(primary?.platinum ?? [], fallback?.platinum ?? []),
+      gold: mergeTier(primary?.gold ?? [], fallback?.gold ?? [])
+    };
+  }
+
   function normalizeSponsorURL(value: unknown): string {
     if (typeof value !== 'string') return '';
     const trimmed = value.trim();
@@ -139,25 +198,15 @@
   async function loadSponsors(): Promise<void> {
     sponsorLoading = true;
     sponsorFailed = false;
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 8000);
-    try {
-      const response = await fetch(sponsorURL, { cache: 'no-store', signal: controller.signal });
-      if (!response.ok) throw new Error('sponsor list request failed');
-      const payload = (await response.json()) as Record<string, unknown>;
-      const sortByName = (list: Sponsor[]) => sortByInitial(list, (sponsor) => sponsor.name);
-      sponsors = {
-        diamond: sortByName(normalizeSponsors(payload.diamond)),
-        platinum: sortByName(normalizeSponsors(payload.platinum)),
-        gold: sortByName(normalizeSponsors(payload.gold))
-      };
-    } catch {
+    const primary = await fetchSponsorTiers(sponsorSources[0]);
+    const fallback = await fetchSponsorTiers(sponsorSources[1]);
+    if (!primary && !fallback) {
       sponsors = null;
       sponsorFailed = true;
-    } finally {
-      window.clearTimeout(timer);
-      sponsorLoading = false;
+    } else {
+      sponsors = mergeSponsorTiers(primary, fallback);
     }
+    sponsorLoading = false;
   }
 
   let loadedRevision = -1;
@@ -356,9 +405,9 @@
                 </div>
                 <ul class="flex flex-wrap justify-center gap-2">
                   {#each list as sponsor}
-                    <li class="w-full sm:w-[calc(50%-0.25rem)]">
+                    <li class="w-full sm:w-[calc(30%-0.25rem)]">
                       <a
-                        class="group flex h-full items-center gap-3 rounded-lg border bg-muted/20 px-3 py-2.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-ring/40 hover:shadow-sm motion-reduce:transform-none motion-reduce:transition-none"
+                        class="group flex h-full items-center gap-3 rounded-lg border-2 bg-muted/20 px-3 py-2.5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm hover:ring-2 motion-reduce:transform-none motion-reduce:transition-none {tier.hoverBorder}"
                         href={sponsor.url || undefined}
                         target={sponsor.url ? '_blank' : undefined}
                         rel={sponsor.url ? 'noreferrer' : undefined}

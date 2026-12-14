@@ -140,6 +140,20 @@ async function main() {
       if (message.type() === 'error') browserErrors.push(message.text());
     });
 
+    await page.route('https://sponsor.kre3.net/list/rechat/index.json', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          diamond: [
+            { name: 'Kre3 Sponsor', avatar: '', description: '', url: 'https://example.com/kre3' },
+            { name: 'E2E Sponsor', avatar: '', description: 'Kre3 fixture', url: 'https://example.com/sponsor' }
+          ],
+          platinum: [],
+          gold: []
+        })
+      })
+    );
     await page.route('https://raw.githubusercontent.com/ohmykreee/live-rechat/main/docs/sponsor/sponsor.json', (route) =>
       route.fulfill({
         status: 200,
@@ -180,7 +194,7 @@ async function main() {
     const sponsorNames = await diamondTier
       .locator('a')
       .evaluateAll((links) => links.map((link) => link.querySelector('p')?.textContent?.trim() ?? ''));
-    const expectedSponsorNames = ['あい', 'E2E Sponsor', 'Zed Studio', '张三工作室'];
+    const expectedSponsorNames = ['あい', 'E2E Sponsor', 'Kre3 Sponsor', 'Zed Studio', '张三工作室'];
     if (sponsorNames.join('|') !== expectedSponsorNames.join('|')) {
       fail('sponsor entries should be sorted by name initial.');
     }

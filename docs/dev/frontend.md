@@ -54,7 +54,7 @@
 4. **显示与互动**：网页弹幕 / VRChat 互动 / 郊狼控制 / Webhook 推送。每个消费层独占一个标签内容，标签名后的圆点显示开关状态。
 5. **设置**：运行设置 / 连接设置 / 浏览器自动化 / 系统诊断。系统诊断标签内先显示运行状态（含已缓存头像条数），再显示文件位置；进入该标签时自动刷新一次诊断信息和版本检查结果。
 
-总览的六类样式数量取自 `/api/mappings/stats` 的 `kinds`（不含 demo），消息类型使用固定顺序并各带一个图标。总览每次打开时重新读取样式数量。赞助名单由浏览器从 `https://raw.githubusercontent.com/ohmykreee/live-rechat/main/docs/sponsor/sponsor.json` 读取，按 diamond、platinum、gold 三组从上到下显示，组内按名称首字母排序：拉丁字母取首字母，汉字用 `pinyin-pro` 按拼音归组（姓氏优先），日文假名用 `wanakana` 转罗马字，数字、符号和不支持的文种排在 Z 之后；日文汉字没有读音数据，按中文拼音归组。空组不显示，读取失败显示重试提示，三组都为空显示空状态。头像加载失败时显示名称缩写。有 `url` 的赞助者卡片在新标签页打开，卡片悬停时轻微上浮并显示外链图标。文件格式见 [`docs/sponsor/README.md`](../sponsor/README.md)。
+总览的六类样式数量取自 `/api/mappings/stats` 的 `kinds`（不含 demo），消息类型使用固定顺序并各带一个图标。总览每次打开时重新读取样式数量。赞助名单由浏览器依次从 `https://sponsor.kre3.net/list/rechat/index.json` 和 `https://raw.githubusercontent.com/ohmykreee/live-rechat/main/docs/sponsor/sponsor.json` 两个来源读取（两者的文件格式相同），任一来源失败时静默跳过；两份名单按等级合并，同等级内按 `name` 去重，重复条目使用 kre3.net 来源。按 diamond、platinum、gold 三组从上到下显示，组内按名称首字母排序：拉丁字母取首字母，汉字用 `pinyin-pro` 按拼音归组（姓氏优先），日文假名用 `wanakana` 转罗马字，数字、符号和不支持的文种排在 Z 之后；日文汉字没有读音数据，按中文拼音归组。空组不显示，两个来源都读取失败时才显示重试提示，三组都为空显示空状态。头像请求和图片加载都不携带 Referer，加载失败时显示名称缩写。有 `url` 的赞助者卡片在新标签页打开，卡片悬停时轻微上浮并显示外链图标。文件格式见 [`docs/sponsor/README.md`](../sponsor/README.md)。
 
 页面顶栏包含应用名称、当前在线平台数、“打开弹幕层”、“保存”和未保存标记。配置从 `/api/config` 和 `/api/state` 读取，每 2.5 秒刷新一次状态；`dirty` 通过比较 JSON 快照得出；存在未保存修改时，刷新或关闭页面会触发浏览器自带的离开确认。保存发送整份配置，成功后重新同步并显示需要重启的字段。
 
