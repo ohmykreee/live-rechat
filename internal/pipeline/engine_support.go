@@ -127,13 +127,7 @@ func (e *Engine) queueLimit() int {
 }
 
 func (e *Engine) deliver(message domain.Message) {
-	e.sinksMu.RLock()
-	sinks := make([]Sink, 0, len(e.sinks))
-	for _, sink := range e.sinks {
-		sinks = append(sinks, sink)
-	}
-	e.sinksMu.RUnlock()
-	for _, sink := range sinks {
+	for _, sink := range e.sinksSnapshot() {
 		safeConsume(sink, message)
 	}
 }
@@ -147,48 +141,56 @@ func safeConsume(sink Sink, message domain.Message) {
 	sink.Consume(message)
 }
 
-func (e *Engine) publishPresence() {
-	present := e.presence.Snapshot()
-	stats := e.presence.Stats()
+func (e *Engine) deliverPresence(data domain.PresenceData) {
+	for _, sink := range e.sinksSnapshot() {
+		presenceSink, ok := sink.(PresenceSink)
+		if !ok {
+			continue
+		}
+		safeConsumePresence(presenceSink, data)
+	}
+}
+
+func safeConsumePresence(sink PresenceSink, data domain.PresenceData) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			slog.Error("consumer panic: presence data", "error", recovered)
+		}
+	}()
+	sink.ConsumePresence(data)
+}
+
+func (e *Engine) sinksSnapshot() []Sink {
 	e.sinksMu.RLock()
+	defer e.sinksMu.RUnlock()
 	sinks := make([]Sink, 0, len(e.sinks))
 	for _, sink := range e.sinks {
 		sinks = append(sinks, sink)
 	}
-	e.sinksMu.RUnlock()
-	for _, sink := range sinks {
-		func(sink Sink) {
-			defer func() {
-				if recovered := recover(); recovered != nil {
-					slog.Error("consumer panic: presence", "error", recovered)
-				}
-			}()
-			sink.PresenceChanged(present, stats)
-		}(sink)
-	}
+	return sinks
 }
 
 // AddSink registers a consumer. Register consumers before Start.
 func (e *Engine) AddSink(id string, sink Sink) {
 	e.sinksMu.Lock()
-	defer e.sinksMu.Unlock()
 	e.sinks[id] = sink
+	e.sinksMu.Unlock()
 }
 
-// Snapshot returns the current middle-layer queue and presence.
-func (e *Engine) Snapshot() ([]domain.Message, []domain.Present) {
+// Snapshot returns a copy of the current middle-layer message queue.
+func (e *Engine) Snapshot() []domain.Message {
 	e.historyMu.RLock()
 	messages := make([]domain.Message, len(e.queue))
 	for i, entry := range e.queue {
 		messages[i] = entry.message
 	}
 	e.historyMu.RUnlock()
-	return messages, e.presence.Snapshot()
+	return messages
 }
 
 // Recent returns up to limit messages, newest last.
 func (e *Engine) Recent(limit int) []domain.Message {
-	messages, _ := e.Snapshot()
+	messages := e.Snapshot()
 	if limit > 0 && len(messages) > limit {
 		messages = messages[len(messages)-limit:]
 	}
@@ -275,7 +277,6 @@ type Stats struct {
 	Dropped     uint64            `json:"dropped"`
 	Kinds       map[string]uint64 `json:"kinds"`
 	Platforms   map[string]uint64 `json:"platforms"`
-	Present     int               `json:"present"`
 	History     int               `json:"history"`
 	LastEventAt time.Time         `json:"last_event_at,omitempty"`
 }
@@ -294,7 +295,6 @@ func (e *Engine) Stats() Stats {
 	e.historyMu.RLock()
 	stats.History = len(e.queue)
 	e.historyMu.RUnlock()
-	stats.Present = e.presence.Count()
 	return stats
 }
 

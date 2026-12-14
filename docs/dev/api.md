@@ -52,7 +52,7 @@
 
 `POST /api/mappings/import` 接受 `{mappings: [...]}`，用于导入界面导出的样式列表。每项按 `id` 匹配后更新名称、颜色和消息模板；ID 不存在时按 `(platform, kind, source_key)` 匹配，仍不存在则用文件里的 ID 新建。已有样式不会被删除；更新已有记录时保留其 ID、内置/自动标记和创建时间。整个列表在一个事务里完成，成功返回 `{ok, created, updated, undo}`。
 
-`POST /api/queue/clear` 不需要请求体，成功返回 `{ok, cleared}`，`cleared` 是中间层队列里被移除的条数。它同时清空磁盘队列、网页消费层的历史（含醒目区）、在场名单和平台在线信息，并向已连接的弹幕层推送空的 `presence` 帧；保留条数设置和之后收到的消息不变。清空不会写数据库，也不会重新触发 OSC 或 Webhook。
+`POST /api/queue/clear` 不需要请求体，成功返回 `{ok, cleared}`，`cleared` 是中间层队列里被移除的条数。中间层同时清空磁盘队列并通知网页消费层；网页消费层清空自己的历史（含醒目区）、在场名单和平台在线信息，并向已连接的弹幕层推送空的 `presence` 帧。保留条数设置和之后收到的消息不变。清空不会写数据库，也不会重新触发 OSC 或 Webhook。
 
 `PATCH /api/mappings/{id}` 成功返回 `{ok, mapping, undo}`；`DELETE /api/mappings/{id}` 返回 `{ok, undo}`。`undo` 为 `{token, expires_in_ms}`，token 只对全局最近一次样式写入有效；空导入没有实际写入时 `undo` 为 `null`。写入本身已经提交，撤销窗口从提交后开始计算；程序重启或崩溃后旧 token 不再可用，但写入的数据保留。
 
@@ -153,7 +153,7 @@
 - 醒目消息由网页消费层按 `consumers.web.highlight.rules` 匹配，和 OSC 规则使用同一套字段；匹配不经过 `consumers.web.filters`，命中后进入右侧列表，左侧弹幕流仍按过滤条件决定是否显示。
 - 网页消费层关闭时仍可连接并收到 `config`（`enabled: false`），但不推送新消息和在场变化；弹幕层显示关闭提示。
 - 过滤条件只决定左侧弹幕流显示哪些消息，不影响醒目区、OSC 和 Webhook。
-- `presence` 中的平台统计按哔哩哔哩、快手、AcFun 顺序排列；在场人员按最近出现时间倒序，受 `present_limit` 限制。`present` 是跨平台合并后的人员列表。
+- `presence` 中的平台统计按哔哩哔哩、快手、AcFun 顺序排列；在场人员按最近出现时间倒序，受 `present_limit` 限制。`present` 是跨平台合并后的人员列表。在场名单的保留、过期、清空和人数统计由网页消费层负责，中间层只转发在场数据。
 - 服务端不做消息压缩和分片扩展；新增帧仍应保持单条 JSON，避免依赖浏览器的特殊能力。
 
 ### 郊狼端点

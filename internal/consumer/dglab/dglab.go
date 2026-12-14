@@ -241,8 +241,6 @@ func (c *Consumer) Consume(message domain.Message) {
 	}
 }
 
-func (c *Consumer) PresenceChanged([]domain.Present, []domain.RoomStats) {}
-
 // Snapshot returns diagnostics for the configuration page.
 func (c *Consumer) Snapshot() Status {
 	c.mu.RLock()

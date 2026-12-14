@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ohmykreee/live-rechat/internal/consumer/web"
 	"github.com/ohmykreee/live-rechat/internal/domain"
 	"github.com/ohmykreee/live-rechat/internal/store"
 )
@@ -62,7 +61,7 @@ func startPersistEngine(t *testing.T, dir string, historySize int, sink Sink) (*
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = repo.Close() })
-	engine := NewEngine(repo, "zh-Hans", historySize, 0, web.NewPresenceTracker(time.Minute, 20), testLogger())
+	engine := NewEngine(repo, "zh-Hans", historySize, 0, testLogger())
 	engine.AddSink("test", sink)
 	if _, err := engine.EnableQueuePersistence(dir, 5*time.Millisecond); err != nil {
 		t.Fatalf("enable queue persistence: %v", err)
@@ -100,7 +99,7 @@ func TestQueuePersistenceRestoresWithoutRedelivery(t *testing.T) {
 
 	second := &mirrorSink{}
 	restored, _ := startPersistEngine(t, dir, 100, second)
-	messages, _ := restored.Snapshot()
+	messages := restored.Snapshot()
 	if len(messages) != 3 {
 		t.Fatalf("expected 3 restored messages, got %d", len(messages))
 	}
@@ -123,7 +122,7 @@ func TestQueuePersistenceRestoresWithoutRedelivery(t *testing.T) {
 		return len(delivered) == 1
 	})
 	time.Sleep(60 * time.Millisecond)
-	all, _ := restored.Snapshot()
+	all := restored.Snapshot()
 	if len(all) != 4 || all[3].Content != "four" {
 		t.Fatalf("new messages should follow restored ones: %+v", all)
 	}
@@ -144,7 +143,7 @@ func TestQueuePersistenceHonorsRetention(t *testing.T) {
 	stop()
 
 	restored, _ := startPersistEngine(t, dir, 2, &mirrorSink{})
-	messages, _ := restored.Snapshot()
+	messages := restored.Snapshot()
 	if len(messages) != 2 {
 		t.Fatalf("restored queue should follow the retention limit, got %d", len(messages))
 	}
@@ -171,7 +170,7 @@ func TestClearQueueDropsMemoryDiskAndMirror(t *testing.T) {
 	if sink.clearCount() != 1 {
 		t.Fatalf("queue mirror should be told once, got %d", sink.clearCount())
 	}
-	if messages, _ := engine.Snapshot(); len(messages) != 0 {
+	if messages := engine.Snapshot(); len(messages) != 0 {
 		t.Fatalf("the in-memory queue should be empty, got %d", len(messages))
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, queueLogName))
@@ -184,7 +183,7 @@ func TestClearQueueDropsMemoryDiskAndMirror(t *testing.T) {
 	stop()
 
 	restored, _ := startPersistEngine(t, dir, 100, &mirrorSink{})
-	if messages, _ := restored.Snapshot(); len(messages) != 0 {
+	if messages := restored.Snapshot(); len(messages) != 0 {
 		t.Fatalf("cleared entries came back after a restart: %+v", messages)
 	}
 }
@@ -215,7 +214,7 @@ func TestQueuePersistenceDropsDamagedTail(t *testing.T) {
 	}
 
 	restored, restoredStop := startPersistEngine(t, dir, 100, &mirrorSink{})
-	messages, _ := restored.Snapshot()
+	messages := restored.Snapshot()
 	if len(messages) != 2 || messages[0].Content != "one" || messages[1].Content != "two" {
 		t.Fatalf("a torn tail must not hide complete entries: %+v", messages)
 	}
@@ -236,7 +235,7 @@ func TestQueuePersistenceReplacesUnknownFormat(t *testing.T) {
 		t.Fatal(err)
 	}
 	engine, _ := startPersistEngine(t, dir, 100, &mirrorSink{})
-	if messages, _ := engine.Snapshot(); len(messages) != 0 {
+	if messages := engine.Snapshot(); len(messages) != 0 {
 		t.Fatalf("an unknown format must not be parsed: %+v", messages)
 	}
 }

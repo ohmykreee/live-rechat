@@ -94,7 +94,7 @@ go test ./...
 go vet ./...
 ```
 
-测试按包分布：平台协议帧、压缩、WBI 参数、事件解析在平台包；排序、样式、在场在 `internal/pipeline` 和 `internal/consumer/web`；OSC 编解码与规则、Webhook 推送、HTTP API、TLS、代理解析、CSS 清洗在各自包中。新增协议支持时优先加入固定的原始样例测试，不要把真实账号信息写进测试。
+测试按包分布：平台协议帧、压缩、WBI 参数、事件解析在平台包；排序、样式在 `internal/pipeline`，在场名单的保留、过期、清除和人数在 `internal/consumer/web`；OSC 编解码与规则、Webhook 推送、HTTP API、TLS、代理解析、CSS 清洗在各自包中。新增协议支持时优先加入固定的原始样例测试，不要把真实账号信息写进测试。
 
 ### 哔哩哔哩直连联调探针
 

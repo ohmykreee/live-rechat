@@ -162,6 +162,18 @@ type RoomStats struct {
 	UpdatedAt time.Time `json:"updated_at,omitempty"`
 }
 
+// PresenceData is the presence-relevant part of a normalized event. The middle
+// layer only forwards this data to consumers; each consumer decides how to
+// retain, refresh, expire, clear and count its own present list and room
+// metrics.
+type PresenceData struct {
+	Platform string
+	Kind     Kind
+	User     User
+	Mapping  *Mapping
+	Room     *RoomStats
+}
+
 // Present tracks someone currently visible in the room.
 type Present struct {
 	Platform  string    `json:"platform"`

@@ -888,7 +888,7 @@ func TestClearQueueEndpointClearsPresence(t *testing.T) {
 		SourceID: "enter:viewer", User: domain.User{ID: "u1", Name: "viewer"}, OccurredAt: time.Now(),
 	})
 	deadline := time.Now().Add(2 * time.Second)
-	for application.EngineStats().Present == 0 {
+	for application.WebConsumer().Status().Present == 0 {
 		if time.Now().After(deadline) {
 			t.Fatal("the test viewer never reached the present list")
 		}
@@ -903,7 +903,7 @@ func TestClearQueueEndpointClearsPresence(t *testing.T) {
 	if !result.OK || result.Cleared != 1 {
 		t.Fatalf("unexpected clear response: %+v", result)
 	}
-	if stats := application.EngineStats(); stats.Present != 0 {
-		t.Fatalf("present list should be empty after the clear, got %d", stats.Present)
+	if status := application.WebConsumer().Status(); status.Present != 0 {
+		t.Fatalf("present list should be empty after the clear, got %d", status.Present)
 	}
 }

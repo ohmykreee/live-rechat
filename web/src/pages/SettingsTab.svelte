@@ -655,7 +655,7 @@
                 { label: t('settings.diagnostics.sources'), value: `${visibleSources.filter((source) => source.state === 'online').length}` },
                 { label: t('settings.diagnostics.engine'), value: `${diagnostics.engine.total_out}` },
                 { label: t('settings.diagnostics.dropped'), value: `${diagnostics.engine.dropped}` },
-                { label: t('settings.diagnostics.present'), value: `${diagnostics.engine.present}` },
+                { label: t('settings.diagnostics.present'), value: `${diagnostics.web_consumer.present}` },
                 { label: t('settings.diagnostics.webClients'), value: `${diagnostics.web_consumer.clients}` },
                 { label: t('settings.diagnostics.avatarCache'), value: `${diagnostics.avatar_cache.entries} / ${diagnostics.avatar_cache.max_entries}` },
                 { label: t('settings.diagnostics.oscSent'), value: `${diagnostics.osc_consumer.sent}` },

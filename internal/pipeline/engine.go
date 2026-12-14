@@ -16,19 +16,13 @@ import (
 // Sink is implemented by output-layer consumers.
 type Sink interface {
 	Consume(message domain.Message)
-	PresenceChanged(present []domain.Present, stats []domain.RoomStats)
 }
 
-// Presence is implemented by the web consumer, which owns the present list.
-type Presence interface {
-	Enter(platform string, user domain.User, mapping *domain.Mapping, label string) bool
-	Touch(platform string, user domain.User) bool
-	UpdateStats(platform string, stats domain.RoomStats) bool
-	Expire(now time.Time) bool
-	Clear()
-	Snapshot() []domain.Present
-	Stats() []domain.RoomStats
-	Count() int
+// PresenceSink is implemented by consumers that keep a present list. The middle
+// layer forwards presence-relevant event data and leaves retention, expiry,
+// clearing and counts to the consumer.
+type PresenceSink interface {
+	ConsumePresence(data domain.PresenceData)
 }
 
 // QueueMirror is implemented by consumers that keep their own copy of the
@@ -51,8 +45,8 @@ type queueEntry struct {
 	line    []byte
 }
 
-// Engine is the middle layer: ordering, mapping, enrichment, presence, the
-// matched message queue and its optional disk copy.
+// Engine is the middle layer: ordering, mapping, enrichment, the matched
+// message queue and its optional disk copy, and fan-out to consumers.
 type Engine struct {
 	store  *store.Store
 	logger *slog.Logger
@@ -84,8 +78,6 @@ type Engine struct {
 	queueBytes int
 	queueLog   *queueLog
 
-	presence Presence
-
 	metricsMu      sync.Mutex
 	totalIn        uint64
 	totalOut       uint64
@@ -96,7 +88,7 @@ type Engine struct {
 }
 
 // NewEngine creates a middle layer. Call Start once before emitting events.
-func NewEngine(repo *store.Store, language string, historySize int, window time.Duration, presence Presence, logger *slog.Logger) *Engine {
+func NewEngine(repo *store.Store, language string, historySize int, window time.Duration, logger *slog.Logger) *Engine {
 	if historySize <= 0 {
 		historySize = 200
 	}
@@ -116,7 +108,6 @@ func NewEngine(repo *store.Store, language string, historySize int, window time.
 		mappingCache:   map[string]domain.Mapping{},
 		sinks:          map[string]Sink{},
 		queue:          make([]queueEntry, 0, historySize),
-		presence:       presence,
 		kindCounts:     map[string]uint64{},
 		platformCounts: map[string]uint64{},
 	}
@@ -187,8 +178,6 @@ func (e *Engine) loop() {
 	tick := 5 * time.Millisecond
 	flushTicker := time.NewTicker(tick)
 	defer flushTicker.Stop()
-	expireTicker := time.NewTicker(15 * time.Second)
-	defer expireTicker.Stop()
 	pending := make([]inbound, 0, 128)
 	for {
 		select {
@@ -214,10 +203,6 @@ func (e *Engine) loop() {
 			if n > 0 {
 				e.flush(pending[:n], true)
 				pending = append(pending[:0], pending[n:]...)
-			}
-		case now := <-expireTicker.C:
-			if e.presence.Expire(now) {
-				e.publishPresence()
 			}
 		}
 	}
@@ -261,9 +246,7 @@ func (e *Engine) process(event domain.Event) {
 			e.logger.Warn("room state ignored: missing platform")
 			return
 		}
-		if e.presence.UpdateStats(event.Platform, *event.Room) {
-			e.publishPresence()
-		}
+		e.deliverPresence(domain.PresenceData{Platform: event.Platform, Room: event.Room})
 		return
 	}
 	if !event.Kind.Valid() || event.Platform == "" {
@@ -280,28 +263,18 @@ func (e *Engine) process(event domain.Event) {
 		now = time.Now()
 	}
 	message := e.buildMessage(seq, event, mapping, now)
-	presenceChanged := false
-	if event.Kind == domain.KindEnter || event.Kind == domain.KindMembership {
-		label := event.User.RoleLabel
-		if label == "" && mapping != nil {
-			label = mapping.Name
-		}
-		if e.presence.Enter(event.Platform, event.User, mapping, label) {
-			presenceChanged = true
-		}
-	} else {
-		if e.presence.Touch(event.Platform, event.User) {
-			presenceChanged = true
-		}
+	presenceData := domain.PresenceData{
+		Platform: event.Platform,
+		Kind:     event.Kind,
+		User:     event.User,
+		Mapping:  mapping,
 	}
 	snapshotOnly := false
 	if value, ok := event.Metadata["presence_snapshot"].(bool); ok && value {
 		snapshotOnly = true
 	}
 	if snapshotOnly {
-		if presenceChanged {
-			e.publishPresence()
-		}
+		e.deliverPresence(presenceData)
 		return
 	}
 	e.appendQueue(message)
@@ -312,9 +285,7 @@ func (e *Engine) process(event domain.Event) {
 	e.lastEventAt = time.Now()
 	e.metricsMu.Unlock()
 	e.deliver(message)
-	if presenceChanged {
-		e.publishPresence()
-	}
+	e.deliverPresence(presenceData)
 }
 
 func (e *Engine) buildMessage(seq uint64, event domain.Event, mapping *domain.Mapping, now time.Time) domain.Message {

@@ -8,7 +8,7 @@
 
 1. 这是 **Go 编写的本地可执行程序**，网页界面嵌入在二进制里，不是 npm 包或浏览器扩展。发布物是 `scripts/build-ci.sh` 打包的便携目录，以及 `Dockerfile` 构建的 Linux 容器镜像；不要引入需要额外安装步骤的运行依赖，也不要把构建产物提交到仓库。
 2. 生成物不进提交：`dist/`、`web/dist/`（只保留 `.gitkeep`）、`*.syso`、`*.db*`、`config.toml`、`data/`、`logs/`、`.tmp-*`、`web/node_modules/`。所有文本文件为 LF。
-3. 三层边界不可跨越：输入层只把平台消息转成 `domain.Event`；中间层维护排序、样式、在场和历史；消费层只消费 `domain.Message` / `domain.Present`。消费层不得解析平台原始协议，输入层不得生成展示文字。
+3. 三层边界不可跨越：输入层只把平台消息转成 `domain.Event`；中间层维护排序、样式、队列和历史，并把消息与在场数据传给消费层；消费层只消费 `domain.Message` / `domain.PresenceData` / `domain.Present`，网页弹幕消费层自行负责在场名单的保留、过期、清除和人数统计。消费层不得解析平台原始协议，输入层不得生成展示文字。
 4. 一个平台同一时间只能有一种连接方式：哔哩哔哩为 `web|official`，快手为 `web|companion|relay`，AcFun 为 `anonymous|login`，YouTube 为 `official|web`，Twitch 为 `eventsub|irc`。平台判断、连接重连、登录限制都属于输入层。
 5. `(platform, kind, source_id)` 是消息样式的唯一身份；普通弹幕的 `source_id` 固定为 `chat`。礼物目录里的 `source_id` 必须与礼物事件一致，刷新只新增或更新，不删除已下架礼物，也不更换已有 ID。
 6. 普通弹幕、付费置顶、礼物、互动、身份变化和进场都必须有持久化样式。不内置礼物清单；礼物名称和价格从平台公开接口获取，首次出现但查不到目录时也要生成并保存稳定名称。规则命中、消费层渲染都依赖这份样式。
@@ -44,7 +44,7 @@
 | 层 | 源码 | 产物 / 运行形态 |
 |---|---|---|
 | 输入层 | `internal/source/`、`internal/source/bilibili/`、`internal/source/kuaishou/`、`internal/source/acfun/`、`internal/source/youtube/`、`internal/source/twitch/` | `domain.Event` 流 |
-| 中间层 | `internal/pipeline/`、`internal/store/` | 消息、样式、在场、历史 |
+| 中间层 | `internal/pipeline/`、`internal/store/` | 消息、样式、历史 |
 | 消费层 | `internal/consumer/web/`、`internal/consumer/osc/`、`internal/consumer/dglab/`、`internal/consumer/webhook/` | `/overlay/ws` 弹幕层、OSC UDP、DG-LAB V4 控制、HTTP 推送 |
 | 运行与接口 | `main.go`、`internal/app/`、`internal/server/` | 网页控制台、HTTP API、嵌入式前端 |
 

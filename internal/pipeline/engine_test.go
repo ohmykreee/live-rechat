@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ohmykreee/live-rechat/internal/consumer/web"
 	"github.com/ohmykreee/live-rechat/internal/domain"
 	"github.com/ohmykreee/live-rechat/internal/store"
 )
@@ -18,8 +17,7 @@ import (
 type captureSink struct {
 	mu       sync.Mutex
 	messages []domain.Message
-	present  []domain.Present
-	stats    []domain.RoomStats
+	presence []domain.PresenceData
 }
 
 func (s *captureSink) Consume(message domain.Message) {
@@ -28,23 +26,16 @@ func (s *captureSink) Consume(message domain.Message) {
 	s.mu.Unlock()
 }
 
-func (s *captureSink) PresenceChanged(present []domain.Present, stats []domain.RoomStats) {
+func (s *captureSink) ConsumePresence(data domain.PresenceData) {
 	s.mu.Lock()
-	s.present = present
-	s.stats = stats
+	s.presence = append(s.presence, data)
 	s.mu.Unlock()
 }
 
-func (s *captureSink) snapshot() ([]domain.Message, []domain.Present) {
+func (s *captureSink) snapshot() ([]domain.Message, []domain.PresenceData) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]domain.Message(nil), s.messages...), append([]domain.Present(nil), s.present...)
-}
-
-func (s *captureSink) statsSnapshot() []domain.RoomStats {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]domain.RoomStats(nil), s.stats...)
+	return append([]domain.Message(nil), s.messages...), append([]domain.PresenceData(nil), s.presence...)
 }
 
 func newTestEngine(t *testing.T) (*Engine, *captureSink) {
@@ -55,7 +46,7 @@ func newTestEngine(t *testing.T) (*Engine, *captureSink) {
 	}
 	t.Cleanup(func() { _ = repo.Close() })
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	engine := NewEngine(repo, "zh-Hans", 100, 15*time.Millisecond, web.NewPresenceTracker(time.Minute, 20), logger)
+	engine := NewEngine(repo, "zh-Hans", 100, 15*time.Millisecond, logger)
 	sink := &captureSink{}
 	engine.AddSink("test", sink)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -143,7 +134,7 @@ func TestEngineMappingAndMetadata(t *testing.T) {
 	}
 }
 
-func TestEnginePresenceAndSnapshotOnly(t *testing.T) {
+func TestEnginePresenceDataAndSnapshotOnly(t *testing.T) {
 	engine, sink := newTestEngine(t)
 	now := time.Now()
 	engine.Emit(domain.Event{
@@ -157,23 +148,44 @@ func TestEnginePresenceAndSnapshotOnly(t *testing.T) {
 		OccurredAt: now, Metadata: map[string]any{"presence_snapshot": true},
 	})
 	waitFor(t, func() bool {
-		_, present := sink.snapshot()
-		return len(present) == 2
+		messages, presence := sink.snapshot()
+		return len(messages) == 1 && len(presence) == 2
 	})
-	messages, present := sink.snapshot()
+	messages, presence := sink.snapshot()
 	if len(messages) != 1 {
 		t.Fatalf("snapshot-only enter should not create a display message, got %d", len(messages))
 	}
-	if len(present) != 2 {
-		t.Fatalf("expected 2 present people, got %+v", present)
+	if presence[0].Platform != domain.PlatformBilibili || presence[0].Kind != domain.KindEnter || presence[0].User.ID != "u1" {
+		t.Fatalf("unexpected first presence data: %+v", presence[0])
 	}
-	_, enginePresent := engine.Snapshot()
-	if len(enginePresent) != 2 {
-		t.Fatalf("engine snapshot should include present people: %+v", enginePresent)
+	if presence[1].Platform != domain.PlatformKuaishou || presence[1].Kind != domain.KindEnter || presence[1].User.ID != "u2" {
+		t.Fatalf("snapshot-only event should still forward presence data: %+v", presence[1])
+	}
+	if presence[0].Mapping == nil || presence[1].Mapping == nil {
+		t.Fatal("presence data should carry the resolved mapping")
+	}
+	if messages := engine.Snapshot(); len(messages) != 1 {
+		t.Fatalf("engine snapshot should contain only messages, got %d", len(messages))
 	}
 	stats := engine.Stats()
-	if stats.TotalOut != 1 || stats.Present != 2 {
+	if stats.TotalOut != 1 || stats.History != 1 {
 		t.Fatalf("unexpected stats: %+v", stats)
+	}
+}
+
+func TestEngineForwardsPresenceDataForMessages(t *testing.T) {
+	engine, sink := newTestEngine(t)
+	engine.Emit(domain.Event{
+		Platform: domain.PlatformBilibili, Source: "test", Kind: domain.KindMessage,
+		Content: "hello", User: domain.User{ID: "u1", Name: "viewer"}, OccurredAt: time.Now(),
+	})
+	waitFor(t, func() bool {
+		messages, presence := sink.snapshot()
+		return len(messages) == 1 && len(presence) == 1
+	})
+	_, presence := sink.snapshot()
+	if presence[0].Kind != domain.KindMessage || presence[0].User.ID != "u1" || presence[0].Mapping == nil {
+		t.Fatalf("unexpected presence data: %+v", presence[0])
 	}
 }
 
@@ -183,46 +195,16 @@ func TestEngineRoomStatsDoNotCreateMessages(t *testing.T) {
 		Platform: domain.PlatformBilibili, Source: "test",
 		Room: &domain.RoomStats{Online: 123, Text: "123", Metric: domain.RoomMetricOnline},
 	})
-	waitFor(t, func() bool { return len(sink.statsSnapshot()) == 1 })
-	messages, present := sink.snapshot()
-	if len(messages) != 0 || len(present) != 0 {
-		t.Fatalf("room stats must not create messages or present people: %+v / %+v", messages, present)
-	}
-	if stats := sink.statsSnapshot(); stats[0].Online != 123 || stats[0].Platform != domain.PlatformBilibili {
-		t.Fatalf("unexpected room stats: %+v", stats)
-	}
-}
-
-func TestClearQueueEmptiesPresence(t *testing.T) {
-	engine, sink := newTestEngine(t)
-	now := time.Now()
-	engine.Emit(domain.Event{
-		Platform: domain.PlatformBilibili, Source: "test", Kind: domain.KindEnter,
-		SourceID: "enter:viewer", User: domain.User{ID: "u1", Name: "进场观众"}, OccurredAt: now,
-	})
-	engine.Emit(domain.Event{
-		Platform: domain.PlatformBilibili, Source: "test",
-		Room: &domain.RoomStats{Online: 123, Text: "123", Metric: domain.RoomMetricOnline},
-	})
 	waitFor(t, func() bool {
-		_, present := sink.snapshot()
-		return len(present) == 1 && len(sink.statsSnapshot()) == 1
+		_, presence := sink.snapshot()
+		return len(presence) == 1
 	})
-
-	if cleared := engine.ClearQueue(); cleared != 1 {
-		t.Fatalf("ClearQueue() = %d, want 1", cleared)
+	messages, presence := sink.snapshot()
+	if len(messages) != 0 {
+		t.Fatalf("room stats must not create messages: %+v", messages)
 	}
-	if _, present := sink.snapshot(); len(present) != 0 {
-		t.Fatalf("overlay should hear an empty present list, got %+v", present)
-	}
-	if stats := sink.statsSnapshot(); len(stats) != 0 {
-		t.Fatalf("overlay should hear empty room metrics, got %+v", stats)
-	}
-	if messages, present := engine.Snapshot(); len(messages) != 0 || len(present) != 0 {
-		t.Fatalf("engine snapshot should be empty after the clear: %+v / %+v", messages, present)
-	}
-	if stats := engine.Stats(); stats.Present != 0 || stats.History != 0 {
-		t.Fatalf("unexpected engine stats after the clear: %+v", stats)
+	if presence[0].Room == nil || presence[0].Room.Online != 123 || presence[0].Platform != domain.PlatformBilibili {
+		t.Fatalf("unexpected room stats data: %+v", presence[0])
 	}
 }
 

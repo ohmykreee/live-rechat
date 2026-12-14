@@ -180,7 +180,7 @@ Changing the listen address, port, HTTPS, certificate, trusted reverse proxy or 
 - Theme: Auto, Light or Dark; Auto follows the browser.
 - Interface language: the console and overlay are available in Simplified Chinese, Traditional Chinese, Japanese or English; switch under "Settings → Runtime settings", below "App theme". A language already written in the configuration file is used as-is; otherwise the first start follows the system language and falls back to English when the system language is not supported; the interface switches immediately, and the startup banner and `--help` use the new language from the next start.
 - Message styles keep the language they were created in: changing the language affects only styles created afterwards, and the names and templates of existing styles are not rewritten.
-- The gift list updates as needed at startup and when a platform is enabled; a catalog older than 24 hours is fetched again. A manual refresh updates enabled platforms that provide a gift catalog without disconnecting the current platform connection.
+- The gift list updates as needed at startup and when a platform is enabled; a catalog older than 24 hours is fetched again. A manual refresh updates enabled platforms that provide a gift catalog.
 - The log level applies as soon as you save; the output mode, log folder and size limit need a restart.
 - Under "Browser automation" you can choose the browser used to sign in and the wait time; when the path is empty, the default browser, Chrome and Edge are tried in order.
 - The "System diagnostics" page shows runtime status, actual paths and troubleshooting information.

@@ -368,6 +368,7 @@ export interface WebStatus {
   clients: number;
   messages: number;
   accepted: number;
+  present: number;
 }
 
 export interface OSCStatus {
@@ -396,7 +397,6 @@ export interface EngineStats {
   dropped: number;
   kinds: Record<string, number>;
   platforms: Record<string, number>;
-  present: number;
   history: number;
   last_event_at?: string;
 }

@@ -26,10 +26,11 @@ type Consumer struct {
 	highlightRules []compiledHighlightRule
 	highlightOn    bool
 	presence       *PresenceTracker
-	present        []domain.Present
-	stats          []domain.RoomStats
 	clients        map[*client]struct{}
 	accepted       uint64
+	stop           chan struct{}
+	stopOnce       sync.Once
+	wg             sync.WaitGroup
 }
 
 type client struct {
@@ -44,6 +45,7 @@ const (
 	serverPingInterval = 25 * time.Second
 	clientReadTimeout  = 70 * time.Second
 	clientWriteTimeout = 10 * time.Second
+	presenceExpireTick = 15 * time.Second
 )
 
 // pongPayload answers one overlay heartbeat. It is never modified.
@@ -77,13 +79,14 @@ type Status struct {
 	Clients  int    `json:"clients"`
 	Messages int    `json:"messages"`
 	Accepted uint64 `json:"accepted"`
+	Present  int    `json:"present"`
 }
 
 func New(cfg config.WebConfig, logger *slog.Logger) *Consumer {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Consumer{
+	consumer := &Consumer{
 		cfg:            cfg,
 		logger:         logger,
 		history:        []domain.Message{},
@@ -91,10 +94,20 @@ func New(cfg config.WebConfig, logger *slog.Logger) *Consumer {
 		highlightRules: compileHighlightRules(cfg.Highlight.Rules),
 		highlightOn:    cfg.Highlight.Enabled && highlightActive(cfg.Highlight.Rules),
 		presence:       NewPresenceTracker(time.Duration(cfg.PresentTTLSeconds)*time.Second, cfg.PresentLimit),
-		present:        []domain.Present{},
-		stats:          []domain.RoomStats{},
 		clients:        map[*client]struct{}{},
+		stop:           make(chan struct{}),
 	}
+	consumer.wg.Add(1)
+	go consumer.presenceLoop()
+	return consumer
+}
+
+// Stop ends the presence expiry loop. It is safe to call more than once.
+func (c *Consumer) Stop() {
+	c.stopOnce.Do(func() {
+		close(c.stop)
+		c.wg.Wait()
+	})
 }
 
 // SetLanguage changes the language sent to overlays. Existing mappings keep the
@@ -103,11 +116,6 @@ func (c *Consumer) SetLanguage(language string) {
 	c.mu.Lock()
 	c.language = language
 	c.mu.Unlock()
-}
-
-// Presence returns the present-list tracker owned by the web consumer.
-func (c *Consumer) Presence() *PresenceTracker {
-	return c.presence
 }
 
 // Consume records one message. Display filters only gate the visible message
@@ -149,26 +157,74 @@ func (c *Consumer) QueueSeeded(messages []domain.Message) {
 	c.mu.Unlock()
 }
 
-// QueueCleared drops the visible history and the highlight entries, and tells
-// connected overlays to start from an empty list.
+// QueueCleared drops the visible history, the highlight entries, the present
+// list and the room metrics, and tells connected overlays to start from an
+// empty list.
 func (c *Consumer) QueueCleared() {
 	c.mu.Lock()
 	c.history = []domain.Message{}
 	c.highlights = []domain.Message{}
+	c.presence.Clear()
+	c.broadcastPresenceLocked()
 	c.broadcastConfigLocked(true, true)
 	c.mu.Unlock()
 }
 
-func (c *Consumer) PresenceChanged(present []domain.Present, stats []domain.RoomStats) {
+// ConsumePresence applies presence data forwarded by the middle layer. The
+// consumer owns the present list: it decides when entries enter, refresh,
+// expire or clear and how many are present.
+func (c *Consumer) ConsumePresence(data domain.PresenceData) {
 	c.mu.Lock()
-	c.present = present
-	c.stats = stats
-	enabled := c.cfg.Enabled
-	if enabled {
-		payload, _ := json.Marshal(map[string]any{"type": "presence", "present": present, "stats": stats})
-		c.broadcastLocked(payload)
+	defer c.mu.Unlock()
+	changed := false
+	if data.Room != nil {
+		changed = c.presence.UpdateStats(data.Platform, *data.Room)
+	} else if data.Kind == domain.KindEnter || data.Kind == domain.KindMembership {
+		label := data.User.RoleLabel
+		if label == "" && data.Mapping != nil {
+			label = data.Mapping.Name
+		}
+		changed = c.presence.Enter(data.Platform, data.User, data.Mapping, label)
+	} else {
+		changed = c.presence.Touch(data.Platform, data.User)
 	}
-	c.mu.Unlock()
+	if changed {
+		c.broadcastPresenceLocked()
+	}
+}
+
+func (c *Consumer) presenceLoop() {
+	defer c.wg.Done()
+	ticker := time.NewTicker(presenceExpireTick)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-c.stop:
+			return
+		case now := <-ticker.C:
+			c.expirePresence(now)
+		}
+	}
+}
+
+func (c *Consumer) expirePresence(now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.presence.Expire(now) {
+		c.broadcastPresenceLocked()
+	}
+}
+
+func (c *Consumer) broadcastPresenceLocked() {
+	if !c.cfg.Enabled {
+		return
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"type":    "presence",
+		"present": c.presence.Snapshot(),
+		"stats":   c.presence.Stats(),
+	})
+	c.broadcastLocked(payload)
 }
 
 // Apply changes filters and appearance. Filter changes clear the visible
@@ -185,8 +241,6 @@ func (c *Consumer) Apply(cfg config.WebConfig) {
 		!reflect.DeepEqual(previous.Highlight.Rules, cfg.Highlight.Rules)
 	c.cfg = cfg
 	c.presence.Configure(time.Duration(cfg.PresentTTLSeconds)*time.Second, cfg.PresentLimit)
-	c.present = c.presence.Snapshot()
-	c.stats = c.presence.Stats()
 	c.highlightOn = cfg.Highlight.Enabled && highlightActive(cfg.Highlight.Rules)
 	c.highlightRules = compileHighlightRules(cfg.Highlight.Rules)
 	if reset {
@@ -211,8 +265,8 @@ func (c *Consumer) broadcastConfigLocked(reset, highlightReset bool) {
 		"highlight_reset": highlightReset,
 	}
 	if c.cfg.Enabled {
-		payload["present"] = c.present
-		payload["stats"] = c.stats
+		payload["present"] = c.presence.Snapshot()
+		payload["stats"] = c.presence.Stats()
 	}
 	encoded, _ := json.Marshal(payload)
 	c.broadcastLocked(encoded)
@@ -226,6 +280,7 @@ func (c *Consumer) Status() Status {
 		Clients:  len(c.clients),
 		Messages: len(c.history),
 		Accepted: c.accepted,
+		Present:  c.presence.Count(),
 	}
 }
 
@@ -267,17 +322,13 @@ func (c *Consumer) snapshotLocked() Snapshot {
 	copy(messages, c.history)
 	highlights := make([]domain.Message, len(c.highlights))
 	copy(highlights, c.highlights)
-	present := make([]domain.Present, len(c.present))
-	copy(present, c.present)
-	stats := make([]domain.RoomStats, len(c.stats))
-	copy(stats, c.stats)
 	return Snapshot{
 		Type:       "snapshot",
 		Config:     overlayConfig(c.cfg, c.language),
 		Messages:   messages,
 		Highlights: highlights,
-		Present:    present,
-		Stats:      stats,
+		Present:    c.presence.Snapshot(),
+		Stats:      c.presence.Stats(),
 	}
 }
 

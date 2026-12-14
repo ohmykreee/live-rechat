@@ -169,16 +169,105 @@ func TestApplyKeepsHighlightsWhenFiltersChange(t *testing.T) {
 
 func TestPresenceStatsSnapshot(t *testing.T) {
 	consumer := New(config.WebConfig{Enabled: true}, testLogger())
-	consumer.PresenceChanged(
-		[]domain.Present{{Platform: "bilibili", User: domain.User{ID: "u1", Name: "观众"}}},
-		[]domain.RoomStats{{Platform: "bilibili", Online: 123, Text: "123", Metric: domain.RoomMetricOnline}},
-	)
+	t.Cleanup(consumer.Stop)
+	consumer.ConsumePresence(domain.PresenceData{
+		Platform: "bilibili", Kind: domain.KindEnter,
+		User: domain.User{ID: "u1", Name: "观众"},
+	})
+	consumer.ConsumePresence(domain.PresenceData{
+		Platform: "bilibili",
+		Room:     &domain.RoomStats{Online: 123, Text: "123", Metric: domain.RoomMetricOnline},
+	})
 	snapshot := consumer.snapshotLocked()
 	if len(snapshot.Present) != 1 || len(snapshot.Stats) != 1 {
 		t.Fatalf("unexpected presence snapshot: %+v", snapshot)
 	}
 	if snapshot.Stats[0].Online != 123 || snapshot.Stats[0].Metric != domain.RoomMetricOnline {
 		t.Fatalf("unexpected room stats: %+v", snapshot.Stats)
+	}
+	if status := consumer.Status(); status.Present != 1 {
+		t.Fatalf("present count = %d, want 1", status.Present)
+	}
+}
+
+func TestConsumePresenceRetainsAndTouchesViewers(t *testing.T) {
+	consumer := New(config.WebConfig{Enabled: true}, testLogger())
+	t.Cleanup(consumer.Stop)
+	mapping := &domain.Mapping{ID: "enter:viewer", Name: "进场", Color: "#123456"}
+	consumer.ConsumePresence(domain.PresenceData{
+		Platform: "bilibili", Kind: domain.KindEnter,
+		User:    domain.User{ID: "u1", Name: "观众甲"},
+		Mapping: mapping,
+	})
+	present := consumer.snapshotLocked().Present
+	if len(present) != 1 {
+		t.Fatalf("expected one present viewer, got %+v", present)
+	}
+	if present[0].MappingID != mapping.ID || present[0].Label != mapping.Name || present[0].Color != mapping.Color {
+		t.Fatalf("entry should carry the resolved mapping: %+v", present[0])
+	}
+
+	consumer.ConsumePresence(domain.PresenceData{
+		Platform: "bilibili", Kind: domain.KindMessage,
+		User: domain.User{ID: "u1", Name: "观众甲", Avatar: "https://example.test/avatar.png"},
+	})
+	consumer.ConsumePresence(domain.PresenceData{
+		Platform: "bilibili", Kind: domain.KindMessage,
+		User: domain.User{ID: "u2", Name: "路人"},
+	})
+	present = consumer.snapshotLocked().Present
+	if len(present) != 1 {
+		t.Fatalf("only existing viewers should be touched, got %+v", present)
+	}
+	if present[0].User.Avatar != "https://example.test/avatar.png" {
+		t.Fatalf("touch should update a known avatar, got %q", present[0].User.Avatar)
+	}
+
+	consumer.ConsumePresence(domain.PresenceData{
+		Platform: "bilibili", Kind: domain.KindMembership,
+		User: domain.User{ID: "u2", Name: "新会员"},
+	})
+	if status := consumer.Status(); status.Present != 2 {
+		t.Fatalf("membership should add a viewer, present count = %d", status.Present)
+	}
+}
+
+func TestPresenceExpiryBroadcastsEmptyList(t *testing.T) {
+	consumer := New(config.WebConfig{Enabled: true, PresentTTLSeconds: 1, PresentLimit: 10}, testLogger())
+	t.Cleanup(consumer.Stop)
+	consumer.ConsumePresence(domain.PresenceData{
+		Platform: "bilibili", Kind: domain.KindEnter,
+		User: domain.User{ID: "u1", Name: "观众"},
+	})
+	server := httptest.NewServer(http.HandlerFunc(consumer.ServeWS))
+	defer server.Close()
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http")
+	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err != nil {
+		t.Fatalf("dial overlay websocket: %v", err)
+	}
+	defer conn.Close()
+	_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	var frame map[string]any
+	if err := conn.ReadJSON(&frame); err != nil || frame["type"] != "snapshot" {
+		t.Fatalf("read snapshot: %v, %+v", err, frame)
+	}
+	if present, ok := frame["present"].([]any); !ok || len(present) != 1 {
+		t.Fatalf("snapshot should contain the present viewer: %+v", frame["present"])
+	}
+
+	consumer.expirePresence(time.Now().Add(2 * time.Second))
+	if err := conn.ReadJSON(&frame); err != nil {
+		t.Fatalf("read presence frame: %v", err)
+	}
+	if frame["type"] != "presence" {
+		t.Fatalf("expiry should broadcast a presence frame, got %+v", frame)
+	}
+	if present, ok := frame["present"].([]any); !ok || len(present) != 0 {
+		t.Fatalf("expired viewer should be removed from the broadcast: %+v", frame["present"])
+	}
+	if status := consumer.Status(); status.Present != 0 {
+		t.Fatalf("present count after expiry = %d, want 0", status.Present)
 	}
 }
 
@@ -293,8 +382,17 @@ func TestQueueClearedResetsConnectedOverlay(t *testing.T) {
 			Rules: []config.WebHighlightRule{{ID: "gift", Enabled: true, Platforms: []string{"bilibili"}, Kind: "gift"}},
 		},
 	}, testLogger())
+	t.Cleanup(consumer.Stop)
 	consumer.Consume(domain.Message{ID: "m1", Platform: "bilibili", Kind: domain.KindMessage})
 	consumer.Consume(giftMessage("g1", 5))
+	consumer.ConsumePresence(domain.PresenceData{
+		Platform: "bilibili", Kind: domain.KindEnter,
+		User: domain.User{ID: "u1", Name: "观众"},
+	})
+	consumer.ConsumePresence(domain.PresenceData{
+		Platform: "bilibili",
+		Room:     &domain.RoomStats{Online: 123, Text: "123", Metric: domain.RoomMetricOnline},
+	})
 	server := httptest.NewServer(http.HandlerFunc(consumer.ServeWS))
 	defer server.Close()
 
@@ -316,9 +414,27 @@ func TestQueueClearedResetsConnectedOverlay(t *testing.T) {
 	if highlights, ok := snapshot["highlights"].([]any); !ok || len(highlights) != 1 {
 		t.Fatalf("snapshot should carry the highlight: %+v", snapshot["highlights"])
 	}
+	if present, ok := snapshot["present"].([]any); !ok || len(present) != 1 {
+		t.Fatalf("snapshot should carry the present viewer: %+v", snapshot["present"])
+	}
+	if stats, ok := snapshot["stats"].([]any); !ok || len(stats) != 1 {
+		t.Fatalf("snapshot should carry the room stats: %+v", snapshot["stats"])
+	}
 
 	consumer.QueueCleared()
 	var frame map[string]any
+	if err := conn.ReadJSON(&frame); err != nil {
+		t.Fatalf("read presence frame: %v", err)
+	}
+	if frame["type"] != "presence" {
+		t.Fatalf("queue clear should first broadcast an empty presence frame: %+v", frame)
+	}
+	if present, ok := frame["present"].([]any); !ok || len(present) != 0 {
+		t.Fatalf("queue clear should empty the present list: %+v", frame["present"])
+	}
+	if stats, ok := frame["stats"].([]any); !ok || len(stats) != 0 {
+		t.Fatalf("queue clear should empty the room stats: %+v", frame["stats"])
+	}
 	if err := conn.ReadJSON(&frame); err != nil {
 		t.Fatalf("read config frame: %v", err)
 	}
@@ -330,5 +446,11 @@ func TestQueueClearedResetsConnectedOverlay(t *testing.T) {
 	}
 	if len(consumer.highlights) != 0 {
 		t.Fatalf("highlights should be empty after a queue clear, got %d", len(consumer.highlights))
+	}
+	if status := consumer.Status(); status.Present != 0 {
+		t.Fatalf("present count should be zero after a queue clear, got %d", status.Present)
+	}
+	if snapshot := consumer.snapshotLocked(); len(snapshot.Present) != 0 || len(snapshot.Stats) != 0 {
+		t.Fatalf("presence snapshot should be empty after a queue clear: %+v", snapshot)
 	}
 }

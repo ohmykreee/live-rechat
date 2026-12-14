@@ -216,7 +216,14 @@ func (p *PresenceTracker) Snapshot() []domain.Present {
 func (p *PresenceTracker) Count() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return len(p.items)
+	cutoff := time.Now().Add(-p.ttl)
+	count := 0
+	for _, item := range p.items {
+		if item.LastSeen.After(cutoff) {
+			count++
+		}
+	}
+	return count
 }
 
 func platformColor(platform string) string {

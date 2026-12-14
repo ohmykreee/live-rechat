@@ -149,9 +149,10 @@ func (s *Server) handleMappingStats(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"kinds": kinds, "total": total})
 }
 
-// handleClearQueue empties the matched message queue, the present list and the
-// room metrics right away. The overlay is refreshed through the same reset frame
-// that a filter change uses, plus an empty presence frame.
+// handleClearQueue empties the matched message queue right away. The web
+// consumer clears its own history, present list and room metrics, and refreshes
+// connected overlays with the same reset frame that a filter change uses plus
+// an empty presence frame.
 func (s *Server) handleClearQueue(w http.ResponseWriter, _ *http.Request) {
 	cleared := s.app.ClearQueue()
 	s.logger.Info("message queue cleared", "entries", cleared)

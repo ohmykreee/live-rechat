@@ -19,7 +19,7 @@ source.Manager
                                             └─ webhook.Consumer → HTTP POST
 ```
 
-`internal/app.App` 是装配点：打开数据库、初始化消费层、创建中间层和输入层管理器，然后由 `main.go` 启动 HTTP 服务。中间层只认 `domain.Event`，消费层只认 `domain.Message` 和 `domain.Present`。
+`internal/app.App` 是装配点：打开数据库、初始化消费层、创建中间层和输入层管理器，然后由 `main.go` 启动 HTTP 服务。中间层只认 `domain.Event`，消费层只认 `domain.Message`、`domain.PresenceData` 和 `domain.Present`。
 
 ## 包职责
 
@@ -35,9 +35,9 @@ source.Manager
 | `internal/source/youtube` | YouTube 官方 Data API 与网页聊天、continuation 编码 |
 | `internal/source/twitch` | Twitch EventSub、IRC、令牌校验与续期 |
 | `internal/source/demo` | 仅用于开发和端到端测试的演示输入 |
-| `internal/pipeline` | 排序、样式解析、渲染、在场更新、已匹配消息队列与磁盘队列、消费层分发 |
+| `internal/pipeline` | 排序、样式解析、渲染、已匹配消息队列与磁盘队列、消费层分发 |
 | `internal/store` | SQLite：样式与礼物目录持久化 |
-| `internal/consumer/web` | 网页弹幕历史、过滤、醒目消息、在场名单、WebSocket |
+| `internal/consumer/web` | 网页弹幕历史、过滤、醒目消息、在场名单与平台统计（保留、过期、清除与人数）、WebSocket |
 | `internal/consumer/osc` | 规则匹配与 OSC UDP 发送 |
 | `internal/consumer/dglab` | 规则匹配、DG-LAB 4 局域网端点、设备操作与内置波形 |
 | `internal/consumer/webhook` | 规则匹配、异步 HTTP 推送与状态 |
@@ -70,7 +70,7 @@ source.Manager
 2. 所有可见事件以 `(platform, kind, source_id)` 查询持久化样式。普通弹幕的 `source_id` 为 `chat`；缺失时创建新样式。
 3. 创建样式时使用事件描述或默认模板生成名称、颜色和展示文字；礼物目录会预先创建礼物样式。
 4. 渲染展示文字，合并金额、数量与平台信息到 `metadata`，生成 `domain.Message`。
-5. 进场和身份变化更新在场名单；其他事件只刷新已在场人员的最后出现时间。带 `metadata.presence_snapshot=true` 的事件只更新在场，不产生消息。
+5. 中间层把每个事件的在场数据（平台、类型、用户和已解析样式）作为 `domain.PresenceData` 转发给实现 `pipeline.PresenceSink` 的消费层，不保存在场状态。带 `metadata.presence_snapshot=true` 的事件只转发在场数据，不产生消息。网页消费层自行判断进场、刷新、过期、清除和在场人数。
 6. 把消息加入最近 `history_size` 条的队列，然后按顺序分发给所有消费层。队列用于诊断、网页消费层的可见历史和控制台的“清空”按钮；开启磁盘队列时每条消息同时写入 `persist/queue.aof`。
 
 样式和礼物目录的写入在 `internal/store`。样式更新后只让进程内缓存失效，不回写历史消息。礼物目录在启动或开启支持目录的平台时按需获取，创建缺失的礼物样式；手动刷新通过输入源的旁路请求更新目录，不重启连接；已下架的礼物不从样式表删除。
@@ -94,12 +94,12 @@ source.Manager
 - `fsync` 按 `persist_queue_fsync_ms` 节流，默认 1000 ms，0 交给系统决定。正常退出时强制同步，所以关停不丢数据；进程崩溃最多丢约 1 秒的消息。
 - 文件增长到当前队列大小的 4 倍、且超过 4 MiB 时重写：新内容写到临时文件，同步后用 rename 覆盖，重写期间持有队列锁，保证新文件恰好对应内存队列。一次重写对应数倍追加量，额外写入压力与文件体积都有上限。
 - 首行记录格式版本；读取遇到半行或损坏记录时丢弃该记录及其后的内容，并在启动时重写文件。坏文件只影响恢复条数，不会阻止启动。
-- 控制台的“清空”按钮同时丢弃缓冲、重写磁盘文件、清空在场名单和平台统计并通知网页消费层，不留下会在下次启动复原的旧消息。
+- 控制台的“清空”按钮同时丢弃缓冲、重写磁盘文件并通知网页消费层；网页消费层自行清空在场名单和平台统计，不留下会在下次启动复原的旧消息。
 
 ## 消费层
 
 - 四个消费层由 `Engine.AddSink` 注册，可以独立开关。单个消费层 panic 会被捕获，不得阻断其他消费层或中间层。
-- **网页**：维护自己的消息历史、醒目消息历史、在场名单和平台统计；按 `consumers.web.filters` 过滤左侧弹幕流，醒目区按规则独立匹配、不受过滤条件影响。过滤只影响网页，不影响 OSC、郊狼和 Webhook。连接、广播、慢客户端处理与帧格式见 [`api.md`](api.md)。
+- **网页**：维护自己的消息历史、醒目消息历史、在场名单和平台统计；在场名单的保留时间、定期过期、清空和人数统计都由网页消费层内部处理，中间层只转发 `domain.PresenceData`。按 `consumers.web.filters` 过滤左侧弹幕流，醒目区按规则独立匹配、不受过滤条件影响。过滤只影响网页，不影响 OSC、郊狼和 Webhook。连接、广播、慢客户端处理与帧格式见 [`api.md`](api.md)。
 - **OSC**：每条消息按规则顺序匹配，命中第一条后停止；发送一个 OSC 参数，必要时按规则恢复。细节见 [`osc.md`](osc.md)。
 - **郊狼**：每条消息按规则顺序匹配，命中第一条后停止；命中后通过 `/dglab` 向 DG-LAB 4 应用下发临时强度和波形帧，应用在任务结束时自动归零。细节见 [`dglab.md`](dglab.md)。
 - **Webhook**：每条消息按规则顺序匹配，命中第一条后停止；完整消息进入独立队列异步 POST，队列满时丢弃新消息，不自动重试。细节见 [`webhook.md`](webhook.md)。

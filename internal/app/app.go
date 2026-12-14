@@ -80,7 +80,7 @@ func New(cfg config.Config, rt config.Runtime, logger *slog.Logger) (*App, error
 	}
 	web := webconsumer.New(cfg.Consumers.Web, logger)
 	web.SetLanguage(cfg.App.Language)
-	engine := pipeline.NewEngine(repo, cfg.App.Language, cfg.Middleware.HistorySize, time.Duration(cfg.Middleware.ReorderWindowMS)*time.Millisecond, web.Presence(), logger)
+	engine := pipeline.NewEngine(repo, cfg.App.Language, cfg.Middleware.HistorySize, time.Duration(cfg.Middleware.ReorderWindowMS)*time.Millisecond, logger)
 	oscConsumer := osc.New(cfg.Consumers.OSC, logger)
 	dglabConsumer := dglab.New(cfg.Consumers.DGLab, logger)
 	webhookConsumer := webhook.New(cfg.Consumers.Webhook, logger)
@@ -147,6 +147,7 @@ func (a *App) Stop() {
 		a.sources.StopAll()
 	}
 	a.engine.Stop()
+	a.web.Stop()
 	if started {
 		a.osc.Stop()
 		a.dglab.Stop()
@@ -630,12 +631,12 @@ func (a *App) RestartSource(id string) {
 	a.sources.Apply(a.sourceSpecs(a.Config()))
 }
 
-func (a *App) EngineSnapshot(limit int) ([]domain.Message, []domain.Present) {
-	messages, present := a.engine.Snapshot()
+func (a *App) EngineSnapshot(limit int) []domain.Message {
+	messages := a.engine.Snapshot()
 	if limit > 0 && len(messages) > limit {
 		messages = messages[len(messages)-limit:]
 	}
-	return messages, present
+	return messages
 }
 
 func (a *App) InjectMessage(message domain.Message) {
@@ -685,7 +686,7 @@ func (a *App) UndoLast(ctx context.Context, token string) (UndoResult, error) {
 }
 
 // ClearQueue drops every matched message from the memory queue and the disk
-// queue, and clears the overlay history that mirrors it.
+// queue, and tells the web consumer to reset its mirrored history and presence.
 func (a *App) ClearQueue() int { return a.engine.ClearQueue() }
 
 func (a *App) Repo() *store.Store                 { return a.repo }
