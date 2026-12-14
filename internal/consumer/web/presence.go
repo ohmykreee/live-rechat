@@ -60,6 +60,11 @@ func (p *PresenceTracker) Enter(platform string, user domain.User, mapping *doma
 	if label == "" {
 		label = user.RoleLabel
 	}
+	// Some platforms send an entry event without an avatar and repeat the
+	// viewer later with one. Keep the known avatar instead of clearing it.
+	if user.Avatar == "" && exists {
+		user.Avatar = existing.User.Avatar
+	}
 	next := domain.Present{
 		Platform: selfOrZero(platform, existing.Platform),
 		User:     user,
@@ -154,8 +159,13 @@ func (p *PresenceTracker) Touch(platform string, user domain.User) bool {
 		return false
 	}
 	item.LastSeen = time.Now()
+	changed := false
+	if user.Avatar != "" && item.User.Avatar != user.Avatar {
+		item.User.Avatar = user.Avatar
+		changed = true
+	}
 	p.items[key] = item
-	return false
+	return changed
 }
 
 // Expire removes people not seen for the TTL.

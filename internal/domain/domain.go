@@ -76,8 +76,10 @@ type GiftItem struct {
 
 // User is the normalized sender identity.
 type User struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Avatar is the shared avatar URL for every platform. Sources leave it
+	// empty when the platform does not provide one.
 	Avatar    string `json:"avatar,omitempty"`
 	Level     int    `json:"level,omitempty"`
 	Role      string `json:"role,omitempty"`

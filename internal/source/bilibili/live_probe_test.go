@@ -74,8 +74,8 @@ func probeEnvironment(t *testing.T) (probeSettings, time.Duration) {
 type probeRuntime struct{}
 
 func (probeRuntime) Emit(event domain.Event) {
-	fmt.Printf("EVENT kind=%s source_id=%q item=%q amount=%v count=%d user_id=%q user=%q content=%q\n",
-		event.Kind, event.SourceID, event.Item, event.Amount, event.Count, event.User.ID, event.User.Name, event.Content)
+	fmt.Printf("EVENT kind=%s source_id=%q item=%q amount=%v count=%d user_id=%q user=%q avatar=%q content=%q\n",
+		event.Kind, event.SourceID, event.Item, event.Amount, event.Count, event.User.ID, event.User.Name, event.User.Avatar, event.Content)
 }
 
 func (probeRuntime) Connected(detail string) { fmt.Println("CONNECTED:", detail) }

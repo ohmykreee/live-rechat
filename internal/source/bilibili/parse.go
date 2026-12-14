@@ -98,6 +98,7 @@ func (p *parser) danmu(root map[string]any) []domain.Event {
 	event := p.base(domain.KindMessage)
 	event.User.ID = stringify(userInfo[0])
 	event.User.Name, _ = userInfo[1].(string)
+	event.User.Avatar = avatarURL(danmuAvatar(info))
 	event.Content = strings.TrimSpace(content)
 	if event.Content == "" {
 		return nil
@@ -143,7 +144,7 @@ func (p *parser) superChat(root map[string]any) []domain.Event {
 	event.Content, _ = data["message"].(string)
 	event.User.ID = stringify(data["uid"])
 	event.User.Name, _ = userInfo["uname"].(string)
-	event.User.Avatar = firstString(userInfo, "face")
+	event.User.Avatar = avatarURL(firstString(userInfo, "face"))
 	price := floatAt(data, "price")
 	event.Amount = price
 	event.Currency = "CNY"
@@ -178,7 +179,11 @@ func (p *parser) gift(root map[string]any) []domain.Event {
 	event.Action = "赠送礼物"
 	event.User.ID = stringify(data["uid"])
 	event.User.Name, _ = data["uname"].(string)
-	event.User.Avatar = firstString(data, "face")
+	avatar := firstString(data, "face")
+	if avatar == "" {
+		avatar = stringAt(data, "sender_uinfo", "base", "face")
+	}
+	event.User.Avatar = avatarURL(avatar)
 	event.Count = int(intAt(data, "num"))
 	if event.Count <= 0 {
 		event.Count = 1

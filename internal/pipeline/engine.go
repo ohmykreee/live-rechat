@@ -289,7 +289,9 @@ func (e *Engine) process(event domain.Event) {
 			presenceChanged = true
 		}
 	} else {
-		e.presence.Touch(event.Platform, event.User)
+		if e.presence.Touch(event.Platform, event.User) {
+			presenceChanged = true
+		}
 	}
 	snapshotOnly := false
 	if value, ok := event.Metadata["presence_snapshot"].(bool); ok && value {

@@ -25,3 +25,31 @@ func TestPresenceStatsDeduplicatesAndOrders(t *testing.T) {
 		t.Fatalf("unexpected stats values: %+v", stats)
 	}
 }
+
+func TestPresenceKeepsAndUpgradesAvatar(t *testing.T) {
+	tracker := NewPresenceTracker(0, 0)
+	if !tracker.Enter(domain.PlatformBilibili, domain.User{ID: "1", Name: "观众甲"}, nil, "") {
+		t.Fatal("first enter should change the list")
+	}
+	if got := tracker.Snapshot()[0].User.Avatar; got != "" {
+		t.Fatalf("unexpected initial avatar %q", got)
+	}
+
+	// A later event without an avatar must not clear the known one.
+	tracker.Touch(domain.PlatformBilibili, domain.User{ID: "1", Name: "观众甲", Avatar: "https://i0.hdslb.com/bfs/face/a.png"})
+	if got := tracker.Snapshot()[0].User.Avatar; got != "https://i0.hdslb.com/bfs/face/a.png" {
+		t.Fatalf("unexpected avatar after touch %q", got)
+	}
+	tracker.Enter(domain.PlatformBilibili, domain.User{ID: "1", Name: "观众甲"}, nil, "")
+	if got := tracker.Snapshot()[0].User.Avatar; got != "https://i0.hdslb.com/bfs/face/a.png" {
+		t.Fatalf("unexpected avatar after enter %q", got)
+	}
+
+	// A repeated event may replace the avatar, but only with a non-empty one.
+	if !tracker.Touch(domain.PlatformBilibili, domain.User{ID: "1", Name: "观众甲", Avatar: "https://i0.hdslb.com/bfs/face/b.png"}) {
+		t.Fatal("a changed avatar should change the list")
+	}
+	if got := tracker.Snapshot()[0].User.Avatar; got != "https://i0.hdslb.com/bfs/face/b.png" {
+		t.Fatalf("unexpected avatar after update %q", got)
+	}
+}

@@ -64,12 +64,10 @@ func (p *parser) interact(root map[string]any) []domain.Event {
 	user := domain.User{
 		ID:        stringify(data["uid"]),
 		Name:      stringAt(data, "uname"),
+		Avatar:    avatarURL(stringAt(data, "uinfo", "base", "face")),
 		Level:     int(intAt(data, "uinfo", "base", "level")),
 		Role:      roleKey(guardLevel),
 		RoleLabel: roleLabel(guardLevel, medalLevel, medalName),
-	}
-	if user.Avatar == "" {
-		user.Avatar = stringAt(data, "uinfo", "base", "face")
 	}
 	if msgType == 1 {
 		event := p.base(domain.KindEnter)
@@ -120,6 +118,7 @@ func (p *parser) interactV2(encoded string) []domain.Event {
 	var msgType int64
 	var medalLevel int64
 	var medalName string
+	var extended interactV2User
 	for len(raw) > 0 {
 		field, wireType, n := protowire.ConsumeTag(raw)
 		if n < 0 {
@@ -155,6 +154,13 @@ func (p *parser) interactV2(encoded string) []domain.Event {
 			}
 			medalLevel, medalName = parseInteractMedal(value)
 			raw = raw[size:]
+		case 22:
+			value, size := protowire.ConsumeBytes(raw)
+			if size < 0 {
+				return nil
+			}
+			extended = decodeInteractV2User(value)
+			raw = raw[size:]
 		default:
 			size := protowire.ConsumeFieldValue(field, wireType, raw)
 			if size < 0 {
@@ -163,12 +169,22 @@ func (p *parser) interactV2(encoded string) []domain.Event {
 			raw = raw[size:]
 		}
 	}
+	if extended.uid != 0 {
+		uid = extended.uid
+	}
+	if extended.name != "" {
+		uname = extended.name
+	}
+	if medalName == "" && medalLevel == 0 {
+		medalLevel, medalName = extended.medal.level, extended.medal.name
+	}
 	if strings.TrimSpace(uname) == "" {
 		return nil
 	}
 	user := domain.User{
 		ID:        strconv.FormatUint(uid, 10),
 		Name:      uname,
+		Avatar:    avatarURL(extended.face),
 		RoleLabel: roleLabel(0, int(medalLevel), medalName),
 	}
 	if user.ID == "0" {
@@ -252,6 +268,74 @@ func parseInteractMedal(raw []byte) (int64, string) {
 		}
 	}
 	return level, name
+}
+
+// interactV2User is the extended sender profile that newer INTERACT_WORD_V2
+// frames append as field 22. It repeats the uid and name and is the only
+// place the avatar is available on this protobuf event.
+type interactV2User struct {
+	uid   uint64
+	name  string
+	face  string
+	medal interactV2Medal
+}
+
+type interactV2Medal struct {
+	level int64
+	name  string
+}
+
+func decodeInteractV2User(raw []byte) interactV2User {
+	var user interactV2User
+	forEachProtoField(raw, func(field int, number uint64, data []byte, isBytes bool) {
+		if !isBytes {
+			if field == 1 {
+				user.uid = number
+			}
+			return
+		}
+		switch field {
+		case 2:
+			user.name, user.face = decodeInteractV2Base(data)
+		case 3:
+			user.medal = decodeInteractV2Medal(data)
+		}
+	})
+	return user
+}
+
+func decodeInteractV2Base(raw []byte) (string, string) {
+	var name, face string
+	forEachProtoField(raw, func(field int, _ uint64, data []byte, isBytes bool) {
+		if !isBytes {
+			return
+		}
+		switch field {
+		case 1:
+			name = string(data)
+		case 2:
+			face = string(data)
+		}
+	})
+	return name, face
+}
+
+// decodeInteractV2Medal reads the medal inside the extended user profile,
+// which numbers its fields differently from the event-level medal.
+func decodeInteractV2Medal(raw []byte) interactV2Medal {
+	var medal interactV2Medal
+	forEachProtoField(raw, func(field int, number uint64, data []byte, isBytes bool) {
+		if isBytes {
+			if field == 1 {
+				medal.name = string(data)
+			}
+			return
+		}
+		if field == 2 {
+			medal.level = int64(number)
+		}
+	})
+	return medal
 }
 
 // dmFollow turns the aggregated follow card into one interaction event. The
@@ -362,7 +446,7 @@ func (p *parser) giftV2(root map[string]any) []domain.Event {
 		event.User.ID = strconv.FormatUint(sender.uid, 10)
 	}
 	event.User.Name = sender.uname
-	event.User.Avatar = sender.face
+	event.User.Avatar = avatarURL(sender.face)
 	medal := decoded.medal
 	if sender.medal.name != "" || sender.medal.level > 0 {
 		medal = sender.medal
@@ -619,6 +703,10 @@ func (p *parser) entryEffect(root map[string]any) []domain.Event {
 	event := p.base(domain.KindEnter)
 	event.User.ID = stringify(data["uid"])
 	event.User.Name = userName
+	event.User.Avatar = avatarURL(firstString(data, "face"))
+	if event.User.Avatar == "" {
+		event.User.Avatar = avatarURL(stringAt(data, "uinfo", "base", "face"))
+	}
 	if level > 0 {
 		event.SourceID = "enter:guard:" + strconv.Itoa(level)
 		event.Descriptor = role
@@ -683,7 +771,7 @@ func (p *parser) like(root map[string]any) []domain.Event {
 	event.Count = 1
 	event.User.ID = stringify(data["uid"])
 	event.User.Name = name
-	event.User.Avatar = stringAt(data, "uinfo", "base", "face")
+	event.User.Avatar = avatarURL(stringAt(data, "uinfo", "base", "face"))
 	event.User.RoleLabel = roleLabel(int(intAt(data, "guard_level")), int(intAt(data, "fans_medal", "medal_level")), stringAt(data, "fans_medal", "medal_name"))
 	if text := stringAt(data, "like_text"); text != "" {
 		event.Metadata["platform_text"] = text

@@ -18,7 +18,7 @@ func openUser(data map[string]any) domain.User {
 	return domain.User{
 		ID:        openUserID(data),
 		Name:      firstString(data, "uname"),
-		Avatar:    firstString(data, "uface"),
+		Avatar:    avatarURL(firstString(data, "uface")),
 		Role:      roleKey(guardLevel),
 		RoleLabel: roleLabel(guardLevel, fanLevel, firstString(data, "fans_medal_name")),
 	}

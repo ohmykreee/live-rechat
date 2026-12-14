@@ -66,6 +66,43 @@ func stringify(value any) string {
 	}
 }
 
+// avatarURL normalizes a platform avatar URL. The web overlay only allows
+// HTTPS images, and Bilibili still returns some avatars over plain HTTP.
+func avatarURL(raw string) string {
+	value := strings.TrimSpace(raw)
+	switch {
+	case strings.HasPrefix(strings.ToLower(value), "http://"):
+		return "https://" + value[len("http://"):]
+	case strings.HasPrefix(value, "//"):
+		return "https:" + value
+	default:
+		return value
+	}
+}
+
+// danmuAvatar reads the sender avatar from the extended user payload that
+// newer DANMU_MSG frames carry at info[0][15]. Older frames omit it or send
+// the payload as a JSON string.
+func danmuAvatar(info []any) string {
+	if len(info) == 0 {
+		return ""
+	}
+	head, ok := info[0].([]any)
+	if !ok || len(head) <= 15 {
+		return ""
+	}
+	var payload map[string]any
+	switch value := head[15].(type) {
+	case map[string]any:
+		payload = value
+	case string:
+		if json.Unmarshal([]byte(value), &payload) != nil {
+			return ""
+		}
+	}
+	return stringAt(payload, "user", "base", "face")
+}
+
 func intAt(root map[string]any, keys ...any) int64 {
 	if root == nil {
 		return 0

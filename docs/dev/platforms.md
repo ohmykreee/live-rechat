@@ -10,6 +10,7 @@
 - 事件必须带稳定的 `SourceID`；礼物 ID、身份档位、互动类型等在同一平台内不能随刷新或重启变化。
 - 事件只描述发生了什么，不生成展示文字；名称、颜色和模板由中间层按样式生成。
 - 平台没有提供的事件不要伪造。在线人数、观看数等房间信息使用 `Event.Room`，不创建消息。
+- 用户头像统一放 `domain.User.Avatar`（JSON `user.avatar`），不写入 `Metadata`；弹幕层只允许 HTTPS 图片。
 - 错误信息要告诉用户下一步能做什么，例如重新登录、检查网络、改用直播伴侣或转发服务。
 
 ## 哔哩哔哩
@@ -27,6 +28,8 @@
 9. `ONLINE_RANK_COUNT` 作为平台在线人数写入房间统计，不创建消息。
 10. `DM_INTERACTION` 只有 `type=103`（关注聚合）会转成事件：卡片只有人数、没有用户身份，每次卡片生成一条 `interaction` 事件，`source_id` 仍用 `follow` 复用现有样式，用户名写成「有 N 个人」，同一个 `id` 只报一次。`102`、`104`、`105`、`106` 分别是弹幕、送礼、分享、点赞的聚合，与各自的单独事件重复，忽略。
 
+头像取自各命令自带的用户信息：`DANMU_MSG` 读 `info[0][15].user.base.face`（旧版本把该对象序列化成 JSON 字符串），`INTERACT_WORD` 读 `data.uinfo.base.face`，`INTERACT_WORD_V2` 读 `data.pb` 的 field 22（1=uid，2=base，其中 1=name、2=face，3=粉丝勋章），`ENTRY_EFFECT` 读 `data.face` 或 `data.uinfo.base.face`，`SEND_GIFT` 读 `data.face` 或 `data.sender_uinfo.base.face`，`SEND_GIFT_V2` 读 protobuf 的 field 3 或 field 15 的 base，`SUPER_CHAT_MESSAGE*` 读 `data.user_info.face`，`LIKE_INFO_V3_CLICK` 读 `data.uinfo.base.face`。平台同时返回 `http://` 和 `https://` 地址，输入层统一升级为 `https://`。`WELCOME*`、`GUARD_BUY` 和 `DM_INTERACTION` 的常见推送不含头像字段，保持为空，也不额外请求用户资料。
+
 `-352` 通常表示风控或未登录，应提示用户更新登录信息，而不是无限重试。
 
 ### 官方身份码（`method = "official"`）
@@ -39,6 +42,8 @@
 6. 进场消息由平台限速推送（最低 10 QPS），在场名单据此更新。开放平台长链命令未提供在线人数、关注和分享事件。
 7. `LIVE_OPEN_PLATFORM_LIVE_END` 表示主播已下播，`LIVE_OPEN_PLATFORM_INTERACTION_END` 表示当前 `game_id` 不再推送；两种情况都断开连接并等待重连。
 8. 连接结束时调用 `https://live-open.biliapi.com/v2/app/end` 释放场次。同一房间同时存在的场次超过平台上限后，`/v2/app/start` 会返回错误，重连必须等待旧场次过期。
+
+[官方文档](https://open-live.bilibili.com/document/)为 `LIVE_OPEN_PLATFORM_DM`、`LIVE_OPEN_PLATFORM_SEND_GIFT`、`LIVE_OPEN_PLATFORM_SUPER_CHAT`、`LIVE_OPEN_PLATFORM_LIKE` 和 `LIVE_OPEN_PLATFORM_LIVE_ROOM_ENTER` 提供 `uface`，`LIVE_OPEN_PLATFORM_GUARD` 的头像在 `user_info.uface`。头像直接取自推送，不额外请求用户信息，也不为文档没有头像字段的消息伪造头像。
 
 默认 `app_id = 1651388990835` 和签名服务地址来自 [copyliu/bililive_dm](https://github.com/copyliu/bililive_dm) 的开放平台应用，不是本项目注册的应用。改用自己在哔哩哔哩直播开放平台创建的应用时，必须同时替换 `app_id` 和能使用对应密钥的签名服务地址；只改其中一个无法通过签名。
 

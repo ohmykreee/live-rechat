@@ -20,7 +20,7 @@ func TestParseDanmaku(t *testing.T) {
 	raw := []byte(`{
 		"cmd": "DANMU_MSG",
 		"info": [
-			[0, 1, 25, 0, 0, 0, 0, 0, 0],
+			[0, 1, 25, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", {"user": {"base": {"face": "http://i0.hdslb.com/bfs/face/a.png"}}}],
 			"晚上好",
 			[1001, "测试用户", 0, 0, 0, 1, ""],
 			[12, "小电视", "主播", 1, 0, 0, 0, ""],
@@ -51,6 +51,20 @@ func TestParseDanmaku(t *testing.T) {
 	if event.User.Level != 5 {
 		t.Fatalf("unexpected user level %d", event.User.Level)
 	}
+	if event.User.Avatar != "https://i0.hdslb.com/bfs/face/a.png" {
+		t.Fatalf("unexpected avatar %q", event.User.Avatar)
+	}
+}
+
+func TestDanmuAvatarAcceptsJSONString(t *testing.T) {
+	var head []any
+	for len(head) < 15 {
+		head = append(head, nil)
+	}
+	head = append(head, `{"user": {"base": {"face": "http://example.com/a.png"}}}`)
+	if got := danmuAvatar([]any{head}); got != "http://example.com/a.png" {
+		t.Fatalf("unexpected avatar %q", got)
+	}
 }
 
 func TestParseGiftAndGuard(t *testing.T) {
@@ -78,6 +92,9 @@ func TestParseGiftAndGuard(t *testing.T) {
 	if gift.User.RoleLabel != "舰长 · 粉丝牌 9" {
 		t.Fatalf("unexpected role %q", gift.User.RoleLabel)
 	}
+	if gift.User.Avatar != "https://example.com/a.png" {
+		t.Fatalf("unexpected avatar %q", gift.User.Avatar)
+	}
 
 	guardJSON := []byte(`{"cmd":"GUARD_BUY","data":{"uid":8,"username":"舰长买家","guard_level":3,"num":1,"price":198000,"gift_name":"舰长"}}`)
 	guards := p.parseRaw(guardJSON)
@@ -95,10 +112,13 @@ func TestParseGiftAndGuard(t *testing.T) {
 
 func TestParseInteractionsAndSuperChat(t *testing.T) {
 	p := newParser("web")
-	enterJSON := []byte(`{"cmd":"INTERACT_WORD","data":{"uid":9,"uname":"进场人","msg_type":1,"guard_level":2,"fans_medal":{"medal_level":4,"medal_name":"牌"}}}`)
+	enterJSON := []byte(`{"cmd":"INTERACT_WORD","data":{"uid":9,"uname":"进场人","msg_type":1,"guard_level":2,"fans_medal":{"medal_level":4,"medal_name":"牌"},"uinfo":{"base":{"face":"http://example.com/enter.png"}}}}`)
 	events := p.parseRaw(enterJSON)
 	if len(events) != 1 || events[0].Kind != domain.KindEnter || events[0].SourceID != "enter:guard:2" {
 		t.Fatalf("unexpected enter: %+v", events)
+	}
+	if events[0].User.Avatar != "https://example.com/enter.png" {
+		t.Fatalf("unexpected enter avatar %q", events[0].User.Avatar)
 	}
 	followJSON := []byte(`{"cmd":"INTERACT_WORD","data":{"uid":10,"uname":"关注人","msg_type":2}}`)
 	follows := p.parseRaw(followJSON)
@@ -109,6 +129,38 @@ func TestParseInteractionsAndSuperChat(t *testing.T) {
 	superChats := p.parseRaw(scJSON)
 	if len(superChats) != 1 || superChats[0].Kind != domain.KindPaidTop || superChats[0].Amount != 30 {
 		t.Fatalf("unexpected super chat: %+v", superChats)
+	}
+	if superChats[0].User.Avatar != "https://example.com/sc.png" {
+		t.Fatalf("unexpected super chat avatar %q", superChats[0].User.Avatar)
+	}
+}
+
+func TestParseEntryEffectAvatar(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+		want string
+	}{
+		{
+			name: "face field",
+			raw:  `{"cmd":"ENTRY_EFFECT","data":{"uid":12,"copy_writing":"<%甲%> 来了","privilege_type":0,"face":"http://i0.hdslb.com/bfs/face/a.png"}}`,
+			want: "https://i0.hdslb.com/bfs/face/a.png",
+		},
+		{
+			name: "nested uinfo",
+			raw:  `{"cmd":"ENTRY_EFFECT","data":{"uid":13,"copy_writing":"<%乙%> 来了","privilege_type":0,"uinfo":{"base":{"face":"https://i0.hdslb.com/bfs/face/b.png"}}}}`,
+			want: "https://i0.hdslb.com/bfs/face/b.png",
+		},
+	}
+	p := newParser("web")
+	for _, tc := range cases {
+		events := p.parseRaw([]byte(tc.raw))
+		if len(events) != 1 || events[0].Kind != domain.KindEnter {
+			t.Fatalf("%s: expected one enter event, got %+v", tc.name, events)
+		}
+		if events[0].User.Avatar != tc.want {
+			t.Fatalf("%s: unexpected avatar %q, want %q", tc.name, events[0].User.Avatar, tc.want)
+		}
 	}
 }
 
@@ -248,6 +300,45 @@ func TestParseInteractWordV2(t *testing.T) {
 	}
 	if event.SourceID != "enter:fan" || !strings.Contains(event.User.RoleLabel, "粉丝牌") {
 		t.Fatalf("unexpected enter role: %s / %s", event.SourceID, event.User.RoleLabel)
+	}
+}
+
+func TestParseInteractWordV2ExtendedUser(t *testing.T) {
+	var profile []byte
+	profile = protowire.AppendTag(profile, 1, protowire.BytesType)
+	profile = protowire.AppendString(profile, "进场观众")
+	profile = protowire.AppendTag(profile, 2, protowire.BytesType)
+	profile = protowire.AppendString(profile, "http://i0.hdslb.com/bfs/face/b.png")
+	var extended []byte
+	extended = protowire.AppendTag(extended, 1, protowire.VarintType)
+	extended = protowire.AppendVarint(extended, 43)
+	extended = protowire.AppendTag(extended, 2, protowire.BytesType)
+	extended = protowire.AppendBytes(extended, profile)
+
+	var payload []byte
+	payload = protowire.AppendTag(payload, 1, protowire.VarintType)
+	payload = protowire.AppendVarint(payload, 43)
+	payload = protowire.AppendTag(payload, 2, protowire.BytesType)
+	payload = protowire.AppendString(payload, "进场观众")
+	payload = protowire.AppendTag(payload, 5, protowire.VarintType)
+	payload = protowire.AppendVarint(payload, 1)
+	payload = protowire.AppendTag(payload, 22, protowire.BytesType)
+	payload = protowire.AppendBytes(payload, extended)
+
+	raw, err := json.Marshal(map[string]any{
+		"cmd":  "INTERACT_WORD_V2",
+		"data": map[string]any{"pb": base64.StdEncoding.EncodeToString(payload)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := newParser("web")
+	events := p.parseRaw(raw)
+	if len(events) != 1 || events[0].Kind != domain.KindEnter {
+		t.Fatalf("expected one enter event, got %+v", events)
+	}
+	if events[0].User.Avatar != "https://i0.hdslb.com/bfs/face/b.png" {
+		t.Fatalf("unexpected avatar %q", events[0].User.Avatar)
 	}
 }
 
@@ -547,7 +638,7 @@ func TestParseOpenPlatformEnterAndControl(t *testing.T) {
 	p := newParser("official")
 	enterRaw := []byte(`{
 		"cmd": "LIVE_OPEN_PLATFORM_LIVE_ROOM_ENTER",
-		"data": {"room_id": 13611497, "uface": "https://example.test/a.png", "uname": "进场观众", "open_id": "open-7", "union_id": "U_7", "timestamp": 1700000006, "msg_id": "e1"}
+		"data": {"room_id": 13611497, "uface": "http://example.test/a.png", "uname": "进场观众", "open_id": "open-7", "union_id": "U_7", "timestamp": 1700000006, "msg_id": "e1"}
 	}`)
 	events := p.parseRaw(enterRaw)
 	if len(events) != 1 {
@@ -557,7 +648,7 @@ func TestParseOpenPlatformEnterAndControl(t *testing.T) {
 	if enter.Kind != domain.KindEnter || enter.SourceID != "enter:normal" || enter.Action != "进入直播间" {
 		t.Fatalf("unexpected enter: %+v", enter)
 	}
-	if enter.User.ID != "open-7" || enter.User.Name != "进场观众" || enter.User.Avatar == "" {
+	if enter.User.ID != "open-7" || enter.User.Name != "进场观众" || enter.User.Avatar != "https://example.test/a.png" {
 		t.Fatalf("unexpected enter user: %+v", enter.User)
 	}
 
