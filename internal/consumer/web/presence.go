@@ -182,6 +182,14 @@ func (p *PresenceTracker) Expire(now time.Time) bool {
 	return changed
 }
 
+// Clear drops every known person and room metric.
+func (p *PresenceTracker) Clear() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.items = map[string]domain.Present{}
+	p.stats = map[string]domain.RoomStats{}
+}
+
 // Snapshot returns a stable, newest-first copy.
 func (p *PresenceTracker) Snapshot() []domain.Present {
 	p.mu.Lock()

@@ -880,3 +880,30 @@ func TestClearQueueEndpoint(t *testing.T) {
 		t.Fatalf("queue should be empty after the clear, got %d", stats.History)
 	}
 }
+
+func TestClearQueueEndpointClearsPresence(t *testing.T) {
+	ts, application := newTestServer(t)
+	application.EmitEvent(domain.Event{
+		Platform: domain.PlatformBilibili, Source: "test", Kind: domain.KindEnter,
+		SourceID: "enter:viewer", User: domain.User{ID: "u1", Name: "viewer"}, OccurredAt: time.Now(),
+	})
+	deadline := time.Now().Add(2 * time.Second)
+	for application.EngineStats().Present == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the test viewer never reached the present list")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	var result struct {
+		OK      bool `json:"ok"`
+		Cleared int  `json:"cleared"`
+	}
+	postJSON(t, ts.URL+"/api/queue/clear", map[string]any{}, &result)
+	if !result.OK || result.Cleared != 1 {
+		t.Fatalf("unexpected clear response: %+v", result)
+	}
+	if stats := application.EngineStats(); stats.Present != 0 {
+		t.Fatalf("present list should be empty after the clear, got %d", stats.Present)
+	}
+}

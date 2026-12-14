@@ -291,7 +291,7 @@ export const messages = {
   "middleware.batchSelectFailed": "Could not select all styles in the current filter. Try again",
   "middleware.loadingMappings": "Loading message styles…",
   "middleware.queueTitle": "Clear message queue",
-  "middleware.queueHint": "Clears matched messages and the overlay right away. New messages keep arriving.",
+  "middleware.queueHint": "Clears matched messages, the overlay, the online list and platform viewer counts right away. New messages keep arriving.",
   "middleware.queueClear": "Clear",
   "middleware.queueClearFailed": "Could not clear queued messages",
   "middleware.queueCleared": "Cleared {count} queued messages",

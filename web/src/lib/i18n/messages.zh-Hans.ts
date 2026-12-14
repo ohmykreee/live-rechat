@@ -289,7 +289,7 @@ export const messages = {
   "middleware.batchSelectFailed": "无法全选当前筛选的样式，请重试",
   "middleware.loadingMappings": "正在读取消息样式…",
   "middleware.queueTitle": "清空消息队列",
-  "middleware.queueHint": "立即清空已匹配的消息和弹幕层；新消息照常加入。",
+  "middleware.queueHint": "立即清空已匹配的消息、弹幕层、在线名单和平台在线数；新消息照常加入。",
   "middleware.queueClear": "清空",
   "middleware.queueClearFailed": "队列消息清空失败",
   "middleware.queueCleared": "已清空 {count} 条队列消息",

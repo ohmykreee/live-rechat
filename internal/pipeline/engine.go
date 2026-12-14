@@ -25,6 +25,7 @@ type Presence interface {
 	Touch(platform string, user domain.User) bool
 	UpdateStats(platform string, stats domain.RoomStats) bool
 	Expire(now time.Time) bool
+	Clear()
 	Snapshot() []domain.Present
 	Stats() []domain.RoomStats
 	Count() int

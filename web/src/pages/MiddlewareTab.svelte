@@ -329,8 +329,8 @@
     void load();
   }
 
-  // The queue lives in the middle layer; the overlay gets a reset frame and the
-  // list starts empty again. Retention and new messages are unaffected.
+  // The queue and the present list live in the middle layer; the overlay gets a
+  // reset frame and starts empty again. Retention and new messages are unaffected.
   async function clearQueue(): Promise<void> {
     if (clearingQueue) return;
     clearingQueue = true;

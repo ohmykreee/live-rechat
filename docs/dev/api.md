@@ -20,7 +20,7 @@
 | POST | `/api/update/check` | 立即检查 GitHub 最新 release，返回版本检查结果 |
 | GET | `/api/mappings` | 样式列表；支持 `platform`、`kind`、`q`、`limit`、`offset`、`include_demo` |
 | GET | `/api/mappings/stats` | 按消息类型统计样式数量；返回 `{kinds, total}`，不含 `demo` |
-| POST | `/api/queue/clear` | 立即清空已匹配的消息队列，返回实际清空的条数 |
+| POST | `/api/queue/clear` | 立即清空已匹配的消息、在场名单和平台在线数，返回实际清空的消息条数 |
 | PATCH | `/api/mappings` | 批量修改选中样式的名称和/或颜色，单事务 |
 | DELETE | `/api/mappings` | 批量删除选中样式，单事务 |
 | POST | `/api/mappings/import` | 导入样式：按 ID 更新，缺失时新建，单事务 |
@@ -52,7 +52,7 @@
 
 `POST /api/mappings/import` 接受 `{mappings: [...]}`，用于导入界面导出的样式列表。每项按 `id` 匹配后更新名称、颜色和消息模板；ID 不存在时按 `(platform, kind, source_key)` 匹配，仍不存在则用文件里的 ID 新建。已有样式不会被删除；更新已有记录时保留其 ID、内置/自动标记和创建时间。整个列表在一个事务里完成，成功返回 `{ok, created, updated, undo}`。
 
-`POST /api/queue/clear` 不需要请求体，成功返回 `{ok, cleared}`，`cleared` 是中间层队列里被移除的条数。它同时清空磁盘队列和网页消费层的历史（含醒目区），保留条数设置和之后收到的消息不变；清空不会写数据库，也不会重新触发 OSC 或 Webhook。
+`POST /api/queue/clear` 不需要请求体，成功返回 `{ok, cleared}`，`cleared` 是中间层队列里被移除的条数。它同时清空磁盘队列、网页消费层的历史（含醒目区）、在场名单和平台在线信息，并向已连接的弹幕层推送空的 `presence` 帧；保留条数设置和之后收到的消息不变。清空不会写数据库，也不会重新触发 OSC 或 Webhook。
 
 `PATCH /api/mappings/{id}` 成功返回 `{ok, mapping, undo}`；`DELETE /api/mappings/{id}` 返回 `{ok, undo}`。`undo` 为 `{token, expires_in_ms}`，token 只对全局最近一次样式写入有效；空导入没有实际写入时 `undo` 为 `null`。写入本身已经提交，撤销窗口从提交后开始计算；程序重启或崩溃后旧 token 不再可用，但写入的数据保留。
 

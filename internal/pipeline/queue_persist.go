@@ -524,8 +524,8 @@ func (e *Engine) compactQueue() {
 }
 
 // ClearQueue drops every matched message from the in-memory queue and from the
-// disk queue, then tells consumers that mirror the queue. It returns the number
-// of removed messages.
+// disk queue, empties the present list and room metrics, then tells consumers
+// that mirror the queue. It returns the number of removed messages.
 func (e *Engine) ClearQueue() int {
 	e.historyMu.Lock()
 	cleared := len(e.queue)
@@ -544,6 +544,10 @@ func (e *Engine) ClearQueue() int {
 		// the cleared entries back on the following start.
 		e.compactQueue()
 	}
+	// The overlay shows the present list and the platform metrics next to the
+	// messages, so a clear starts those from empty as well.
+	e.presence.Clear()
+	e.publishPresence()
 	e.clearQueueMirrors()
 	return cleared
 }

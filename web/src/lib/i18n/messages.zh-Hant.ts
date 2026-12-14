@@ -291,7 +291,7 @@ export const messages = {
   "middleware.batchSelectFailed": "無法全選目前篩選的樣式，請重試",
   "middleware.loadingMappings": "正在讀取訊息樣式…",
   "middleware.queueTitle": "清空訊息佇列",
-  "middleware.queueHint": "立即清空已匹配的訊息和彈幕層；新訊息照常加入。",
+  "middleware.queueHint": "立即清空已匹配的訊息、彈幕層、線上名單和平台線上人數；新訊息照常加入。",
   "middleware.queueClear": "清空",
   "middleware.queueClearFailed": "佇列訊息清空失敗",
   "middleware.queueCleared": "已清空 {count} 條佇列訊息",

@@ -53,3 +53,24 @@ func TestPresenceKeepsAndUpgradesAvatar(t *testing.T) {
 		t.Fatalf("unexpected avatar after update %q", got)
 	}
 }
+
+func TestPresenceClearDropsPeopleAndStats(t *testing.T) {
+	tracker := NewPresenceTracker(0, 0)
+	tracker.Enter(domain.PlatformBilibili, domain.User{ID: "1", Name: "观众甲"}, nil, "")
+	tracker.UpdateStats(domain.PlatformBilibili, domain.RoomStats{Online: 100, Text: "100", Metric: domain.RoomMetricOnline})
+	if len(tracker.Snapshot()) != 1 || len(tracker.Stats()) != 1 {
+		t.Fatal("presence should hold one person and one metric before the clear")
+	}
+
+	tracker.Clear()
+
+	if people := tracker.Snapshot(); len(people) != 0 {
+		t.Fatalf("present people should be empty after the clear, got %+v", people)
+	}
+	if stats := tracker.Stats(); len(stats) != 0 {
+		t.Fatalf("room metrics should be empty after the clear, got %+v", stats)
+	}
+	if count := tracker.Count(); count != 0 {
+		t.Fatalf("present count should be zero after the clear, got %d", count)
+	}
+}

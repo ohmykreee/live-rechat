@@ -193,6 +193,39 @@ func TestEngineRoomStatsDoNotCreateMessages(t *testing.T) {
 	}
 }
 
+func TestClearQueueEmptiesPresence(t *testing.T) {
+	engine, sink := newTestEngine(t)
+	now := time.Now()
+	engine.Emit(domain.Event{
+		Platform: domain.PlatformBilibili, Source: "test", Kind: domain.KindEnter,
+		SourceID: "enter:viewer", User: domain.User{ID: "u1", Name: "进场观众"}, OccurredAt: now,
+	})
+	engine.Emit(domain.Event{
+		Platform: domain.PlatformBilibili, Source: "test",
+		Room: &domain.RoomStats{Online: 123, Text: "123", Metric: domain.RoomMetricOnline},
+	})
+	waitFor(t, func() bool {
+		_, present := sink.snapshot()
+		return len(present) == 1 && len(sink.statsSnapshot()) == 1
+	})
+
+	if cleared := engine.ClearQueue(); cleared != 1 {
+		t.Fatalf("ClearQueue() = %d, want 1", cleared)
+	}
+	if _, present := sink.snapshot(); len(present) != 0 {
+		t.Fatalf("overlay should hear an empty present list, got %+v", present)
+	}
+	if stats := sink.statsSnapshot(); len(stats) != 0 {
+		t.Fatalf("overlay should hear empty room metrics, got %+v", stats)
+	}
+	if messages, present := engine.Snapshot(); len(messages) != 0 || len(present) != 0 {
+		t.Fatalf("engine snapshot should be empty after the clear: %+v / %+v", messages, present)
+	}
+	if stats := engine.Stats(); stats.Present != 0 || stats.History != 0 {
+		t.Fatalf("unexpected engine stats after the clear: %+v", stats)
+	}
+}
+
 func TestEngineMappingPersists(t *testing.T) {
 	engine, sink := newTestEngine(t)
 	event := domain.Event{

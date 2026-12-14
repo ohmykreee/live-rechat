@@ -291,7 +291,7 @@ export const messages = {
   "middleware.batchSelectFailed": "現在の絞り込み条件のスタイルをすべて選択できませんでした。もう一度お試しください",
   "middleware.loadingMappings": "メッセージスタイルを読み込み中…",
   "middleware.queueTitle": "メッセージキューを消去",
-  "middleware.queueHint": "一致済みのメッセージとコメント欄をすぐに消します。新しいメッセージは引き続き表示されます。",
+  "middleware.queueHint": "一致済みのメッセージ、コメント欄、オンラインリスト、プラットフォームのオンライン数をすぐに消します。新しいメッセージは引き続き表示されます。",
   "middleware.queueClear": "消去",
   "middleware.queueClearFailed": "キューのメッセージを消去できませんでした",
   "middleware.queueCleared": "キューのメッセージを {count} 件消去しました",
