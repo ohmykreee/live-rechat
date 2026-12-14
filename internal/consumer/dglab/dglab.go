@@ -208,7 +208,7 @@ func (c *Consumer) ServeWS(w http.ResponseWriter, r *http.Request) {
 		id:       "app-" + newID(6),
 		consumer: c,
 		conn:     conn,
-		send:     make(chan []byte, actionQueueSize),
+		send:     make(chan outboundFrame, actionQueueSize),
 		pong:     make(chan struct{}, 1),
 		done:     make(chan struct{}),
 	}
@@ -238,6 +238,21 @@ func (c *Consumer) Consume(message domain.Message) {
 			c.recordMiss(err)
 		}
 		return
+	}
+}
+
+// QueueCleared drops device operations that have not been written yet. Already
+// sent tasks and the app connection stay as they are, including protocol frames
+// waiting on the same write queue.
+func (c *Consumer) QueueCleared() {
+	c.mu.RLock()
+	clients := make([]*appClient, 0, len(c.clients))
+	for _, client := range c.clients {
+		clients = append(clients, client)
+	}
+	c.mu.RUnlock()
+	for _, client := range clients {
+		client.clearPendingOperations()
 	}
 }
 
@@ -356,7 +371,7 @@ func (c *Consumer) sendOperation(clientID string, op deviceOp) error {
 	if err != nil {
 		return fmt.Errorf("build dglab request: %w", err)
 	}
-	if err := client.enqueue(raw); err != nil {
+	if err := client.enqueueOperation(raw); err != nil {
 		return err
 	}
 	return nil

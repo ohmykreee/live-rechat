@@ -26,10 +26,16 @@ type PresenceSink interface {
 }
 
 // QueueMirror is implemented by consumers that keep their own copy of the
-// matched message queue. Clearing or restoring the queue is announced so an
-// overlay never shows entries the middle layer no longer has.
+// matched message history. Restoring the queue is announced so an overlay
+// never shows entries the middle layer no longer has.
 type QueueMirror interface {
 	QueueSeeded(messages []domain.Message)
+}
+
+// QueueClearer is implemented by consumers that keep pending messages or
+// operations in a queue of their own. Clearing the message queues also drops
+// that pending work.
+type QueueClearer interface {
 	QueueCleared()
 }
 

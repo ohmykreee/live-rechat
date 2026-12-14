@@ -38,6 +38,7 @@ url = "https://example.com/live-rechat"
 - 附加请求头：`X-Live-Rechat-Event: message`、`X-Live-Rechat-Rule: <规则 id>`、`User-Agent: live-rechat/<版本>`。程序不校验响应体；`2xx` 视为送达，其余状态码或网络错误记为失败。
 - 推送在独立队列中按消息到达顺序串行发送，不占用中间层的处理循环。队列上限 128 条；满时新消息被跳过，`dropped` 计数加一，页面显示“已跳过”。
 - 不自动重试，避免接收端收到重复事件。失败次数和最近错误显示在配置页，并出现在 `GET /api/state` 的 `webhook` 与 `GET /api/diagnostics` 的 `webhook_consumer` 中。
+- 控制台的“清空所有消息队列”会丢弃待发送队列里尚未开始的推送；正在发送的请求继续完成，之后命中的消息照常入队。清空不会增加 `dropped` 或 `failed` 计数。
 - `enabled=false` 时不发送；保存配置后热更新规则与超时，不需要重启。
 - “发送测试”是同步请求，直接把错误返回给页面；它要求配置已保存，并使用带 `test: true` 的示例消息，不会等待真实事件。
 

@@ -86,15 +86,25 @@ func (d deviceInfo) connected() bool {
 }
 
 type appClient struct {
-	id        string
-	seq       int
-	consumer  *Consumer
-	conn      *websocket.Conn
-	send      chan []byte
-	pong      chan struct{}
-	done      chan struct{}
-	closeOnce sync.Once
-	pongSeq   atomic.Uint64
+	id                  string
+	seq                 int
+	consumer            *Consumer
+	conn                *websocket.Conn
+	send                chan outboundFrame
+	pong                chan struct{}
+	done                chan struct{}
+	closeOnce           sync.Once
+	pongSeq             atomic.Uint64
+	operationGeneration atomic.Uint64
+}
+
+// outboundFrame is one queued WebSocket frame. Only message-triggered device
+// operations are tagged, so clearing pending operations leaves protocol frames
+// such as hello, pongs and device refreshes on the same queue untouched.
+type outboundFrame struct {
+	payload    []byte
+	operation  bool
+	generation uint64
 }
 
 func (a *appClient) close() {
@@ -105,19 +115,41 @@ func (a *appClient) close() {
 }
 
 func (a *appClient) enqueue(payload []byte) error {
+	return a.enqueueFrame(outboundFrame{payload: payload})
+}
+
+func (a *appClient) enqueueOperation(payload []byte) error {
+	return a.enqueueFrame(outboundFrame{
+		payload:    payload,
+		operation:  true,
+		generation: a.operationGeneration.Load(),
+	})
+}
+
+func (a *appClient) enqueueFrame(frame outboundFrame) error {
 	select {
 	case <-a.done:
 		return errors.New("dglab app disconnected")
 	default:
 	}
 	select {
-	case a.send <- payload:
+	case a.send <- frame:
 		return nil
 	case <-a.done:
 		return errors.New("dglab app disconnected")
 	default:
 		return errors.New("dglab app is busy, event skipped")
 	}
+}
+
+// clearPendingOperations makes queued device operations stale. The writer
+// skips stale operations without dropping protocol frames or the connection.
+func (a *appClient) clearPendingOperations() {
+	a.operationGeneration.Add(1)
+}
+
+func (a *appClient) currentFrame(frame outboundFrame) bool {
+	return !frame.operation || frame.generation == a.operationGeneration.Load()
 }
 
 func (a *appClient) run() {
@@ -151,9 +183,12 @@ func (a *appClient) writeLoop() {
 			return
 		case <-a.pong:
 			missed = 0
-		case payload := <-a.send:
+		case frame := <-a.send:
+			if !a.currentFrame(frame) {
+				continue
+			}
 			_ = a.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
-			if err := a.conn.WriteMessage(websocket.TextMessage, payload); err != nil {
+			if err := a.conn.WriteMessage(websocket.TextMessage, frame.payload); err != nil {
 				a.close()
 				return
 			}

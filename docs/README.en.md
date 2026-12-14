@@ -196,7 +196,7 @@ There is no switch for this on the Settings page. Either option enables it:
 
 The persisted file keeps only the number of messages set under "Message styles → Message processing → Messages to keep" and does not grow without bound. `persist_queue_fsync_ms` caps how long a received message may stay unflushed, 1000 ms by default; a larger value writes less often but can lose more on a crash, and 0 leaves the schedule to the operating system. A normal exit loses nothing; a crash loses at most about one second of messages. Restored messages are only displayed and never trigger VRChat interactions or webhook pushes again.
 
-The "Clear" button under "Message styles → Message handling" clears both the memory and the disk copy right away, empties the overlay, and clears the online list and platform viewer counts at the top. It asks for no confirmation, and new messages keep arriving.
+The "Clear all message queues" button under "Message styles → Message handling" clears both the memory and the disk copy right away, empties the overlay, drops pending webhook pushes and Coyote operations, and clears the online list and platform viewer counts at the top. Requests already in flight are not interrupted. It asks for no confirmation, and new messages keep arriving.
 
 ### Let LAN devices connect
 

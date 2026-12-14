@@ -524,8 +524,8 @@ func (e *Engine) compactQueue() {
 }
 
 // ClearQueue drops every matched message from the in-memory queue and from the
-// disk queue, then tells consumers that mirror the queue. It returns the number
-// of removed messages.
+// disk queue, then tells consumers to clear their own queues. It returns the
+// number of removed middle-layer messages.
 func (e *Engine) ClearQueue() int {
 	e.historyMu.Lock()
 	cleared := len(e.queue)
@@ -544,13 +544,17 @@ func (e *Engine) ClearQueue() int {
 		// the cleared entries back on the following start.
 		e.compactQueue()
 	}
-	e.clearQueueMirrors()
+	e.clearConsumerQueues()
 	return cleared
 }
 
-func (e *Engine) clearQueueMirrors() {
-	for _, mirror := range e.queueMirrors() {
-		safeMirror("queue clear", mirror.QueueCleared)
+func (e *Engine) clearConsumerQueues() {
+	for _, sink := range e.sinksSnapshot() {
+		clearer, ok := sink.(QueueClearer)
+		if !ok {
+			continue
+		}
+		safeMirror("queue clear", clearer.QueueCleared)
 	}
 }
 

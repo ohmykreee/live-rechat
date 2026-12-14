@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -905,5 +906,103 @@ func TestClearQueueEndpointClearsPresence(t *testing.T) {
 	}
 	if status := application.WebConsumer().Status(); status.Present != 0 {
 		t.Fatalf("present list should be empty after the clear, got %d", status.Present)
+	}
+}
+
+func TestClearQueueEndpointDropsWebhookPending(t *testing.T) {
+	ts, application := newTestServer(t)
+	var mu sync.Mutex
+	requests := 0
+	started := make(chan struct{})
+	release := make(chan struct{})
+	released := false
+	hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		requests++
+		first := requests == 1
+		mu.Unlock()
+		if first {
+			close(started)
+			<-release
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer hook.Close()
+	defer func() {
+		if !released {
+			close(release)
+		}
+	}()
+
+	var current struct {
+		Config config.Config `json:"config"`
+	}
+	getJSON(t, ts.URL+"/api/config", &current)
+	current.Config.Consumers.Webhook = config.WebhookConfig{
+		Enabled: true, TimeoutMS: 2000,
+		Rules: []config.WebhookRule{{
+			ID: "gift-hook", Name: "gift hook", Enabled: true,
+			Platforms: []string{"bilibili"}, Kind: "gift", URL: hook.URL,
+		}},
+	}
+	raw, _ := json.Marshal(current.Config)
+	request, _ := http.NewRequest(http.MethodPut, ts.URL+"/api/config", bytes.NewReader([]byte(`{"config":`+string(raw)+`}`)))
+	request.Header.Set("Content-Type", "application/json")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(response.Body)
+		t.Fatalf("webhook config was rejected: %d %s", response.StatusCode, body)
+	}
+
+	for i := 0; i < 4; i++ {
+		application.EmitEvent(domain.Event{
+			Platform: domain.PlatformBilibili, Source: "test", Kind: domain.KindGift,
+			SourceID: "gift:slow", Descriptor: "gift", Amount: 15, Currency: "CNY",
+			User: domain.User{ID: "u1", Name: "viewer"}, OccurredAt: time.Now(),
+		})
+	}
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the first webhook delivery did not start")
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for application.Webhook().Snapshot().Queued != 3 {
+		if time.Now().After(deadline) {
+			t.Fatalf("pending webhook deliveries did not queue: %+v", application.Webhook().Snapshot())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	var result struct {
+		OK      bool `json:"ok"`
+		Cleared int  `json:"cleared"`
+	}
+	postJSON(t, ts.URL+"/api/queue/clear", map[string]any{}, &result)
+	if !result.OK || result.Cleared != 4 {
+		t.Fatalf("unexpected clear response: %+v", result)
+	}
+	if queued := application.Webhook().Snapshot().Queued; queued != 0 {
+		t.Fatalf("webhook pending queue should be empty after the clear, got %d", queued)
+	}
+	close(release)
+	released = true
+	deadline = time.Now().Add(2 * time.Second)
+	for application.Webhook().Snapshot().Delivered != 1 {
+		if time.Now().After(deadline) {
+			t.Fatalf("the in-flight request was not delivered: %+v", application.Webhook().Snapshot())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	time.Sleep(100 * time.Millisecond)
+	mu.Lock()
+	total := requests
+	mu.Unlock()
+	if total != 1 {
+		t.Fatalf("cleared webhook deliveries were sent: got %d requests", total)
 	}
 }

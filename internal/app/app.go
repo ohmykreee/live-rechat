@@ -686,7 +686,7 @@ func (a *App) UndoLast(ctx context.Context, token string) (UndoResult, error) {
 }
 
 // ClearQueue drops every matched message from the memory queue and the disk
-// queue, and tells the web consumer to reset its mirrored history and presence.
+// queue, and tells consumers to clear their own queues and mirrored state.
 func (a *App) ClearQueue() int { return a.engine.ClearQueue() }
 
 func (a *App) Repo() *store.Store                 { return a.repo }

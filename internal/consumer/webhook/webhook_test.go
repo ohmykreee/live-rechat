@@ -177,6 +177,54 @@ func TestConsumerStopsAfterFirstMatchingRule(t *testing.T) {
 	}
 }
 
+func TestQueueClearedDropsPendingDeliveries(t *testing.T) {
+	var mu sync.Mutex
+	requests := 0
+	started := make(chan struct{})
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		requests++
+		first := requests == 1
+		mu.Unlock()
+		if first {
+			close(started)
+			<-release
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	consumer := New(config.WebhookConfig{
+		Enabled: true, TimeoutMS: 5000, Rules: []config.WebhookRule{giftRule("gift", server.URL)},
+	}, testLogger())
+	defer consumer.Stop()
+
+	consumer.Consume(domain.Message{Platform: "bilibili", Kind: domain.KindGift, Amount: 15})
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("first delivery did not start")
+	}
+	for i := 0; i < 3; i++ {
+		consumer.Consume(domain.Message{Platform: "bilibili", Kind: domain.KindGift, Amount: 15})
+	}
+	waitFor(t, 2*time.Second, func() bool { return consumer.Snapshot().Queued == 3 })
+
+	consumer.QueueCleared()
+	if queued := consumer.Snapshot().Queued; queued != 0 {
+		t.Fatalf("pending deliveries after clear = %d, want 0", queued)
+	}
+	close(release)
+	waitFor(t, 2*time.Second, func() bool { return consumer.Snapshot().Delivered == 1 })
+	time.Sleep(100 * time.Millisecond)
+	mu.Lock()
+	total := requests
+	mu.Unlock()
+	if total != 1 {
+		t.Fatalf("cleared pending deliveries were sent: got %d requests", total)
+	}
+}
+
 func TestConsumerRecordsFailure(t *testing.T) {
 	rec, target := startRecorder(t)
 	rec.status = http.StatusInternalServerError

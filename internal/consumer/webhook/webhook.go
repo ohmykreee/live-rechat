@@ -135,6 +135,20 @@ func (c *Consumer) Stop() {
 	c.wg.Wait()
 }
 
+// QueueCleared drops deliveries that have not started yet. A request already
+// in flight finishes, and later messages keep queueing normally.
+func (c *Consumer) QueueCleared() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for {
+		select {
+		case <-c.queue:
+		default:
+			return
+		}
+	}
+}
+
 // Consume matches a mapped message against the configured rules.
 func (c *Consumer) Consume(message domain.Message) {
 	c.mu.RLock()

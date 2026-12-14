@@ -336,14 +336,14 @@
     void load();
   }
 
-  // The queue and the present list live in the middle layer; the overlay gets a
-  // reset frame and starts empty again. Retention and new messages are unaffected.
+  // Clearing drops the middleware queue and every consumer's pending queue;
+  // the web consumer resets its history, present list and room stats directly.
   async function clearQueue(): Promise<void> {
     if (clearingQueue) return;
     clearingQueue = true;
     try {
-      const result = await api.clearQueue();
-      notify('success', result.cleared > 0 ? t('middleware.queueCleared', { count: result.cleared }) : t('middleware.queueEmpty'));
+      await api.clearQueue();
+      notify('success', t('middleware.queueCleared'));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       notify('error', `${t('middleware.queueClearFailed')}：${message}`);

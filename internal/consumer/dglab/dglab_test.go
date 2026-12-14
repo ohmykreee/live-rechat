@@ -767,3 +767,32 @@ func TestCompileCustomWaveform(t *testing.T) {
 		t.Fatalf("custom frames = %d, want 20", len(rules[0].frames))
 	}
 }
+
+func TestQueueClearedDropsPendingOperationsButKeepsProtocolFrames(t *testing.T) {
+	client := &appClient{
+		send: make(chan outboundFrame, actionQueueSize),
+		done: make(chan struct{}),
+	}
+	consumer := &Consumer{clients: map[string]*appClient{"app": client}}
+	if err := client.enqueueOperation([]byte("old-op")); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.enqueue([]byte("hello")); err != nil {
+		t.Fatal(err)
+	}
+
+	consumer.QueueCleared()
+	if err := client.enqueueOperation([]byte("new-op")); err != nil {
+		t.Fatal(err)
+	}
+	kept := make([]string, 0, 2)
+	for len(client.send) > 0 {
+		frame := <-client.send
+		if client.currentFrame(frame) {
+			kept = append(kept, string(frame.payload))
+		}
+	}
+	if len(kept) != 2 || kept[0] != "hello" || kept[1] != "new-op" {
+		t.Fatalf("unexpected frames after clear: %v", kept)
+	}
+}
