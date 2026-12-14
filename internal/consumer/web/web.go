@@ -14,6 +14,7 @@ import (
 
 	"github.com/ohmykreee/live-rechat/internal/config"
 	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/queuefile"
 )
 
 type Consumer struct {
@@ -22,7 +23,13 @@ type Consumer struct {
 	language       string
 	logger         *slog.Logger
 	history        []domain.Message
+	historyLines   [][]byte
+	historyBytes   int
+	historyLog     *queuefile.Log
 	highlights     []domain.Message
+	highlightLines [][]byte
+	highlightBytes int
+	highlightLog   *queuefile.Log
 	highlightRules []compiledHighlightRule
 	highlightOn    bool
 	presence       *PresenceTracker
@@ -102,11 +109,32 @@ func New(cfg config.WebConfig, logger *slog.Logger) *Consumer {
 	return consumer
 }
 
-// Stop ends the presence expiry loop. It is safe to call more than once.
+// Stop ends the presence and persistence loops and closes the queue logs. It
+// is safe to call more than once.
 func (c *Consumer) Stop() {
 	c.stopOnce.Do(func() {
 		close(c.stop)
 		c.wg.Wait()
+		c.mu.Lock()
+		historyLog := c.historyLog
+		highlightLog := c.highlightLog
+		c.historyLog = nil
+		c.highlightLog = nil
+		c.historyLines = nil
+		c.highlightLines = nil
+		c.historyBytes = 0
+		c.highlightBytes = 0
+		c.mu.Unlock()
+		if historyLog != nil {
+			if err := historyLog.Close(); err != nil {
+				c.logger.Warn("web queue log close failed", "error", err)
+			}
+		}
+		if highlightLog != nil {
+			if err := highlightLog.Close(); err != nil {
+				c.logger.Warn("web highlight queue log close failed", "error", err)
+			}
+		}
 	})
 }
 
@@ -128,32 +156,16 @@ func (c *Consumer) Consume(message domain.Message) {
 		return
 	}
 	if filterAllows(c.cfg.Filters, message.Platform, message.Kind) {
-		c.history = trimMessages(append(c.history, message), c.cfg.MaxMessages)
+		c.appendHistoryLocked(message)
 		c.accepted++
 		payload, _ := json.Marshal(map[string]any{"type": "message", "message": message})
 		c.broadcastLocked(payload)
 	}
 	if c.highlightOn && highlightMatches(c.highlightRules, message) {
-		c.highlights = trimMessages(append(c.highlights, message), c.cfg.Highlight.History)
+		c.appendHighlightLocked(message)
 		highlightPayload, _ := json.Marshal(map[string]any{"type": "highlight", "message": message})
 		c.broadcastLocked(highlightPayload)
 	}
-	c.mu.Unlock()
-}
-
-// QueueSeeded replaces the visible history with entries restored from the disk
-// queue. Display filters still decide what an overlay may show, so a kind
-// hidden by the current configuration stays hidden after a restart.
-func (c *Consumer) QueueSeeded(messages []domain.Message) {
-	c.mu.Lock()
-	c.history = make([]domain.Message, 0, len(messages))
-	for _, message := range messages {
-		if !filterAllows(c.cfg.Filters, message.Platform, message.Kind) {
-			continue
-		}
-		c.history = append(c.history, message)
-	}
-	c.history = trimMessages(c.history, c.cfg.MaxMessages)
 	c.mu.Unlock()
 }
 
@@ -162,8 +174,8 @@ func (c *Consumer) QueueSeeded(messages []domain.Message) {
 // empty list.
 func (c *Consumer) QueueCleared() {
 	c.mu.Lock()
-	c.history = []domain.Message{}
-	c.highlights = []domain.Message{}
+	c.clearHistoryLocked()
+	c.clearHighlightsLocked()
 	c.presence.Clear()
 	c.broadcastPresenceLocked()
 	c.broadcastConfigLocked(true, true)
@@ -244,13 +256,23 @@ func (c *Consumer) Apply(cfg config.WebConfig) {
 	c.highlightOn = cfg.Highlight.Enabled && highlightActive(cfg.Highlight.Rules)
 	c.highlightRules = compileHighlightRules(cfg.Highlight.Rules)
 	if reset {
-		c.history = []domain.Message{}
+		c.clearHistoryLocked()
+	} else if c.historyLog != nil {
+		if c.trimPersistedHistoryLocked(cfg.MaxMessages) {
+			c.historyLog.RequestRewrite()
+		}
+	} else {
+		c.history = trimMessages(c.history, cfg.MaxMessages)
 	}
 	if highlightReset {
-		c.highlights = []domain.Message{}
+		c.clearHighlightsLocked()
+	} else if c.highlightLog != nil {
+		if c.trimPersistedHighlightsLocked(cfg.Highlight.History) {
+			c.highlightLog.RequestRewrite()
+		}
+	} else {
+		c.highlights = trimMessages(c.highlights, cfg.Highlight.History)
 	}
-	c.history = trimMessages(c.history, cfg.MaxMessages)
-	c.highlights = trimMessages(c.highlights, cfg.Highlight.History)
 	c.broadcastConfigLocked(reset, highlightReset)
 	c.mu.Unlock()
 }

@@ -92,11 +92,30 @@ func New(cfg config.Config, rt config.Runtime, logger *slog.Logger) (*App, error
 		// The disk queue lives next to the database so a portable folder keeps a
 		// single data location.
 		dir := filepath.Join(filepath.Dir(rt.DatabasePath), "persist")
-		restored, err := engine.EnableQueuePersistence(dir, time.Duration(cfg.Middleware.PersistQueueFsyncMS)*time.Millisecond)
-		if err != nil {
-			logger.Warn("queue persistence unavailable, matching stays in memory", "path", dir, "error", err)
+		fsync := time.Duration(cfg.Middleware.PersistQueueFsyncMS) * time.Millisecond
+		if restored, err := engine.EnableQueuePersistence(dir, fsync); err != nil {
+			logger.Warn("middleware queue persistence unavailable, matching stays in memory", "path", dir, "error", err)
 		} else {
-			logger.Info("queue persistence enabled", "path", dir, "restored", restored, "fsync_ms", cfg.Middleware.PersistQueueFsyncMS)
+			logger.Info("middleware queue persistence enabled", "path", dir, "restored", restored, "fsync_ms", cfg.Middleware.PersistQueueFsyncMS)
+		}
+		restoredMessages := engine.Snapshot()
+		byID := make(map[string]domain.Message, len(restoredMessages))
+		for _, message := range restoredMessages {
+			byID[message.ID] = message
+		}
+		lookup := func(id string) (domain.Message, bool) {
+			message, ok := byID[id]
+			return message, ok
+		}
+		if restored, err := web.EnableQueuePersistence(dir, fsync, lookup); err != nil {
+			logger.Warn("overlay queue persistence unavailable, history stays in memory", "path", dir, "error", err)
+		} else {
+			logger.Info("overlay queue persistence enabled", "path", dir, "restored", restored, "fsync_ms", cfg.Middleware.PersistQueueFsyncMS)
+		}
+		if restored, err := webhookConsumer.EnableQueuePersistence(dir, fsync); err != nil {
+			logger.Warn("webhook queue persistence unavailable, pending deliveries stay in memory", "path", dir, "error", err)
+		} else {
+			logger.Info("webhook queue persistence enabled", "path", dir, "restored", restored, "fsync_ms", cfg.Middleware.PersistQueueFsyncMS)
 		}
 	}
 	a := &App{
@@ -148,11 +167,9 @@ func (a *App) Stop() {
 	}
 	a.engine.Stop()
 	a.web.Stop()
-	if started {
-		a.osc.Stop()
-		a.dglab.Stop()
-		a.webhook.Stop()
-	}
+	a.osc.Stop()
+	a.dglab.Stop()
+	a.webhook.Stop()
 	a.undo.stop()
 	if err := a.repo.Close(); err != nil {
 		a.logger.Warn("database close failed", "error", err)

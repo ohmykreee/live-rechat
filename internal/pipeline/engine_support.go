@@ -115,7 +115,7 @@ func (e *Engine) appendQueue(message domain.Message) {
 		e.queue = e.queue[:limit]
 	}
 	if e.queueLog != nil && len(entry.line) > 0 {
-		e.queueLog.append(entry.line)
+		e.queueLog.Append(entry.line)
 	}
 	e.historyMu.Unlock()
 }
@@ -265,7 +265,7 @@ func (e *Engine) SetConfig(reorderWindow time.Duration, historySize int, languag
 	}
 	if e.queueLog != nil && retentionChanged {
 		// The disk copy must not keep entries the queue has dropped.
-		e.queueLog.requestRewrite()
+		e.queueLog.RequestRewrite()
 	}
 	e.historyMu.Unlock()
 }

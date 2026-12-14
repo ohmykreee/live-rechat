@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ohmykreee/live-rechat/internal/domain"
+	"github.com/ohmykreee/live-rechat/internal/queuefile"
 	"github.com/ohmykreee/live-rechat/internal/store"
 )
 
@@ -23,13 +24,6 @@ type Sink interface {
 // clearing and counts to the consumer.
 type PresenceSink interface {
 	ConsumePresence(data domain.PresenceData)
-}
-
-// QueueMirror is implemented by consumers that keep their own copy of the
-// matched message history. Restoring the queue is announced so an overlay
-// never shows entries the middle layer no longer has.
-type QueueMirror interface {
-	QueueSeeded(messages []domain.Message)
 }
 
 // QueueClearer is implemented by consumers that keep pending messages or
@@ -82,7 +76,7 @@ type Engine struct {
 	historyMu  sync.RWMutex
 	queue      []queueEntry
 	queueBytes int
-	queueLog   *queueLog
+	queueLog   *queuefile.Log
 
 	metricsMu      sync.Mutex
 	totalIn        uint64
@@ -148,7 +142,7 @@ func (e *Engine) Stop() {
 	if e.queueLog != nil {
 		// Every queued entry has been handed to the log by now; flush and close
 		// it so a clean shutdown loses nothing.
-		if err := e.queueLog.close(); err != nil {
+		if err := e.queueLog.Close(); err != nil {
 			e.logger.Warn("queue log close failed", "error", err)
 		}
 	}

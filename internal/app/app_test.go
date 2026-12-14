@@ -21,6 +21,7 @@ import (
 	"github.com/ohmykreee/live-rechat/internal/config"
 	"github.com/ohmykreee/live-rechat/internal/domain"
 	"github.com/ohmykreee/live-rechat/internal/i18n"
+	"github.com/ohmykreee/live-rechat/internal/queuefile"
 	"github.com/ohmykreee/live-rechat/internal/store"
 	"github.com/ohmykreee/live-rechat/internal/update"
 	"github.com/ohmykreee/live-rechat/internal/version"
@@ -338,9 +339,27 @@ func TestQueuePersistenceRestoresOverlayHistory(t *testing.T) {
 	cancel()
 	first.Stop()
 
-	path := filepath.Join(filepath.Dir(runtime.DatabasePath), "persist", "queue.aof")
-	if _, err := os.Stat(path); err != nil {
-		t.Fatalf("queue persistence should create %s: %v", path, err)
+	persistDir := filepath.Join(filepath.Dir(runtime.DatabasePath), "persist")
+	for name, kind := range map[string]string{
+		queuefile.MiddlewareName:    queuefile.KindMiddleware,
+		queuefile.WebName:           queuefile.KindWeb,
+		queuefile.WebHighlightsName: queuefile.KindWebHighlights,
+		queuefile.WebhookName:       queuefile.KindWebhook,
+	} {
+		raw, err := os.ReadFile(filepath.Join(persistDir, name))
+		if err != nil {
+			t.Fatalf("queue persistence should create %s: %v", name, err)
+		}
+		if !strings.HasPrefix(string(raw), queuefile.Header(kind)) {
+			t.Fatalf("%s should carry the %s header, got %q", name, kind, raw)
+		}
+	}
+	raw, err := os.ReadFile(filepath.Join(persistDir, queuefile.WebName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "persisted message") {
+		t.Fatalf("the overlay queue should store references, not message bodies: %q", raw)
 	}
 
 	second, err := New(cfg, runtime, logger)
@@ -352,7 +371,61 @@ func TestQueuePersistenceRestoresOverlayHistory(t *testing.T) {
 		t.Fatalf("the restored queue should hold one entry, got %d", stats.History)
 	}
 	if status := second.WebConsumer().Status(); status.Messages != 1 {
-		t.Fatalf("the overlay history should be seeded from the disk queue, got %d", status.Messages)
+		t.Fatalf("the overlay history should be restored from its own references, got %d", status.Messages)
+	}
+}
+
+func TestMiddlewareQueueDoesNotBackfillOverlayHistory(t *testing.T) {
+	dir := t.TempDir()
+	cfg := config.Default()
+	cfg.Middleware.PersistQueue = true
+	cfg.Middleware.PersistQueueFsyncMS = 10
+	runtime := config.Runtime{
+		ConfigPath:   filepath.Join(dir, "config.toml"),
+		ConfigDir:    dir,
+		DataDir:      filepath.Join(dir, "data"),
+		DatabasePath: filepath.Join(dir, "data", "live-rechat.db"),
+	}
+	if err := os.MkdirAll(filepath.Dir(runtime.DatabasePath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	first, err := New(cfg, runtime, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	first.Start(ctx)
+	first.EmitEvent(domain.Event{
+		Platform: domain.PlatformBilibili, Source: "test", Kind: domain.KindMessage,
+		Content: "middleware only", User: domain.User{ID: "u1", Name: "viewer"}, OccurredAt: time.Now(),
+	})
+	deadline := time.Now().Add(2 * time.Second)
+	for first.EngineStats().History != 1 || first.WebConsumer().Status().Messages != 1 {
+		if time.Now().After(deadline) {
+			cancel()
+			first.Stop()
+			t.Fatal("the message never reached the middleware and overlay queues")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancel()
+	first.Stop()
+	if err := os.Remove(filepath.Join(filepath.Dir(runtime.DatabasePath), "persist", queuefile.WebName)); err != nil {
+		t.Fatal(err)
+	}
+
+	second, err := New(cfg, runtime, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Stop()
+	if stats := second.EngineStats(); stats.History != 1 {
+		t.Fatalf("the middleware queue should still restore one message, got %d", stats.History)
+	}
+	if status := second.WebConsumer().Status(); status.Messages != 0 {
+		t.Fatalf("the middleware queue must not backfill overlay history, got %d", status.Messages)
 	}
 }
 

@@ -20,6 +20,7 @@ import (
 	"github.com/ohmykreee/live-rechat/internal/config"
 	"github.com/ohmykreee/live-rechat/internal/domain"
 	"github.com/ohmykreee/live-rechat/internal/matcher"
+	"github.com/ohmykreee/live-rechat/internal/queuefile"
 	"github.com/ohmykreee/live-rechat/internal/version"
 )
 
@@ -28,16 +29,21 @@ import (
 const queueSize = 128
 
 type Consumer struct {
-	mu      sync.RWMutex
-	client  *http.Client
-	rules   []compiledRule
-	enabled bool
-	queue   chan delivery
-	status  Status
-	logger  *slog.Logger
-	ctx     context.Context
-	cancel  context.CancelFunc
-	wg      sync.WaitGroup
+	mu             sync.RWMutex
+	client         *http.Client
+	rules          []compiledRule
+	enabled        bool
+	queue          []delivery
+	inflight       *delivery
+	wake           chan struct{}
+	queueLog       *queuefile.Log
+	queueBytes     int
+	nextDeliveryID uint64
+	status         Status
+	logger         *slog.Logger
+	ctx            context.Context
+	cancel         context.CancelFunc
+	wg             sync.WaitGroup
 }
 
 type compiledRule struct {
@@ -47,10 +53,12 @@ type compiledRule struct {
 }
 
 type delivery struct {
-	ruleID   string
-	ruleName string
-	url      string
-	payload  []byte
+	id          uint64
+	ruleID      string
+	ruleName    string
+	url         string
+	payload     []byte
+	recordBytes int
 }
 
 // Status is shown in the configuration page and diagnostics.
@@ -87,7 +95,7 @@ func New(cfg config.WebhookConfig, logger *slog.Logger) *Consumer {
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &Consumer{
 		logger: logger,
-		queue:  make(chan delivery, queueSize),
+		wake:   make(chan struct{}, 1),
 		ctx:    ctx,
 		cancel: cancel,
 		client: &http.Client{Timeout: timeoutDuration(cfg.TimeoutMS)},
@@ -111,41 +119,58 @@ func (c *Consumer) Apply(cfg config.WebhookConfig) error {
 		return err
 	}
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	c.rules = rules
 	c.enabled = cfg.Enabled
 	c.client = &http.Client{Timeout: timeoutDuration(cfg.TimeoutMS)}
 	c.status.Enabled = cfg.Enabled
 	c.status.Rules = len(rules)
+	if cfg.Enabled {
+		c.signalWakeLocked()
+	}
+	c.mu.Unlock()
 	return nil
 }
 
-// Stop cancels pending deliveries and waits for the worker to exit.
+// Stop cancels pending work, waits for the worker to exit, and flushes and
+// closes the queue log. An in-flight request canceled by shutdown stays in the
+// log for the next start.
 func (c *Consumer) Stop() {
 	c.mu.Lock()
 	c.enabled = false
 	c.status.Enabled = false
 	cancel := c.cancel
 	c.cancel = nil
+	log := c.queueLog
 	c.mu.Unlock()
 	if cancel == nil {
 		return
 	}
 	cancel()
 	c.wg.Wait()
+	if log != nil {
+		if err := log.Close(); err != nil {
+			c.logger.Warn("webhook queue log close failed", "error", err)
+		}
+		c.mu.Lock()
+		if c.queueLog == log {
+			c.queueLog = nil
+		}
+		c.mu.Unlock()
+	}
 }
 
 // QueueCleared drops deliveries that have not started yet. A request already
-// in flight finishes, and later messages keep queueing normally.
+// in flight finishes, and later messages keep queueing normally. The queue log
+// is rewritten empty right away so cleared entries cannot return on restart.
 func (c *Consumer) QueueCleared() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for {
-		select {
-		case <-c.queue:
-		default:
-			return
-		}
+	c.queue = nil
+	c.inflight = nil
+	c.queueBytes = 0
+	if c.queueLog != nil {
+		c.queueLog.Truncate()
+		_ = c.queueLog.Reset(nil)
 	}
 }
 
@@ -209,11 +234,70 @@ func (c *Consumer) Test(ruleID string) error {
 func (c *Consumer) run(ctx context.Context) {
 	defer c.wg.Done()
 	for {
+		d, ok := c.nextDelivery(ctx)
+		if !ok {
+			return
+		}
+		err := c.deliver(d)
+		if err != nil && ctx.Err() != nil {
+			// Shutdown canceled the request. Its record stays in the log so the
+			// next start can retry it.
+			return
+		}
+		c.finishDelivery(d)
+	}
+}
+
+func (c *Consumer) nextDelivery(ctx context.Context) (delivery, bool) {
+	for {
+		c.mu.Lock()
+		if c.enabled && len(c.queue) > 0 {
+			d := c.queue[0]
+			copy(c.queue, c.queue[1:])
+			c.queue[len(c.queue)-1] = delivery{}
+			c.queue = c.queue[:len(c.queue)-1]
+			if len(c.queue) == 0 {
+				c.queue = nil
+			}
+			c.inflight = &d
+			c.mu.Unlock()
+			return d, true
+		}
+		c.mu.Unlock()
 		select {
 		case <-ctx.Done():
-			return
-		case d := <-c.queue:
-			_ = c.deliver(d)
+			return delivery{}, false
+		case <-c.wake:
+		}
+	}
+}
+
+func (c *Consumer) signalWakeLocked() {
+	select {
+	case c.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (c *Consumer) finishDelivery(d delivery) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.inflight == nil || c.inflight.id != d.id {
+		return
+	}
+	c.inflight = nil
+	if c.queueLog != nil {
+		if d.recordBytes > 0 {
+			c.queueBytes -= d.recordBytes
+			if c.queueBytes < 0 {
+				c.queueBytes = 0
+			}
+		}
+		line, err := encodeWebhookDoneRecord(d.id)
+		if err != nil {
+			c.logger.Warn("webhook queue record encode failed", "id", d.id, "error", err)
+		} else {
+			c.queueLog.Append(line)
 		}
 	}
 }
@@ -229,15 +313,28 @@ func (c *Consumer) enqueue(rule compiledRule, message domain.Message) {
 		c.mu.Unlock()
 		return
 	}
-	select {
-	case c.queue <- delivery{ruleID: rule.ID, ruleName: rule.Name, url: rule.url, payload: body}:
-	default:
+	if len(c.queue) >= queueSize {
 		c.status.Dropped++
 		c.status.LastError = "push queue is full, message not sent"
 		c.mu.Unlock()
 		c.logger.Warn("webhook queue full", "rule", rule.Name)
 		return
 	}
+	id := c.nextDeliveryID + 1
+	d := delivery{id: id, ruleID: rule.ID, ruleName: rule.Name, url: rule.url, payload: body}
+	if c.queueLog != nil {
+		line, err := encodeWebhookAddRecord(d)
+		if err != nil {
+			c.logger.Warn("webhook queue record encode failed", "id", id, "error", err)
+		} else {
+			d.recordBytes = len(line)
+			c.queueBytes += len(line)
+			c.queueLog.Append(line)
+		}
+	}
+	c.nextDeliveryID = id
+	c.queue = append(c.queue, d)
+	c.signalWakeLocked()
 	c.mu.Unlock()
 }
 

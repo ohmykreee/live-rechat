@@ -187,14 +187,14 @@ Changing the listen address, port, HTTPS, certificate, trusted reverse proxy or 
 
 ### Message queue persistence
 
-The overlay fills its history from the recent messages kept in memory. With persistence on, those matched messages are also written to `persist/` next to the database, so after a crash or restart the overlay still shows recent messages instead of an empty screen.
+The overlay fills its history from the recent messages kept in memory. With persistence on, the program keeps the middleware messages, the overlay's visible-history references, highlighted messages and pending webhook deliveries separately under `persist/` next to the database, so after a crash or restart the overlay still shows recent messages and highlights while pending webhook pushes continue.
 
 There is no switch for this on the Settings page. Either option enables it:
 
 - Add `persist_queue = true` under `[middleware]` in `config.toml`, save and restart.
 - Start with `--persist-queue`, or set `LIVE_RECHAT_PERSIST_QUEUE=true`. Precedence is the same as for other settings: command line > environment > configuration file.
 
-The persisted file keeps only the number of messages set under "Message styles → Message processing → Messages to keep" and does not grow without bound. `persist_queue_fsync_ms` caps how long a received message may stay unflushed, 1000 ms by default; a larger value writes less often but can lose more on a crash, and 0 leaves the schedule to the operating system. A normal exit loses nothing; a crash loses at most about one second of messages. Restored messages are only displayed and never trigger VRChat interactions or webhook pushes again.
+Each log keeps only its own queue: the middleware queue follows "Messages to keep", the overlay history follows its display filter and message limit, highlights follow the highlight history limit, and the webhook log keeps only unfinished deliveries; none grows without bound. `persist_queue_fsync_ms` caps how long a record may stay unflushed, 1000 ms by default; a larger value writes less often but can lose more on a crash, and 0 leaves the schedule to the operating system. A normal exit flushes the logs and keeps pending deliveries; a crash loses at most about one second of records. Restored messages are only displayed and never trigger VRChat interactions or webhook pushes again. Restored pending webhook deliveries are sent again; receivers can deduplicate with the message ID and rule ID.
 
 The "Clear all message queues" button under "Message styles → Message handling" clears both the memory and the disk copy right away, empties the overlay, drops pending webhook pushes and Coyote operations, and clears the online list and platform viewer counts at the top. Requests already in flight are not interrupted. It asks for no confirmation, and new messages keep arriving.
 

@@ -354,26 +354,6 @@ func TestOverlayConfigCarriesLanguage(t *testing.T) {
 	}
 }
 
-func TestQueueSeededAppliesFiltersAndLimit(t *testing.T) {
-	consumer := New(config.WebConfig{
-		Enabled:     true,
-		MaxMessages: 2,
-		Filters:     map[string]map[string]bool{"bilibili": {"gift": false}},
-	}, testLogger())
-	consumer.QueueSeeded([]domain.Message{
-		giftMessage("g1", 1),
-		{ID: "m1", Platform: "bilibili", Kind: domain.KindMessage},
-		{ID: "m2", Platform: "kuaishou", Kind: domain.KindMessage},
-		{ID: "m3", Platform: "bilibili", Kind: domain.KindMessage},
-	})
-	if len(consumer.history) != 2 {
-		t.Fatalf("seeded history should keep the newest entries within the limit, got %d", len(consumer.history))
-	}
-	if consumer.history[0].ID != "m2" || consumer.history[1].ID != "m3" {
-		t.Fatalf("unexpected seeded history: %s, %s", consumer.history[0].ID, consumer.history[1].ID)
-	}
-}
-
 func TestQueueClearedResetsConnectedOverlay(t *testing.T) {
 	consumer := New(config.WebConfig{
 		Enabled: true, MaxMessages: 10,

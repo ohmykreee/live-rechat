@@ -74,6 +74,7 @@ internal/source/twitch/       Twitch：EventSub、IRC
 internal/source/demo/         仅调试用演示输入
 internal/pipeline/            排序、消息样式、历史
 internal/store/               消息样式与礼物目录持久化
+internal/queuefile/           队列追加日志：头部类型、缓冲刷盘与压缩
 internal/consumer/web/        网页弹幕消费层、在场名单与 /overlay/ws
 internal/consumer/osc/        VRChat 角色参数触发
 internal/consumer/dglab/      郊狼控制：/dglab 局域网 V4 端点与设备操作
