@@ -473,11 +473,15 @@ func reverseOccurred(raw string) time.Time {
 }
 
 func normalizeThumbnailURL(raw string) string {
-	raw = strings.TrimSpace(raw)
-	if strings.HasPrefix(raw, "//") {
-		return "https:" + raw
+	value := strings.TrimSpace(raw)
+	switch {
+	case strings.HasPrefix(strings.ToLower(value), "http://"):
+		return "https://" + value[len("http://"):]
+	case strings.HasPrefix(value, "//"):
+		return "https:" + value
+	default:
+		return value
 	}
-	return raw
 }
 
 func joinRoleLabel(current, addition string) string {

@@ -181,6 +181,8 @@
 7. 解析 `textMessageEvent`、`superChatEvent`、`superStickerEvent`、`newSponsorEvent`、`memberMilestoneChatEvent`、`membershipGiftingEvent`、`giftMembershipReceivedEvent`、`giftEvent`；`tombstone`、`userBannedEvent`、投票和仅会员模式切换不生成消息。
 8. `amountMicros` 是字符串微单位，折算为货币金额；`tier`、`memberMonth` 是数字。`publishedAt` 作为事件时间。
 
+[`authorDetails.profileImageUrl`](https://developers.google.com/youtube/v3/docs/liveChatMessages#resource) 是官方文档提供的头像字段，所有消息类型共用；输入层把 `http://` 和 `//` 地址规范为 `https://`。
+
 ### 网页方式（`method = "web"`）
 
 1. 只接受视频 ID 或视频地址；频道地址需要改用官方方式。
@@ -189,6 +191,8 @@
 4. 从响应的 `continuationContents.liveChatContinuation` 读取 `continuations[0]`，按 `invalidationContinuationData`、`timedContinuationData`、`reloadContinuationData`、`liveChatReplayContinuationData` 的顺序取下一个 continuation 和 `timeoutMs`；`playerSeekContinuationData`、空响应和 `responseContext.errors` 都视为结束或失败。
 5. 解析 `liveChatTextMessageRenderer`、`liveChatPaidMessageRenderer`、`liveChatPaidStickerRenderer`、`liveChatLegacyPaidMessageRenderer`、`liveChatMembershipItemRenderer`；送礼和观众互动类渲染器在本项目中不生成消息。
 6. 不需要登录或 Cookie，也不消耗 Data API 额度；接口和渲染器属于网页客户端内部结构，可能随时变化。
+
+头像来自渲染器的 `authorPhoto.thumbnails`；有多张时取第二张，只有一张时取第一张，并规范为 `https://`。
 
 ## Twitch
 
@@ -202,13 +206,14 @@
 4. 读取 `session_keepalive` 时刷新读超时；`session_reconnect` 先连接新地址并等到 welcome，再关闭旧连接，订阅随 session 保留；`revocation` 记录警告。
 5. 通知按 `subscription.type` 解析。`channel.chat.message` 的 `cheer.bits` 或 cheermote 片段大于 0 时按 Bits 礼物处理，否则按普通弹幕；`channel.chat.notification` 的 `sub`、`resub`、`sub_gift`、`community_sub_gift`、`raid`、`announcement` 映射为身份、互动或公告。按 `message_id` 去重，因为 Twitch 至少投递一次。
 6. Twitch 的这两种方式都不提供在线人数；不要为了界面完整伪造。
+7. `channel.chat.message` 和 `channel.chat.notification` 的推送不包含头像；头像只存在于 Helix [`GET /users`](https://dev.twitch.tv/docs/api/reference/#get-users) 的 `profile_image_url`，消息路径不逐个查询用户资料，`User.Avatar` 保持为空。
 
 ### IRC（`method = "irc"`）
 
 1. TLS 连接 `irc.chat.twitch.tv:6697`，依次发送 `PASS oauth:<token>`、`NICK <login>`、`CAP REQ :twitch.tv/tags twitch.tv/commands`、`JOIN #<channel>`；`login` 来自令牌校验。遵守服务器主动发送的 `PING`，原样回复 `PONG`；收到 `RECONNECT` 时断开重连。
 2. 按 IRCv3 解析标签：值中的 `\s`、`\:`、`\\`、`\r`、`\n` 在拆分后还原。单次读取可能包含多行，按 CRLF 分行。
 3. `PRIVMSG` 带 `bits` 标签时按 Bits 礼物处理，否则按普通弹幕。`USERNOTICE` 的 `msg-id` 为 `sub`、`resub`、`subgift`、`submysterygift`、`giftpaidupgrade`、`raid`、`announcement` 时映射为对应事件；其余类型忽略。`CLEARCHAT`、`CLEARMSG`、`ROOMSTATE` 当前不生成事件。
-4. 用户身份取 `user-id`、`display-name` 和 `badges` / `badge-info`；时间取 `tmi-sent-ts`。IRC 不提供频道点数、关注和在线人数。
+4. 用户身份取 `user-id`、`display-name` 和 `badges` / `badge-info`；时间取 `tmi-sent-ts`。IRC 不提供头像、频道点数、关注和在线人数，也不额外查询用户资料。
 
 ## 礼物目录
 
@@ -222,4 +227,4 @@
 
 ## 测试边界
 
-`go test ./...` 覆盖协议帧、压缩、解析器、WBI 参数、YouTube continuation/渲染器、Twitch IRC/EventSub 事件和礼物目录解析等离线逻辑。真实直播间、官方身份码、快手登录、YouTube 配额与 Twitch 令牌需要可用账号或房间，只能手工联调；哔哩哔哩直连可用 `-tags bilibili_liveprobe` 的联调探针抓真实命令和事件，见 [`build-test.md`](build-test.md)。测试和提交中不得出现账号 Cookie、身份码、签名服务凭据或私密直播间地址。
+`go test ./...` 覆盖协议帧、压缩、解析器、WBI 参数、YouTube continuation/渲染器、Twitch IRC/EventSub 事件和礼物目录解析等离线逻辑。真实直播间、官方身份码、快手登录、YouTube 配额与 Twitch 令牌需要可用账号或房间，只能手工联调；哔哩哔哩直连可用 `-tags bilibili_liveprobe` 的联调探针抓真实命令和事件，YouTube 网页方式可用 `-tags youtube_liveprobe` 的探针抓真实聊天和头像，见 [`build-test.md`](build-test.md)。测试和提交中不得出现账号 Cookie、身份码、签名服务凭据或私密直播间地址。

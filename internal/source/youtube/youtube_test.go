@@ -92,7 +92,7 @@ func TestOfficialTextMessage(t *testing.T) {
 	raw := `{
 		"id": "msg-1",
 		"snippet": {"type": "textMessageEvent", "publishedAt": "2026-12-05T12:00:00.000Z", "textMessageDetails": {"messageText": "hello"}},
-		"authorDetails": {"channelId": "UC123", "displayName": "Viewer", "profileImageUrl": "https://example.com/a.png", "isChatModerator": true}
+		"authorDetails": {"channelId": "UC123", "displayName": "Viewer", "profileImageUrl": "http://example.com/a.png", "isChatModerator": true}
 	}`
 	var message liveChatMessage
 	if err := json.Unmarshal([]byte(raw), &message); err != nil {
@@ -106,6 +106,9 @@ func TestOfficialTextMessage(t *testing.T) {
 	if event.Kind != domain.KindMessage || event.Content != "hello" || event.User.Name != "Viewer" || event.User.RoleLabel != "房管" {
 		t.Fatalf("unexpected event: %+v", event)
 	}
+	if event.User.Avatar != "https://example.com/a.png" {
+		t.Fatalf("unexpected avatar %q", event.User.Avatar)
+	}
 }
 
 func TestOfficialSuperChat(t *testing.T) {
@@ -116,7 +119,7 @@ func TestOfficialSuperChat(t *testing.T) {
 			"publishedAt": "2026-12-05T12:00:00.000Z",
 			"superChatDetails": {"amountMicros": "1750000", "currency": "USD", "amountDisplayString": "$1.75", "userComment": "nice", "tier": 1}
 		},
-		"authorDetails": {"channelId": "UC456", "displayName": "Supporter"}
+		"authorDetails": {"channelId": "UC456", "displayName": "Supporter", "profileImageUrl": "https://example.com/supporter.png"}
 	}`
 	var message liveChatMessage
 	if err := json.Unmarshal([]byte(raw), &message); err != nil {
@@ -132,6 +135,9 @@ func TestOfficialSuperChat(t *testing.T) {
 	}
 	if event.SourceID != "super_chat" {
 		t.Fatalf("source id = %q", event.SourceID)
+	}
+	if event.User.Avatar != "https://example.com/supporter.png" {
+		t.Fatalf("unexpected avatar %q", event.User.Avatar)
 	}
 }
 
@@ -190,6 +196,7 @@ func TestReverseTextAndMembership(t *testing.T) {
 		"liveChatTextMessageRenderer": json.RawMessage(`{
 			"id": "c-2", "timestampUsec": "1796515200000000",
 			"authorName": {"simpleText": "Viewer"}, "authorExternalChannelId": "UC1",
+			"authorPhoto": {"thumbnails": [{"url": "//a"}, {"url": "//b"}]},
 			"message": {"runs": [{"text": "hi "}, {"emoji": {"shortcuts": ["Kappa"]}}]}
 		}`),
 	}
@@ -197,16 +204,23 @@ func TestReverseTextAndMembership(t *testing.T) {
 	if len(events) != 1 || events[0].Content != "hi Kappa" {
 		t.Fatalf("unexpected text events: %+v", events)
 	}
+	if events[0].User.Avatar != "https://b" {
+		t.Fatalf("unexpected text avatar %q", events[0].User.Avatar)
+	}
 	member := map[string]json.RawMessage{
 		"liveChatMembershipItemRenderer": json.RawMessage(`{
 			"id": "c-3", "timestampUsec": "1796515200000000",
 			"authorName": {"simpleText": "Member"}, "authorExternalChannelId": "UC2",
+			"authorPhoto": {"thumbnails": [{"url": "http://example.com/member.png"}]},
 			"headerSubtext": {"runs": [{"text": "Welcome New Member!"}]}
 		}`),
 	}
 	events = reverseItemEvents(member)
 	if len(events) != 1 || events[0].Kind != domain.KindMembership {
 		t.Fatalf("unexpected membership events: %+v", events)
+	}
+	if events[0].User.Avatar != "https://example.com/member.png" {
+		t.Fatalf("unexpected membership avatar %q", events[0].User.Avatar)
 	}
 }
 

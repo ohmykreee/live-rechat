@@ -418,7 +418,7 @@ func officialEvents(item liveChatMessage) []domain.Event {
 	user := domain.User{
 		ID:        author.ChannelID,
 		Name:      strings.TrimSpace(author.DisplayName),
-		Avatar:    author.ProfileImageURL,
+		Avatar:    normalizeThumbnailURL(author.ProfileImageURL),
 		RoleLabel: authorRoleLabel(author.IsChatOwner, author.IsChatModerator, author.IsChatSponsor, author.IsVerified),
 	}
 	occurred := item.Snippet.PublishedAt

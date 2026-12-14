@@ -32,6 +32,9 @@ type messageFragment struct {
 	} `json:"mention"`
 }
 
+// EventSub chat payloads and IRC tags carry no avatar. Twitch exposes profile
+// images only through the separate Helix users endpoint, which these input
+// methods do not query, so User.Avatar stays empty.
 type chatEvent struct {
 	BroadcasterUserID    string           `json:"broadcaster_user_id"`
 	BroadcasterUserLogin string           `json:"broadcaster_user_login"`

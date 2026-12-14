@@ -111,6 +111,19 @@ go test -tags bilibili_liveprobe ./internal/source/bilibili -run TestLiveProbeEv
 
 `BILI_ROOM` 和 `BILI_COOKIE` 可以直接覆盖配置里的值。Cookie 只从环境变量或配置文件读取，不写进测试文件，也不打印。
 
+### YouTube 直连联调探针
+
+`internal/source/youtube/live_probe_test.go` 带 `youtube_liveprobe` 构建标签，常规测试与正式构建都不会编译它。它走网页方式（`Source.Run`），打印每条 `domain.Event` 及其头像，用来确认真实的聊天渲染器是否被解析。
+
+```powershell
+$env:YT_VIDEO = "<正在直播的视频 ID>"
+$env:YT_DURATION = "30s"        # 默认 45s
+go test -tags youtube_liveprobe ./internal/source/youtube -run TestLiveProbeWeb -v
+```
+
+- 只需要视频 ID 或视频地址，不需要 API 密钥或 Cookie；只读取消息，不发送内容。
+- 直播必须开启聊天；已结束、聊天关闭或仅会员可读时会返回结束或失败提示。
+
 ### AcFun 直连联调探针
 
 `internal/source/acfun/live_probe_test.go` 带 `acfun_liveprobe` 构建标签，常规测试与正式构建都不会编译它。它走正式输入层（`Source.Run`），统计一段时间内实际收到的事件家族，并列出没有出现的事件类型，用来确认某个信号是否真的能解析成事件。
