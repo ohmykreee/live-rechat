@@ -1230,6 +1230,9 @@ func (c Config) Validate() error {
 	if c.Consumers.Web.MaxMessages < 1 || c.Consumers.Web.MaxMessages > maxMessagesMax {
 		problems = append(problems, fmt.Sprintf("max_messages must be between 1 and %d", maxMessagesMax))
 	}
+	if c.Consumers.Web.MaxMessages > c.Middleware.HistorySize {
+		problems = append(problems, fmt.Sprintf("max_messages must not exceed history_size (%d)", c.Middleware.HistorySize))
+	}
 	if c.Consumers.Web.PresentTTLSeconds < 1 || c.Consumers.Web.PresentTTLSeconds > presenceTTLSecondsMax {
 		problems = append(problems, fmt.Sprintf("present_ttl_seconds must be between 1 and %d", presenceTTLSecondsMax))
 	}

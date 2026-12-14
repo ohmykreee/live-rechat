@@ -174,6 +174,10 @@ func TestValidation(t *testing.T) {
 		{"history size too small", func(c *Config) { c.Middleware.HistorySize = 0 }, "history_size"},
 		{"history size too large", func(c *Config) { c.Middleware.HistorySize = historySizeMax + 1 }, "history_size"},
 		{"overlay max messages too large", func(c *Config) { c.Consumers.Web.MaxMessages = maxMessagesMax + 1 }, "max_messages"},
+		{"overlay max messages exceed history size", func(c *Config) {
+			c.Middleware.HistorySize = 10
+			c.Consumers.Web.MaxMessages = 11
+		}, "max_messages must not exceed history_size"},
 		{"present ttl too large", func(c *Config) { c.Consumers.Web.PresentTTLSeconds = presenceTTLSecondsMax + 1 }, "present_ttl_seconds"},
 		{"present limit too large", func(c *Config) { c.Consumers.Web.PresentLimit = presentLimitMax + 1 }, "present_limit"},
 		{"font size too large", func(c *Config) { c.Consumers.Web.FontSize = fontSizeMax + 1 }, "font_size"},
@@ -241,6 +245,15 @@ func TestNumericSettingBoundsAreAccepted(t *testing.T) {
 	}
 	if time.Duration(cfg.Sources.Demo.IntervalSeconds)*time.Second <= 0 {
 		t.Fatal("demo interval overflows time.Duration at its upper bound")
+	}
+}
+
+func TestOverlayMaxMessagesMayEqualHistorySize(t *testing.T) {
+	cfg := Default()
+	cfg.Middleware.HistorySize = 10
+	cfg.Consumers.Web.MaxMessages = 10
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("message limit equal to history size should be accepted: %v", err)
 	}
 }
 

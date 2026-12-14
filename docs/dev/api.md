@@ -131,7 +131,7 @@
 | `font_size` | 弹幕文字大小（px） |
 | `animation` | 是否启用消息进入动画 |
 | `compact` | 紧凑排版 |
-| `max_messages` | 弹幕流保留的最大条数 |
+| `max_messages` | 弹幕流保留的最大条数，不能大于 `middleware.history_size` |
 | `highlight_enabled` | 右侧醒目区是否开启；没有启用规则时也为 false |
 | `highlight_history` | 醒目区保留条数 |
 | `css_override` | 已清洗的 CSS 文本；空字符串表示关闭覆写 |

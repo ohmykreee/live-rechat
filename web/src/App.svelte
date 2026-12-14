@@ -229,6 +229,10 @@
       notify('error', t('consumers.web.cssOverrideTooLong'));
       return;
     }
+    if (config.consumers.web.max_messages > config.middleware.history_size) {
+      notify('error', t('consumers.web.maxMessagesTooHigh', { limit: config.middleware.history_size }));
+      return;
+    }
     saving = true;
     restartRequired = [];
     try {

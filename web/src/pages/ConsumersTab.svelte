@@ -153,6 +153,11 @@
   });
   const webhookStatus = $derived(liveState?.webhook);
   const cssOverrideActive = $derived((config.consumers.web.css_override ?? '').trim().length > 0);
+  const maxMessagesError = $derived(
+    config.consumers.web.max_messages > config.middleware.history_size
+      ? t('consumers.web.maxMessagesTooHigh', { limit: config.middleware.history_size })
+      : ''
+  );
 
   function nextRuleID(): string {
     const suffix = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID().slice(0, 8) : String(Date.now());
@@ -1309,13 +1314,18 @@
                     min="1"
                     max="1000"
                     step="1"
+                    aria-invalid={maxMessagesError !== ''}
                     bind:value={config.consumers.web.max_messages}
                     onblur={() => {
                       const value = config.consumers.web.max_messages;
                       if (Number.isFinite(value)) config.consumers.web.max_messages = Math.trunc(value);
                     }}
                   />
-                  <p class="text-xs text-muted-foreground">{t('consumers.web.maxMessagesHint')}</p>
+                  {#if maxMessagesError}
+                    <p class="text-xs text-destructive">{maxMessagesError}</p>
+                  {:else}
+                    <p class="text-xs text-muted-foreground">{t('consumers.web.maxMessagesHint')}</p>
+                  {/if}
                 </div>
                 <div class="space-y-2">
                   <Label for="web-font">{t('consumers.web.fontSize')}</Label>
