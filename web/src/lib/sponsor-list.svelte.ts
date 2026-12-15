@@ -92,18 +92,42 @@ export function loadSponsors(): Promise<void> {
   sponsorState.loading = true;
   sponsorState.failed = false;
   pending = (async () => {
-    try {
-      const primary = await fetchSponsorTiers(sponsorSources[0]);
-      const fallback = await fetchSponsorTiers(sponsorSources[1]);
+    let primary: SponsorTiers | null = null;
+    let fallback: SponsorTiers | null = null;
+    let primarySettled = false;
+    let fallbackSettled = false;
+
+    const apply = (): void => {
       if (!primary && !fallback) {
-        sponsorState.sponsors = null;
-        sponsorState.failed = true;
-      } else {
-        sponsorState.sponsors = mergeSponsorTiers(primary, fallback);
+        if (primarySettled && fallbackSettled) {
+          sponsorState.sponsors = null;
+          sponsorState.failed = true;
+          sponsorState.loading = false;
+        }
+        return;
       }
+      sponsorState.sponsors = mergeSponsorTiers(primary, fallback);
+      sponsorState.failed = false;
+      sponsorState.loading = false;
+    };
+
+    try {
+      const primaryRequest = fetchSponsorTiers(sponsorSources[0]).then((result) => {
+        primary = result;
+        primarySettled = true;
+        if (result || fallbackSettled) apply();
+      });
+      const fallbackRequest = fetchSponsorTiers(sponsorSources[1]).then((result) => {
+        fallback = result;
+        fallbackSettled = true;
+        if (primarySettled) apply();
+      });
+      await Promise.all([primaryRequest, fallbackRequest]);
+      apply();
     } catch {
-      sponsorState.sponsors = null;
-      sponsorState.failed = true;
+      if (!sponsorState.sponsors) {
+        sponsorState.failed = true;
+      }
     } finally {
       sponsorState.loading = false;
       pending = null;
