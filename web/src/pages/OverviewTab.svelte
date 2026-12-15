@@ -19,9 +19,8 @@
   import Webhook from '@lucide/svelte/icons/webhook';
   import Zap from '@lucide/svelte/icons/zap';
   import { api } from '$lib/api';
-  import { sortByInitial } from '$lib/name-sort';
   import { t } from '$lib/i18n';
-  import { sponsorSources } from '$lib/project';
+  import { ensureSponsors, loadSponsors, sponsorState, type Sponsor } from '$lib/sponsor-list.svelte';
   import type { AppConfig, Kind, SourceStatus, StateResponse } from '$lib/types';
   import { KINDS, PLATFORMS } from '$lib/types';
   import { initials, shortTime } from '$lib/utils';
@@ -37,9 +36,6 @@
   };
 
   let { config, liveState, mappingsRevision }: Props = $props();
-
-  type Sponsor = { name: string; avatar: string; description: string; url: string };
-  type SponsorTiers = { diamond: Sponsor[]; platinum: Sponsor[]; gold: Sponsor[] };
 
   const TIERS = [
     {
@@ -78,9 +74,6 @@
   let kindCounts = $state<Record<string, number>>({});
   let stylesLoading = $state(true);
   let stylesFailed = $state(false);
-  let sponsors = $state<SponsorTiers | null>(null);
-  let sponsorLoading = $state(true);
-  let sponsorFailed = $state(false);
 
   const platformRows = $derived(
     PLATFORMS.map((platform) => ({
@@ -93,7 +86,9 @@
   const dglabEnabled = $derived(liveState?.dglab.enabled ?? config.consumers.dglab.enabled);
   const webhookEnabled = $derived(liveState?.webhook.enabled ?? config.consumers.webhook.enabled);
   const sponsorCount = $derived(
-    sponsors ? sponsors.diamond.length + sponsors.platinum.length + sponsors.gold.length : 0
+    sponsorState.sponsors
+      ? sponsorState.sponsors.diamond.length + sponsorState.sponsors.platinum.length + sponsorState.sponsors.gold.length
+      : 0
   );
 
   function methodLabel(source: SourceStatus): string {
@@ -114,74 +109,6 @@
     return Number.isFinite(year) && year > 2000;
   }
 
-  function normalizeSponsors(value: unknown): Sponsor[] {
-    if (!Array.isArray(value)) return [];
-    const out: Sponsor[] = [];
-    for (const item of value) {
-      if (!item || typeof item !== 'object') continue;
-      const record = item as Record<string, unknown>;
-      const name = typeof record.name === 'string' ? record.name.trim() : '';
-      if (!name) continue;
-      out.push({
-        name,
-        avatar: typeof record.avatar === 'string' ? record.avatar.trim() : '',
-        description: typeof record.description === 'string' ? record.description.trim() : '',
-        url: normalizeSponsorURL(record.url)
-      });
-    }
-    return out;
-  }
-
-  async function fetchSponsorTiers(url: string): Promise<SponsorTiers | null> {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 8000);
-    try {
-      const response = await fetch(url, {
-        cache: 'no-store',
-        referrerPolicy: 'no-referrer',
-        signal: controller.signal
-      });
-      if (!response.ok) return null;
-      const payload: unknown = await response.json();
-      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
-      const record = payload as Record<string, unknown>;
-      return {
-        diamond: normalizeSponsors(record.diamond),
-        platinum: normalizeSponsors(record.platinum),
-        gold: normalizeSponsors(record.gold)
-      };
-    } catch {
-      return null;
-    } finally {
-      window.clearTimeout(timer);
-    }
-  }
-
-  function mergeSponsorTiers(primary: SponsorTiers | null, fallback: SponsorTiers | null): SponsorTiers {
-    const sortByName = (list: Sponsor[]) => sortByInitial(list, (sponsor) => sponsor.name);
-    const mergeTier = (first: Sponsor[], second: Sponsor[]): Sponsor[] => {
-      const seen = new Set<string>();
-      const merged: Sponsor[] = [];
-      for (const sponsor of [...(first ?? []), ...(second ?? [])]) {
-        if (seen.has(sponsor.name)) continue;
-        seen.add(sponsor.name);
-        merged.push(sponsor);
-      }
-      return sortByName(merged);
-    };
-    return {
-      diamond: mergeTier(primary?.diamond ?? [], fallback?.diamond ?? []),
-      platinum: mergeTier(primary?.platinum ?? [], fallback?.platinum ?? []),
-      gold: mergeTier(primary?.gold ?? [], fallback?.gold ?? [])
-    };
-  }
-
-  function normalizeSponsorURL(value: unknown): string {
-    if (typeof value !== 'string') return '';
-    const trimmed = value.trim();
-    return /^https?:\/\//i.test(trimmed) ? trimmed : '';
-  }
-
   async function loadKindCounts(): Promise<void> {
     stylesLoading = true;
     stylesFailed = false;
@@ -195,20 +122,6 @@
     }
   }
 
-  async function loadSponsors(): Promise<void> {
-    sponsorLoading = true;
-    sponsorFailed = false;
-    const primary = await fetchSponsorTiers(sponsorSources[0]);
-    const fallback = await fetchSponsorTiers(sponsorSources[1]);
-    if (!primary && !fallback) {
-      sponsors = null;
-      sponsorFailed = true;
-    } else {
-      sponsors = mergeSponsorTiers(primary, fallback);
-    }
-    sponsorLoading = false;
-  }
-
   let loadedRevision = -1;
   $effect(() => {
     const revision = mappingsRevision;
@@ -218,7 +131,7 @@
   });
 
   onMount(() => {
-    void loadSponsors();
+    ensureSponsors();
   });
 </script>
 
@@ -371,12 +284,12 @@
       <CardDescription>{t('overview.sponsorDescription')}</CardDescription>
     </CardHeader>
     <CardContent>
-      {#if sponsorLoading}
+      {#if sponsorState.loading || (!sponsorState.attempted && !sponsorState.sponsors)}
         <div class="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
           <LoaderCircle class="size-4 animate-spin" />
           {t('overview.sponsorLoading')}
         </div>
-      {:else if sponsorFailed}
+      {:else if sponsorState.failed}
         <div class="rounded-lg border border-dashed px-4 py-8 text-center">
           <CircleAlert class="mx-auto size-5 text-destructive" />
           <p class="mt-2 text-sm text-muted-foreground">{t('overview.sponsorFailed')}</p>
@@ -392,7 +305,7 @@
       {:else}
         <div class="space-y-4">
           {#each TIERS as tier (tier.key)}
-            {@const list = sponsors?.[tier.key] ?? []}
+            {@const list = sponsorState.sponsors?.[tier.key] ?? []}
             {#if list.length > 0}
               {@const TierIcon = tier.icon}
               <section class="space-y-3 rounded-lg border p-4">
