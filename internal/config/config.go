@@ -556,19 +556,21 @@ func Load(overrides Overrides) (Config, Runtime, error) {
 
 	cfg := Default()
 	created := false
+	var languageSnapshot *Config
 	if _, statErr := os.Stat(configPath); statErr == nil {
 		if meta, err := toml.DecodeFile(configPath, &cfg); err != nil {
 			return Config{}, rt, fmt.Errorf("cannot read config file %s: %w", configPath, err)
 		} else if err := unknownKeysError(configPath, meta); err != nil {
 			return Config{}, rt, err
 		}
-		// Persist the detected or canonical language once, before env and CLI
-		// overrides are applied, so those values are never pinned to the file.
-		// A read-only config keeps the resolved language in memory for this run.
+		// Resolve the language in memory and keep a snapshot taken before env
+		// and CLI overrides. The snapshot is written back only after validation
+		// succeeds, so a rejected configuration is never rewritten.
 		previousLanguage := cfg.App.Language
 		cfg.ResolveLanguage()
 		if cfg.App.Language != previousLanguage {
-			_ = Save(configPath, cfg)
+			snapshot := cloneConfig(cfg)
+			languageSnapshot = &snapshot
 		}
 	} else if errors.Is(statErr, os.ErrNotExist) {
 		created = true
@@ -627,7 +629,48 @@ func Load(overrides Overrides) (Config, Runtime, error) {
 	if err := cfg.Validate(); err != nil {
 		return Config{}, rt, err
 	}
+	// Persist the detected or canonical language once from the pre-override
+	// snapshot, so startup overrides are never pinned to the file. A read-only
+	// config keeps the resolved language in memory for this run.
+	if languageSnapshot != nil {
+		_ = Save(configPath, *languageSnapshot)
+	}
 	return cfg, rt, nil
+}
+
+// cloneConfig deep-copies the collection fields so a snapshot taken before
+// normalization keeps the values that were decoded from the file.
+func cloneConfig(cfg Config) Config {
+	out := cfg
+	if cfg.Consumers.Web.Filters != nil {
+		out.Consumers.Web.Filters = make(map[string]map[string]bool, len(cfg.Consumers.Web.Filters))
+		for platform, kinds := range cfg.Consumers.Web.Filters {
+			copied := make(map[string]bool, len(kinds))
+			for kind, enabled := range kinds {
+				copied[kind] = enabled
+			}
+			out.Consumers.Web.Filters[platform] = copied
+		}
+	}
+	out.Consumers.Web.Highlight.Rules = slices.Clone(cfg.Consumers.Web.Highlight.Rules)
+	for i := range out.Consumers.Web.Highlight.Rules {
+		out.Consumers.Web.Highlight.Rules[i].Platforms = slices.Clone(cfg.Consumers.Web.Highlight.Rules[i].Platforms)
+	}
+	out.Consumers.OSC.Rules = slices.Clone(cfg.Consumers.OSC.Rules)
+	for i := range out.Consumers.OSC.Rules {
+		out.Consumers.OSC.Rules[i].Platforms = slices.Clone(cfg.Consumers.OSC.Rules[i].Platforms)
+	}
+	out.Consumers.Webhook.Rules = slices.Clone(cfg.Consumers.Webhook.Rules)
+	for i := range out.Consumers.Webhook.Rules {
+		out.Consumers.Webhook.Rules[i].Platforms = slices.Clone(cfg.Consumers.Webhook.Rules[i].Platforms)
+	}
+	out.Consumers.DGLab.CustomWaveforms = slices.Clone(cfg.Consumers.DGLab.CustomWaveforms)
+	out.Consumers.DGLab.Rules = slices.Clone(cfg.Consumers.DGLab.Rules)
+	for i := range out.Consumers.DGLab.Rules {
+		out.Consumers.DGLab.Rules[i].Platforms = slices.Clone(cfg.Consumers.DGLab.Rules[i].Platforms)
+		out.Consumers.DGLab.Rules[i].DeviceSlots = slices.Clone(cfg.Consumers.DGLab.Rules[i].DeviceSlots)
+	}
+	return out
 }
 
 // PreviewLanguage returns the language configured for --help without creating
@@ -875,6 +918,9 @@ func (c *Config) ResolveLanguage() {
 	}
 }
 
+// normalize fills semantic defaults for empty fields. Numeric settings are
+// already populated from Default before decoding, so explicit out-of-range
+// values are left for Validate to report instead of being silently replaced.
 func normalize(cfg *Config) {
 	if cfg.SchemaVersion <= 0 {
 		cfg.SchemaVersion = 1
@@ -897,14 +943,8 @@ func normalize(cfg *Config) {
 	if cfg.App.LogOutput == "" {
 		cfg.App.LogOutput = "file"
 	}
-	if cfg.App.LogMaxMB <= 0 {
-		cfg.App.LogMaxMB = 20
-	}
 	if cfg.Server.Host == "" {
 		cfg.Server.Host = "127.0.0.1"
-	}
-	if cfg.Server.Port == 0 {
-		cfg.Server.Port = DefaultPort
 	}
 	if cfg.Sources.Bilibili.Method == "" {
 		cfg.Sources.Bilibili.Method = "web"
@@ -932,15 +972,6 @@ func normalize(cfg *Config) {
 	}
 	cfg.Sources.YouTube.Target = strings.TrimSpace(cfg.Sources.YouTube.Target)
 	cfg.Sources.YouTube.APIKey = strings.TrimSpace(cfg.Sources.YouTube.APIKey)
-	if cfg.Sources.YouTube.PollIntervalMS <= 0 {
-		cfg.Sources.YouTube.PollIntervalMS = 5000
-	}
-	if cfg.Sources.YouTube.PollIntervalMS < 1000 {
-		cfg.Sources.YouTube.PollIntervalMS = 1000
-	}
-	if cfg.Sources.YouTube.PollIntervalMS > 60000 {
-		cfg.Sources.YouTube.PollIntervalMS = 60000
-	}
 	if cfg.Sources.Twitch.Method == "" {
 		cfg.Sources.Twitch.Method = "eventsub"
 	}
@@ -949,33 +980,6 @@ func normalize(cfg *Config) {
 	cfg.Sources.Twitch.ClientSecret = strings.TrimSpace(cfg.Sources.Twitch.ClientSecret)
 	cfg.Sources.Twitch.AccessToken = strings.TrimSpace(cfg.Sources.Twitch.AccessToken)
 	cfg.Sources.Twitch.RefreshToken = strings.TrimSpace(cfg.Sources.Twitch.RefreshToken)
-	if cfg.Sources.Demo.IntervalSeconds <= 0 {
-		cfg.Sources.Demo.IntervalSeconds = 5
-	}
-	if cfg.Middleware.ReorderWindowMS < 0 {
-		cfg.Middleware.ReorderWindowMS = 0
-	}
-	if cfg.Middleware.ReorderWindowMS == 0 {
-		cfg.Middleware.ReorderWindowMS = 30
-	}
-	if cfg.Middleware.HistorySize <= 0 {
-		cfg.Middleware.HistorySize = 200
-	}
-	if cfg.Middleware.PersistQueueFsyncMS < 0 {
-		cfg.Middleware.PersistQueueFsyncMS = PersistQueueFsyncDefaultMS
-	}
-	if cfg.Consumers.Web.PresentTTLSeconds <= 0 {
-		cfg.Consumers.Web.PresentTTLSeconds = 900
-	}
-	if cfg.Consumers.Web.PresentLimit <= 0 {
-		cfg.Consumers.Web.PresentLimit = 50
-	}
-	if cfg.Consumers.Web.MaxMessages <= 0 {
-		cfg.Consumers.Web.MaxMessages = 60
-	}
-	if cfg.Consumers.Web.FontSize <= 0 || cfg.Consumers.Web.FontSize > 64 {
-		cfg.Consumers.Web.FontSize = 18
-	}
 	cfg.Consumers.Web.CSSOverride = SanitizeCSSOverride(cfg.Consumers.Web.CSSOverride)
 	defaults := defaultFilters()
 	if cfg.Consumers.Web.Filters == nil {
@@ -993,9 +997,6 @@ func normalize(cfg *Config) {
 			}
 		}
 	}
-	if cfg.Consumers.Web.Highlight.History <= 0 || cfg.Consumers.Web.Highlight.History > webHighlightHistoryMax {
-		cfg.Consumers.Web.Highlight.History = webHighlightHistoryDefault
-	}
 	if cfg.Consumers.Web.Highlight.Rules == nil {
 		cfg.Consumers.Web.Highlight.Rules = []WebHighlightRule{}
 	}
@@ -1010,9 +1011,6 @@ func normalize(cfg *Config) {
 	}
 	if cfg.Consumers.OSC.Host == "" {
 		cfg.Consumers.OSC.Host = "127.0.0.1"
-	}
-	if cfg.Consumers.OSC.Port == 0 {
-		cfg.Consumers.OSC.Port = 9000
 	}
 	if cfg.Consumers.OSC.AddressPrefix == "" {
 		cfg.Consumers.OSC.AddressPrefix = "/avatar/parameters/"
@@ -1035,11 +1033,6 @@ func normalize(cfg *Config) {
 			rule.Param = "LiveEvent"
 		}
 	}
-	if cfg.Consumers.Webhook.TimeoutMS < webhookTimeoutMin {
-		cfg.Consumers.Webhook.TimeoutMS = webhookTimeoutDefault
-	} else if cfg.Consumers.Webhook.TimeoutMS > webhookTimeoutMax {
-		cfg.Consumers.Webhook.TimeoutMS = webhookTimeoutMax
-	}
 	if cfg.Consumers.Webhook.Rules == nil {
 		cfg.Consumers.Webhook.Rules = []WebhookRule{}
 	}
@@ -1052,9 +1045,6 @@ func normalize(cfg *Config) {
 		rule.Kind = strings.TrimSpace(rule.Kind)
 		rule.MappingName = strings.TrimSpace(rule.MappingName)
 		rule.URL = strings.TrimSpace(rule.URL)
-	}
-	if cfg.Consumers.DGLab.MaxIntensity <= 0 || cfg.Consumers.DGLab.MaxIntensity > DGLabMaxIntensityMax {
-		cfg.Consumers.DGLab.MaxIntensity = DGLabMaxIntensityDefault
 	}
 	cfg.Consumers.DGLab.CustomWaveforms = normalizeCustomWaveforms(cfg.Consumers.DGLab.CustomWaveforms)
 	if cfg.Consumers.DGLab.Rules == nil {
@@ -1077,12 +1067,6 @@ func normalize(cfg *Config) {
 		if rule.DurationMS == 0 {
 			rule.DurationMS = DGLabDurationDefaultMS
 		}
-	}
-	if cfg.Browser.LoginTimeoutMS <= 0 {
-		cfg.Browser.LoginTimeoutMS = 120000
-	}
-	if cfg.Browser.DebugPort <= 0 {
-		cfg.Browser.DebugPort = 9333
 	}
 	if !cfg.Consumers.Web.ShowPresent && cfg.Consumers.Web.Enabled {
 		// Keep the explicitly stored false value; this branch documents intent.

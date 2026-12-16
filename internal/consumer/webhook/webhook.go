@@ -239,13 +239,25 @@ func (c *Consumer) run(ctx context.Context) {
 			return
 		}
 		err := c.deliver(d)
-		if err != nil && ctx.Err() != nil {
+		if err != nil && shutdownInterrupted(ctx, err) {
 			// Shutdown canceled the request. Its record stays in the log so the
 			// next start can retry it.
 			return
 		}
 		c.finishDelivery(d)
 	}
+}
+
+// shutdownInterrupted reports whether shutdown stopped a delivery before it
+// reached a final outcome. A completed HTTP failure is still finished even
+// when Stop runs while that failure is being recorded.
+func shutdownInterrupted(ctx context.Context, err error) bool {
+	if ctx.Err() == nil {
+		return false
+	}
+	// errNotRunning means the worker took the delivery but shutdown disabled
+	// the consumer before the request started, so it is still pending.
+	return errors.Is(err, context.Canceled) || errors.Is(err, errNotRunning)
 }
 
 func (c *Consumer) nextDelivery(ctx context.Context) (delivery, bool) {

@@ -80,7 +80,8 @@ func (p *PresenceTracker) Enter(platform string, user domain.User, mapping *doma
 	if next.Color == "" {
 		next.Color = platformColor(platform)
 	}
-	if exists && existing.User.Name == next.User.Name && existing.User.Avatar == next.User.Avatar &&
+	if exists && !p.expiredLocked(existing, now) &&
+		existing.User.Name == next.User.Name && existing.User.Avatar == next.User.Avatar &&
 		existing.User.RoleLabel == next.User.RoleLabel && existing.Label == next.Label &&
 		existing.Color == next.Color {
 		// Still refresh the entry in place so TTL is extended.
@@ -155,10 +156,11 @@ func (p *PresenceTracker) Touch(platform string, user domain.User) bool {
 	defer p.mu.Unlock()
 	key := presentKey(platform, user)
 	item, exists := p.items[key]
-	if !exists {
+	now := time.Now()
+	if !exists || p.expiredLocked(item, now) {
 		return false
 	}
-	item.LastSeen = time.Now()
+	item.LastSeen = now
 	changed := false
 	if user.Avatar != "" && item.User.Avatar != user.Avatar {
 		item.User.Avatar = user.Avatar
@@ -168,13 +170,20 @@ func (p *PresenceTracker) Touch(platform string, user domain.User) bool {
 	return changed
 }
 
+// expiredLocked reports whether an entry has reached the end of the current
+// TTL. Every path that reads or refreshes presence uses this predicate so they
+// agree about which entries are still visible.
+func (p *PresenceTracker) expiredLocked(item domain.Present, now time.Time) bool {
+	return now.Sub(item.LastSeen) >= p.ttl
+}
+
 // Expire removes people not seen for the TTL.
 func (p *PresenceTracker) Expire(now time.Time) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	changed := false
 	for key, item := range p.items {
-		if now.Sub(item.LastSeen) > p.ttl {
+		if p.expiredLocked(item, now) {
 			delete(p.items, key)
 			changed = true
 		}
@@ -193,13 +202,14 @@ func (p *PresenceTracker) Clear() {
 // Snapshot returns a stable, newest-first copy.
 func (p *PresenceTracker) Snapshot() []domain.Present {
 	p.mu.Lock()
+	now := time.Now()
 	items := make([]domain.Present, 0, len(p.items))
-	cutoff := time.Now().Add(-p.ttl)
 	for _, item := range p.items {
-		if item.LastSeen.After(cutoff) {
+		if !p.expiredLocked(item, now) {
 			items = append(items, item)
 		}
 	}
+	limit := p.limit
 	p.mu.Unlock()
 	sort.SliceStable(items, func(i, j int) bool {
 		if items[i].LastSeen.Equal(items[j].LastSeen) {
@@ -207,8 +217,8 @@ func (p *PresenceTracker) Snapshot() []domain.Present {
 		}
 		return items[i].LastSeen.After(items[j].LastSeen)
 	})
-	if len(items) > p.limit {
-		items = items[:p.limit]
+	if len(items) > limit {
+		items = items[:limit]
 	}
 	return items
 }
@@ -216,10 +226,10 @@ func (p *PresenceTracker) Snapshot() []domain.Present {
 func (p *PresenceTracker) Count() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	cutoff := time.Now().Add(-p.ttl)
+	now := time.Now()
 	count := 0
 	for _, item := range p.items {
-		if item.LastSeen.After(cutoff) {
+		if !p.expiredLocked(item, now) {
 			count++
 		}
 	}

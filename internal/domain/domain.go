@@ -4,7 +4,7 @@ package domain
 import (
 	"encoding/json"
 	"fmt"
-	"sort"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -184,30 +184,23 @@ type Present struct {
 	LastSeen  time.Time `json:"last_seen"`
 }
 
-// RenderText expands the placeholders supported in mapping templates.
+// RenderText expands the placeholders supported in mapping templates in one
+// pass, so substituted viewer content is never expanded again.
 func RenderText(template string, event Event) string {
-	replacements := map[string]string{
-		"{user}":     event.User.Name,
-		"{item}":     event.Item,
-		"{action}":   event.Action,
-		"{role}":     event.Role,
-		"{content}":  event.Content,
-		"{count}":    strconv.Itoa(event.Count),
-		"{amount}":   formatAmount(event.Amount),
-		"{currency}": event.Currency,
+	user := event.User.Name
+	if user == "" {
+		user = "匿名观众"
 	}
-	if replacements["{user}"] == "" {
-		replacements["{user}"] = "匿名观众"
-	}
-	keys := make([]string, 0, len(replacements))
-	for key := range replacements {
-		keys = append(keys, key)
-	}
-	sort.Slice(keys, func(i, j int) bool { return len(keys[i]) > len(keys[j]) })
-	out := template
-	for _, key := range keys {
-		out = strings.ReplaceAll(out, key, replacements[key])
-	}
+	out := strings.NewReplacer(
+		"{user}", user,
+		"{item}", event.Item,
+		"{action}", event.Action,
+		"{role}", event.Role,
+		"{content}", event.Content,
+		"{count}", strconv.Itoa(event.Count),
+		"{amount}", formatAmount(event.Amount),
+		"{currency}", event.Currency,
+	).Replace(template)
 	return strings.Join(strings.Fields(strings.ReplaceAll(out, "\n", " ")), " ")
 }
 
@@ -227,29 +220,43 @@ func DefaultTemplate(lang string, kind Kind, descriptor, item, action, role stri
 	return i18n.MappingTemplate(lang, string(kind), descriptor, item, action, role)
 }
 
-// MetadataFloat looks up a numeric metadata value across common key names.
+// MetadataFloat looks up a finite numeric metadata value across common key
+// names. Non-finite values and unparsable strings are ignored.
 func MetadataFloat(metadata map[string]any, keys ...string) (float64, bool) {
 	for _, key := range keys {
 		value, ok := metadata[key]
 		if !ok {
 			continue
 		}
+		var number float64
 		switch v := value.(type) {
 		case float64:
-			return v, true
+			number = v
 		case float32:
-			return float64(v), true
+			number = float64(v)
 		case int:
-			return float64(v), true
+			number = float64(v)
 		case int64:
-			return float64(v), true
+			number = float64(v)
 		case json.Number:
 			f, err := v.Float64()
-			return f, err == nil
+			if err != nil {
+				continue
+			}
+			number = f
 		case string:
 			f, err := strconv.ParseFloat(v, 64)
-			return f, err == nil
+			if err != nil {
+				continue
+			}
+			number = f
+		default:
+			continue
 		}
+		if math.IsNaN(number) || math.IsInf(number, 0) {
+			continue
+		}
+		return number, true
 	}
 	return 0, false
 }

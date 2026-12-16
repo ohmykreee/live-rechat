@@ -118,7 +118,7 @@ func (s *Server) handleListMappings(w http.ResponseWriter, r *http.Request) {
 	}
 	limit, _ := strconv.Atoi(query.Get("limit"))
 	offset, _ := strconv.Atoi(query.Get("offset"))
-	if limit <= 0 {
+	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
 	if offset < 0 {
@@ -319,9 +319,7 @@ func uniqueMappingIDs(raw []string) ([]string, error) {
 
 func (s *Server) handleRestartSource(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
-	switch id {
-	case "bilibili", "kuaishou", "youtube", "twitch", "demo":
-	default:
+	if !validPlatform(id) {
 		writeError(w, http.StatusNotFound, "source_not_found", "platform not found")
 		return
 	}

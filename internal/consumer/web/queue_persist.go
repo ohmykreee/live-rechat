@@ -217,9 +217,15 @@ func (c *Consumer) historyPersistLoop(log *queuefile.Log) {
 
 func (c *Consumer) compactHistory() {
 	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.compactHistoryLocked()
+}
+
+// compactHistoryLocked rewrites the visible-history log from the retained
+// entries. The caller must hold c.mu.
+func (c *Consumer) compactHistoryLocked() {
 	log := c.historyLog
 	if log == nil {
-		c.mu.Unlock()
 		return
 	}
 	lines := make([][]byte, 0, len(c.historyLines))
@@ -233,7 +239,6 @@ func (c *Consumer) compactHistory() {
 	}
 	_ = log.Reset(lines)
 	c.historyBytes = retainedBytes
-	c.mu.Unlock()
 }
 
 func (c *Consumer) appendHistoryLocked(message domain.Message) {
@@ -314,9 +319,15 @@ func (c *Consumer) highlightPersistLoop(log *queuefile.Log) {
 
 func (c *Consumer) compactHighlights() {
 	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.compactHighlightsLocked()
+}
+
+// compactHighlightsLocked rewrites the highlight log from the retained
+// entries. The caller must hold c.mu.
+func (c *Consumer) compactHighlightsLocked() {
 	log := c.highlightLog
 	if log == nil {
-		c.mu.Unlock()
 		return
 	}
 	lines := make([][]byte, 0, len(c.highlightLines))
@@ -330,7 +341,6 @@ func (c *Consumer) compactHighlights() {
 	}
 	_ = log.Reset(lines)
 	c.highlightBytes = retainedBytes
-	c.mu.Unlock()
 }
 
 func (c *Consumer) appendHighlightLocked(message domain.Message) {

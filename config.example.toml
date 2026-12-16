@@ -102,6 +102,11 @@ access_token = ""
 # 可选；与 client_id、client_secret 一起用于自动续期。
 refresh_token = ""
 
+[sources.demo]
+enabled = false
+# 仅用于开发调试和后端演示事件，控制台不提供入口。
+interval_seconds = 5
+
 [middleware]
 # 多平台消息同时到达时，等待多久再按时间排序（毫秒，0–5000）。
 reorder_window_ms = 30

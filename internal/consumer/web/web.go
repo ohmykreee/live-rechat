@@ -116,6 +116,19 @@ func (c *Consumer) Stop() {
 		close(c.stop)
 		c.wg.Wait()
 		c.mu.Lock()
+		// The persist loops have stopped, so apply any rewrite they would
+		// otherwise have handled before closing the logs. A pending rewrite
+		// after a retention shrink must not wait for a tick that never comes.
+		if c.historyLog != nil {
+			if rewrite, _ := c.historyLog.Flush(); rewrite {
+				c.compactHistoryLocked()
+			}
+		}
+		if c.highlightLog != nil {
+			if rewrite, _ := c.highlightLog.Flush(); rewrite {
+				c.compactHighlightsLocked()
+			}
+		}
 		historyLog := c.historyLog
 		highlightLog := c.highlightLog
 		c.historyLog = nil
@@ -331,10 +344,13 @@ func (c *Consumer) ServeWS(w http.ResponseWriter, r *http.Request) {
 	c.mu.Lock()
 	c.clients[client] = struct{}{}
 	snapshot := c.snapshotLocked()
-	c.mu.Unlock()
-	if payload, err := json.Marshal(snapshot); err == nil {
+	payload, err := json.Marshal(snapshot)
+	if err == nil {
+		// Queue the snapshot before releasing the lock so no live frame can
+		// overtake it for this client.
 		client.send <- payload
 	}
+	c.mu.Unlock()
 	go c.writeLoop(client)
 	c.readLoop(client)
 }

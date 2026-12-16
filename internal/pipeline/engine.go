@@ -139,12 +139,31 @@ func (e *Engine) Stop() {
 		cancel()
 		e.wg.Wait()
 	}
-	if e.queueLog != nil {
-		// Every queued entry has been handed to the log by now; flush and close
-		// it so a clean shutdown loses nothing.
-		if err := e.queueLog.Close(); err != nil {
-			e.logger.Warn("queue log close failed", "error", err)
+	log := e.queueLog
+	if log == nil {
+		return
+	}
+	// The background loops have exited, so a rewrite requested after their last
+	// tick may still be pending. Flush first: it reports a pending rewrite and
+	// otherwise writes the buffered tail. Rebuild the file from the current
+	// queue when asked (or when the file outgrew the queue), then close it so a
+	// clean shutdown leaves the disk copy matching memory.
+	rewrite, err := log.Flush()
+	if err != nil {
+		e.logger.Warn("queue log flush failed", "error", err)
+	}
+	if rewrite {
+		e.compactQueue()
+	} else if err == nil {
+		e.historyMu.RLock()
+		retainedBytes := e.queueBytes
+		e.historyMu.RUnlock()
+		if log.ShouldCompact(retainedBytes) {
+			e.compactQueue()
 		}
+	}
+	if err := log.Close(); err != nil {
+		e.logger.Warn("queue log close failed", "error", err)
 	}
 }
 

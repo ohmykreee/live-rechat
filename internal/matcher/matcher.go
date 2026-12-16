@@ -3,6 +3,7 @@
 package matcher
 
 import (
+	"math"
 	"regexp"
 	"strings"
 
@@ -49,12 +50,17 @@ func (r Rule) Match(message domain.Message) bool {
 			return false
 		}
 	}
-	amount := messageAmount(message)
-	if r.MinAmount > 0 && amount < r.MinAmount {
-		return false
-	}
-	if r.MaxAmount > 0 && amount > r.MaxAmount {
-		return false
+	if r.MinAmount > 0 || r.MaxAmount > 0 {
+		amount := messageAmount(message)
+		if math.IsNaN(amount) || math.IsInf(amount, 0) {
+			return false
+		}
+		if r.MinAmount > 0 && amount < r.MinAmount {
+			return false
+		}
+		if r.MaxAmount > 0 && amount > r.MaxAmount {
+			return false
+		}
 	}
 	return true
 }

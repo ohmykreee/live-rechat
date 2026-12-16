@@ -75,10 +75,14 @@ func (e *Engine) EnableQueuePersistence(dir string, fsync time.Duration) (int, e
 	entries := make([]queueEntry, 0, len(lines))
 	retainedLines := make([][]byte, 0, len(lines))
 	retainedBytes := 0
+	var maxSeq uint64
 	for _, line := range lines {
 		message, ok := decodeQueueEntry(line)
 		if !ok {
 			continue
+		}
+		if message.Seq > maxSeq {
+			maxSeq = message.Seq
 		}
 		entries = append(entries, queueEntry{message: message, line: line})
 		retainedLines = append(retainedLines, line)
@@ -93,6 +97,11 @@ func (e *Engine) EnableQueuePersistence(dir string, fsync time.Duration) (int, e
 	e.queueBytes = retainedBytes
 	e.queueLog = log
 	e.historyMu.Unlock()
+	// Continue the sequence after the restored records so new message IDs do
+	// not collide with restored ones when a restart sees the same timestamp.
+	if current := e.seq.Load(); maxSeq > current {
+		e.seq.Store(maxSeq)
+	}
 	if reason != "" {
 		e.logger.Warn("queue log was reset", "path", log.Path(), "reason", reason, "entries", len(entries))
 	}

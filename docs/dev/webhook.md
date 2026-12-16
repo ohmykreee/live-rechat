@@ -106,7 +106,7 @@ url = "https://example.com/live-rechat"
 | `sent_at` | 程序发出推送的时间（RFC 3339，带时区）。 |
 | `test` | 仅“发送测试”出现，固定为 `true`；真实事件省略该字段。 |
 | `rule.id` / `rule.name` | 命中的规则。接收端应以 `rule.id` 做分发，名称可随时修改。 |
-| `message.id` / `seq` | 进程内消息编号；重启后重新计数。 |
+| `message.id` / `seq` | 消息序号；未恢复持久化队列时每次启动从 1 重新计数，恢复时接着已恢复消息的最大序号继续，新消息不会与恢复消息使用同一 ID。 |
 | `message.time` | 消息发生时间，用于和平台侧事件对齐。 |
 | `message.platform` / `source` / `kind` | 平台、来源方式（`web`、`official`、`relay`、`demo`、`test`）与统一消息类型（`message`、`paid_top`、`gift`、`interaction`、`membership`、`enter`）。 |
 | `message.user` | 发送者；`role` / `role_label` 是平台身份，可能缺失。 |
