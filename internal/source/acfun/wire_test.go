@@ -3,7 +3,9 @@ package acfun
 import (
 	"bytes"
 	"compress/gzip"
+	"fmt"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/encoding/protowire"
 )
@@ -280,5 +282,70 @@ func TestComboTrackerReportsDeltas(t *testing.T) {
 	// A restarted combo reports a smaller total and must not lose gifts.
 	if delta := tracker.delta("key", 2); delta != 2 {
 		t.Fatalf("a restarted combo must report its full total: %d", delta)
+	}
+}
+
+func TestComboTrackerEnforcesHardCap(t *testing.T) {
+	tracker := newComboTracker()
+	for i := 0; i < comboEntryLimit+64; i++ {
+		key := fmt.Sprintf("combo-%04d", i)
+		if delta := tracker.delta(key, 1); delta != 1 {
+			t.Fatalf("unexpected delta for %s: %d", key, delta)
+		}
+	}
+	if got := len(tracker.entries); got > comboEntryLimit {
+		t.Fatalf("combo entries = %d, exceeds cap %d", got, comboEntryLimit)
+	}
+	if _, ok := tracker.entries["combo-0000"]; ok {
+		t.Fatal("oldest combo key should be evicted at the hard cap")
+	}
+	newest := fmt.Sprintf("combo-%04d", comboEntryLimit+63)
+	if _, ok := tracker.entries[newest]; !ok {
+		t.Fatalf("newest combo key %q should survive eviction", newest)
+	}
+}
+
+func TestComboTrackerPruneDropsExpiredAndKeepsRecent(t *testing.T) {
+	tracker := newComboTracker()
+	now := time.Now()
+	for i := 0; i < comboEntryLimit; i++ {
+		key := fmt.Sprintf("expired-%04d", i)
+		tracker.entries[key] = comboEntry{total: i, seen: now.Add(-comboEntryTTL - time.Minute)}
+	}
+	tracker.entries["recent"] = comboEntry{total: 11, seen: now.Add(-time.Second)}
+	tracker.entries["current"] = comboEntry{total: 5, seen: now}
+
+	tracker.prune(now, "current")
+
+	if len(tracker.entries) != 2 {
+		t.Fatalf("expected only the two live entries, got %d entries", len(tracker.entries))
+	}
+	if state, ok := tracker.entries["recent"]; !ok || state.total != 11 {
+		t.Fatalf("expected the in-TTL entry to survive with total 11, got %+v (present=%v)", state, ok)
+	}
+	if state, ok := tracker.entries["current"]; !ok || state.total != 5 {
+		t.Fatalf("expected the current entry to survive with total 5, got %+v (present=%v)", state, ok)
+	}
+}
+
+func TestComboTrackerKeepsCurrentKeyWhenPruning(t *testing.T) {
+	tracker := newComboTracker()
+	now := time.Now()
+	tracker.entries["current"] = comboEntry{total: 1, seen: now}
+	for i := 0; i < comboEntryLimit; i++ {
+		key := fmt.Sprintf("recent-%04d", i)
+		tracker.entries[key] = comboEntry{total: 1, seen: now.Add(-time.Duration(comboEntryLimit-i) * time.Millisecond)}
+	}
+
+	tracker.prune(now, "current")
+
+	if len(tracker.entries) != comboEntryLimit {
+		t.Fatalf("combo entries = %d, want cap %d", len(tracker.entries), comboEntryLimit)
+	}
+	if _, ok := tracker.entries["current"]; !ok {
+		t.Fatal("the current key must survive pruning")
+	}
+	if _, ok := tracker.entries["recent-0000"]; ok {
+		t.Fatal("the least recently seen non-current key should be evicted")
 	}
 }

@@ -1,11 +1,22 @@
 package web
 
 import (
+	"container/heap"
 	"sort"
 	"sync"
 	"time"
 
 	"github.com/ohmykreee/live-rechat/internal/domain"
+)
+
+const (
+	// presenceHardLimit is deliberately internal and far above normal room
+	// populations; present_limit only controls what an overlay displays. This
+	// bounds retained user data even in very high-churn rooms.
+	presenceHardLimit = 100_000
+	// Evict a batch when the limit is reached instead of scanning and sorting
+	// the whole map for every new viewer.
+	presenceEvictBatch = 10_000
 )
 
 // PresenceTracker keeps a bounded, expiring list of people currently known to
@@ -80,6 +91,9 @@ func (p *PresenceTracker) Enter(platform string, user domain.User, mapping *doma
 	if next.Color == "" {
 		next.Color = platformColor(platform)
 	}
+	if !exists && len(p.items) >= presenceHardLimit {
+		p.evictLocked(now)
+	}
 	if exists && !p.expiredLocked(existing, now) &&
 		existing.User.Name == next.User.Name && existing.User.Avatar == next.User.Avatar &&
 		existing.User.RoleLabel == next.User.RoleLabel && existing.Label == next.Label &&
@@ -91,6 +105,61 @@ func (p *PresenceTracker) Enter(platform string, user domain.User, mapping *doma
 	}
 	p.items[key] = next
 	return true
+}
+
+// evictLocked makes room for one new viewer. Expired entries are always
+// dropped first; if the hard limit is still reached, the least recently seen
+// entries are removed in a batch. The caller must hold p.mu.
+func (p *PresenceTracker) evictLocked(now time.Time) {
+	type candidate struct {
+		key      string
+		lastSeen time.Time
+	}
+	live := make([]candidate, 0, len(p.items))
+	for key, item := range p.items {
+		if p.expiredLocked(item, now) {
+			delete(p.items, key)
+			continue
+		}
+		live = append(live, candidate{key: key, lastSeen: item.LastSeen})
+	}
+	if len(p.items) < presenceHardLimit {
+		return
+	}
+	sort.Slice(live, func(i, j int) bool {
+		if live[i].lastSeen.Equal(live[j].lastSeen) {
+			return live[i].key < live[j].key
+		}
+		return live[i].lastSeen.After(live[j].lastSeen)
+	})
+	target := presenceHardLimit - presenceEvictBatch
+	for _, item := range live[target:] {
+		delete(p.items, item.key)
+	}
+}
+
+func presentRanksBefore(a, b domain.Present) bool {
+	if a.LastSeen.Equal(b.LastSeen) {
+		return a.User.Name < b.User.Name
+	}
+	return a.LastSeen.After(b.LastSeen)
+}
+
+// presentHeap keeps the worst of the retained entries at the root. Snapshot
+// uses it to retain only the displayed top entries instead of copying and
+// sorting every person in the map.
+type presentHeap []domain.Present
+
+func (h presentHeap) Len() int           { return len(h) }
+func (h presentHeap) Less(i, j int) bool { return presentRanksBefore(h[j], h[i]) }
+func (h presentHeap) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
+func (h *presentHeap) Push(value any)    { *h = append(*h, value.(domain.Present)) }
+func (h *presentHeap) Pop() any {
+	old := *h
+	last := len(old) - 1
+	item := old[last]
+	*h = old[:last]
+	return item
 }
 
 func selfOrZero(value, fallback string) string {
@@ -199,28 +268,31 @@ func (p *PresenceTracker) Clear() {
 	p.stats = map[string]domain.RoomStats{}
 }
 
-// Snapshot returns a stable, newest-first copy.
+// Snapshot returns a stable, newest-first copy. It keeps only the display
+// limit in memory and uses a small top-N heap while scanning, so the work no
+// longer grows with a full sort of every known viewer.
 func (p *PresenceTracker) Snapshot() []domain.Present {
 	p.mu.Lock()
 	now := time.Now()
-	items := make([]domain.Present, 0, len(p.items))
+	limit := p.limit
+	capacity := limit
+	if capacity > len(p.items) {
+		capacity = len(p.items)
+	}
+	best := make(presentHeap, 0, capacity)
 	for _, item := range p.items {
 		if !p.expiredLocked(item, now) {
-			items = append(items, item)
+			if best.Len() < limit {
+				heap.Push(&best, item)
+			} else if presentRanksBefore(item, best[0]) {
+				best[0] = item
+				heap.Fix(&best, 0)
+			}
 		}
 	}
-	limit := p.limit
 	p.mu.Unlock()
-	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].LastSeen.Equal(items[j].LastSeen) {
-			return items[i].User.Name < items[j].User.Name
-		}
-		return items[i].LastSeen.After(items[j].LastSeen)
-	})
-	if len(items) > limit {
-		items = items[:limit]
-	}
-	return items
+	sort.Slice(best, func(i, j int) bool { return presentRanksBefore(best[i], best[j]) })
+	return []domain.Present(best)
 }
 
 func (p *PresenceTracker) Count() int {

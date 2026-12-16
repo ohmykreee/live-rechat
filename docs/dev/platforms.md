@@ -154,6 +154,7 @@
 | `CommonStateSignalDisplayInfo` | 房间统计，`watchingCount` 作为观看人数 |
 
 - 礼物推送携带的是连击的**累计数量**（`batchSize × comboCount`），按 `comboKey` 只取增量，避免连击重复计入。`rank` 是千分之一 AC 币。
+- 连击累计状态保存在内存表中，硬上限为 512 个 `comboKey`。每次更新后若超限，先清理 30 秒内未再次出现的条目，再淘汰最旧的非当前条目；当前 `comboKey` 始终保留。
 - 用户身份只有 `ZtLiveUserIdentity.managerType`（房管）和 `badge`（JSON，含 `medalInfo.clubName` / `level`）两处；没有等级字段。
 - `CommonStateSignalRecentComment` 是进房时补发的历史弹幕，重连会重复，因此不生成消息；`CommonStateSignalTopUsers` 是礼物榜，不是在场名单。
 - A 站没有付费置顶一类的功能，适配器不会伪造。

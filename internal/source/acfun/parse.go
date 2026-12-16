@@ -5,7 +5,6 @@ import (
 	"compress/gzip"
 	"io"
 	"log/slog"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -703,7 +702,10 @@ type comboEntry struct {
 	seen  time.Time
 }
 
-const comboEntryLimit = 512
+const (
+	comboEntryLimit = 512
+	comboEntryTTL   = 30 * time.Second
+)
 
 func newComboTracker() *comboTracker {
 	return &comboTracker{entries: map[string]comboEntry{}}
@@ -719,44 +721,47 @@ func (c *comboTracker) delta(key string, total int) int {
 	now := time.Now()
 	previous := c.entries[key].total
 	delta := total - previous
-	switch {
-	case delta > 0:
-		// The push carries more gifts than the previous one.
-	case total > 0 && delta < 0:
-		// The counter restarted, so the whole push is new.
-		delta = total
-	default:
-		// The same total again is another push of the same combo.
-		c.entries[key] = comboEntry{total: total, seen: now}
-		return 0
+	if delta <= 0 {
+		// A restarted counter reports a smaller positive total and is all new;
+		// a repeated or invalid total emits nothing.
+		if total > 0 && delta < 0 {
+			delta = total
+		} else {
+			delta = 0
+		}
 	}
 	c.entries[key] = comboEntry{total: total, seen: now}
 	if len(c.entries) > comboEntryLimit {
-		c.prune(now)
+		c.prune(now, key)
 	}
 	return delta
 }
 
-// prune drops the oldest entries so a long session cannot grow without bound.
-func (c *comboTracker) prune(now time.Time) {
-	type aged struct {
-		key  string
-		seen time.Time
-	}
-	entries := make([]aged, 0, len(c.entries))
+// prune bounds the combo map with a hard cap, like the Kuaishou companion
+// tracker. It first removes entries inactive for longer than the TTL, then
+// evicts the least recently seen entries while keeping the current key.
+// The caller must hold c.mu.
+func (c *comboTracker) prune(now time.Time, keep string) {
 	for key, entry := range c.entries {
-		entries = append(entries, aged{key: key, seen: entry.seen})
+		if now.Sub(entry.seen) > comboEntryTTL {
+			delete(c.entries, key)
+		}
 	}
-	sort.Slice(entries, func(i, j int) bool { return entries[i].seen.Before(entries[j].seen) })
-	excess := len(c.entries) - comboEntryLimit
-	for _, entry := range entries {
-		if excess <= 0 {
-			break
+	for len(c.entries) > comboEntryLimit {
+		oldestKey := ""
+		var oldest time.Time
+		found := false
+		for key, entry := range c.entries {
+			if key == keep {
+				continue
+			}
+			if !found || entry.seen.Before(oldest) || (entry.seen.Equal(oldest) && key < oldestKey) {
+				oldestKey, oldest, found = key, entry.seen, true
+			}
 		}
-		if now.Sub(entry.seen) < 30*time.Second {
-			break
+		if !found {
+			return
 		}
-		delete(c.entries, entry.key)
-		excess--
+		delete(c.entries, oldestKey)
 	}
 }

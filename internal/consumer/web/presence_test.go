@@ -1,7 +1,9 @@
 package web
 
 import (
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/ohmykreee/live-rechat/internal/domain"
 )
@@ -72,5 +74,87 @@ func TestPresenceClearDropsPeopleAndStats(t *testing.T) {
 	}
 	if count := tracker.Count(); count != 0 {
 		t.Fatalf("present count should be zero after the clear, got %d", count)
+	}
+}
+
+func TestPresenceSnapshotKeepsNewestVisibleInOrder(t *testing.T) {
+	tracker := NewPresenceTracker(time.Hour, 2)
+	platform := domain.PlatformBilibili
+	viewers := []domain.User{
+		{ID: "a", Name: "A"},
+		{ID: "b", Name: "Zed"},
+		{ID: "c", Name: "Amy"},
+		{ID: "d", Name: "D"},
+	}
+	for _, user := range viewers {
+		tracker.Enter(platform, user, nil, "")
+	}
+	base := time.Now()
+	tracker.mu.Lock()
+	for _, user := range viewers {
+		key := presentKey(platform, user)
+		item := tracker.items[key]
+		switch user.ID {
+		case "a":
+			item.LastSeen = base.Add(-time.Hour)
+		case "b", "c":
+			item.LastSeen = base
+		case "d":
+			item.LastSeen = base.Add(-time.Minute)
+		}
+		tracker.items[key] = item
+	}
+	tracker.mu.Unlock()
+
+	got := tracker.Snapshot()
+	if len(got) != 2 {
+		t.Fatalf("snapshot length = %d, want 2", len(got))
+	}
+	if got[0].User.Name != "Amy" || got[1].User.Name != "Zed" {
+		t.Fatalf("snapshot order = [%s, %s], want [Amy, Zed]", got[0].User.Name, got[1].User.Name)
+	}
+}
+
+func TestPresenceHardLimitEvictsOldest(t *testing.T) {
+	tracker := NewPresenceTracker(time.Hour, 1000)
+	platform := domain.PlatformBilibili
+	for i := 0; i < presenceHardLimit; i++ {
+		id := fmt.Sprintf("old-%05d", i)
+		tracker.Enter(platform, domain.User{ID: id, Name: id}, nil, "")
+	}
+	oldSeen := time.Now().Add(-time.Minute)
+	tracker.mu.Lock()
+	for key, item := range tracker.items {
+		item.LastSeen = oldSeen
+		tracker.items[key] = item
+	}
+	tracker.mu.Unlock()
+
+	newUser := domain.User{ID: "new-0", Name: "new-0"}
+	if !tracker.Enter(platform, newUser, nil, "") {
+		t.Fatal("new viewer should change the list")
+	}
+	if got := len(tracker.items); got > presenceHardLimit {
+		t.Fatalf("retained viewers = %d, exceeds hard limit %d", got, presenceHardLimit)
+	}
+	if got := tracker.Count(); got != len(tracker.items) {
+		t.Fatalf("count = %d, retained = %d; want the same count", got, len(tracker.items))
+	}
+	tracker.mu.Lock()
+	_, kept := tracker.items[presentKey(platform, newUser)]
+	tracker.mu.Unlock()
+	if !kept {
+		t.Fatal("the newest viewer should survive eviction")
+	}
+	if got := tracker.Snapshot(); len(got) != 1000 || got[0].User.ID != "new-0" {
+		t.Fatalf("snapshot should keep the newest viewer first and fill the display limit, got %d rows", len(got))
+	}
+
+	for i := 1; i <= presenceEvictBatch+20; i++ {
+		id := fmt.Sprintf("new-%05d", i)
+		tracker.Enter(platform, domain.User{ID: id, Name: id}, nil, "")
+	}
+	if got := len(tracker.items); got > presenceHardLimit {
+		t.Fatalf("retained viewers = %d after sustained inserts, exceeds hard limit %d", got, presenceHardLimit)
 	}
 }
