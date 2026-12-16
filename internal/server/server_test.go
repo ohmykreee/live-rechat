@@ -484,6 +484,47 @@ func TestMappingListAndStatsExcludeDemoByDefault(t *testing.T) {
 	}
 }
 
+type pausedConfigResponse struct {
+	*httptest.ResponseRecorder
+	beforeHeaders func()
+}
+
+func (w pausedConfigResponse) Header() http.Header {
+	w.beforeHeaders()
+	return w.ResponseRecorder.Header()
+}
+
+func TestConcurrentConfigSavesReturnTheirOwnSettings(t *testing.T) {
+	ts, application := newTestServer(t)
+	s := &Server{app: application, logger: slog.Default()}
+	first := application.Config()
+	first.Server.Port++
+	second := application.Config()
+	second.App.Language = "ja"
+	body, err := json.Marshal(map[string]config.Config{"config": first})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Complete the second save while the first handler prepares its response.
+	w := pausedConfigResponse{httptest.NewRecorder(), sync.OnceFunc(func() {
+		doJSON(t, http.MethodPut, ts.URL+"/api/config", map[string]config.Config{"config": second}, nil)
+	})}
+	s.handlePutConfig(w, httptest.NewRequest(http.MethodPut, "/api/config", bytes.NewReader(body)))
+	var response struct {
+		Config          config.Config `json:"config"`
+		RestartRequired []string      `json:"restart_required"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != http.StatusOK || len(response.RestartRequired) != 1 || response.RestartRequired[0] != "server.port" {
+		t.Fatalf("unexpected first save: status=%d restart=%v", w.Code, response.RestartRequired)
+	}
+	if got := response.Config.Server.Port; got != first.Server.Port {
+		t.Fatalf("first save returned port %d from a later write, want %d", got, first.Server.Port)
+	}
+}
+
 func TestUpdateConfigHotApplyAndRestartNotice(t *testing.T) {
 	ts, application := newTestServer(t)
 	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(ts.URL, "http")+"/overlay/ws", nil)

@@ -6,6 +6,7 @@ import (
 	"net"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/ohmykreee/live-rechat/internal/config"
@@ -224,6 +225,72 @@ func TestRepeatedTestKeepsOneReset(t *testing.T) {
 	}
 	if extra, ok := receive(t, receiver, 250*time.Millisecond); ok {
 		t.Fatalf("stale reset timer should be dropped, got %+v", extra)
+	}
+}
+
+type packetCounter struct {
+	net.Conn
+	writes int
+}
+
+func (c *packetCounter) Write(p []byte) (int, error) {
+	c.writes++
+	return len(p), nil
+}
+
+func TestRetriggerWithoutResetSupersedesPendingReset(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		local, peer := net.Pipe()
+		defer peer.Close()
+		conn := &packetCounter{Conn: local}
+		consumer := New(config.OSCConfig{}, nil)
+		consumer.conn = conn
+		defer consumer.Stop()
+		rule := boolRule("gift", "GiftTrigger", 0, 0)
+		for _, delay := range []int{100, 0} {
+			rule.ResetAfterMS = delay
+			if err := consumer.Apply(config.OSCConfig{Enabled: true, Rules: []config.OSCRule{rule}}); err != nil {
+				t.Fatal(err)
+			}
+			if err := consumer.Test(rule.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if conn.writes != 2 {
+			t.Fatalf("expected two triggers and no stale reset, got %d packets", conn.writes)
+		}
+	})
+}
+
+func TestTargetSwitchDropsPendingResets(t *testing.T) {
+	oldReceiver, oldPort := startReceiver(t)
+	newReceiver, newPort := startReceiver(t)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	rule := boolRule("gift", "GiftTrigger", 0, 0)
+	rule.ResetAfterMS = 500
+	consumer := New(config.OSCConfig{
+		Enabled: true, Host: "127.0.0.1", Port: oldPort,
+		AddressPrefix: "/avatar/parameters/", Rules: []config.OSCRule{rule},
+	}, logger)
+	defer consumer.Stop()
+	if err := consumer.Test(rule.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := receive(t, oldReceiver, time.Second); !ok {
+		t.Fatal("expected the trigger on the old target")
+	}
+
+	rule.ResetAfterMS = 0
+	if err := consumer.Apply(config.OSCConfig{
+		Enabled: true, Host: "127.0.0.1", Port: newPort,
+		AddressPrefix: "/avatar/parameters/", Rules: []config.OSCRule{rule},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if stale, ok := receive(t, newReceiver, time.Second); ok {
+		t.Fatalf("a reset scheduled for the old target reached the new target: %+v", stale)
 	}
 }
 

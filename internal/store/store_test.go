@@ -52,6 +52,48 @@ func TestEnsureMappingCreatesAndReuses(t *testing.T) {
 	}
 }
 
+func TestEnsureMappingReportsOnlyOneCreator(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	in := MappingInput{Platform: domain.PlatformDemo, Kind: domain.KindGift, SourceKey: "rose", Descriptor: "Rose"}
+	// Pause the event's initial lookup at the optional seed callback. A catalog
+	// refresh creates the same style before the event proceeds with its insert.
+	lookup := make(chan struct{})
+	resume := make(chan struct{})
+	type result struct {
+		style   domain.Mapping
+		created bool
+		err     error
+	}
+	event := make(chan result, 1)
+	go func() {
+		style, created, err := s.EnsureMapping(ctx, in, func() (domain.Mapping, bool) {
+			close(lookup)
+			select {
+			case <-resume:
+			case <-time.After(2 * time.Second): // Also allow a serialized implementation.
+			}
+			return domain.Mapping{}, false
+		})
+		event <- result{style, created, err}
+	}()
+	select {
+	case <-lookup:
+	case <-time.After(2 * time.Second):
+		close(resume)
+		t.Fatal("event did not reach the initial lookup")
+	}
+	catalog, inserted, err := s.EnsureMapping(ctx, in, nil)
+	close(resume)
+	got := <-event
+	if err != nil || got.err != nil || catalog.ID != got.style.ID {
+		t.Fatalf("expected one shared style: catalog=%q (%v), event=%q (%v)", catalog.ID, err, got.style.ID, got.err)
+	}
+	if inserted == got.created {
+		t.Fatalf("expected exactly one creator: catalog created=%v, event created=%v", inserted, got.created)
+	}
+}
+
 func TestEnsureMappingUnknownIsPersisted(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()

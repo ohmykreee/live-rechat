@@ -19,6 +19,44 @@ import (
 	"github.com/ohmykreee/live-rechat/internal/queuefile"
 )
 
+func TestCompactionDuringDeliveryHandoff(t *testing.T) {
+	dir := t.TempDir()
+	log, err := queuefile.Open(queuefile.Options{
+		Dir: dir, Name: queuefile.WebhookName, Kind: queuefile.KindWebhook, Logger: testLogger(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	// Drive the worker and the compactor separately, without starting HTTP.
+	c := &Consumer{enabled: true, queueLog: log, logger: testLogger()}
+	c.enqueue(compiledRule{WebhookRule: giftRule("gift", "http://localhost")}, domain.Message{Seq: 42, Kind: domain.KindGift})
+	ctx := t.Context()
+	taken := make(chan delivery, 1)
+	go func() {
+		d, _ := c.nextDelivery(ctx)
+		taken <- d
+	}()
+	// Compaction can observe the in-flight entry as soon as it is published,
+	// without waiting for nextDelivery to finish copying its return value.
+	waitFor(t, 2*time.Second, func() bool {
+		c.mu.RLock()
+		defer c.mu.RUnlock()
+		return c.inflight != nil
+	})
+	c.compactWebhookQueue()
+	d := <-taken
+	if d.id == 0 || d.ruleID != "gift" || d.recordBytes == 0 {
+		t.Fatalf("invalid delivery after compaction: %+v", d)
+	}
+	if err := log.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got := restoredSequences(t, dir, "http://localhost"); len(got) != 1 || got[0] != 42 {
+		t.Fatalf("in-flight delivery lost or duplicated during compaction: %v", got)
+	}
+}
+
 func TestQueuePersistenceRestoresPendingDeliveries(t *testing.T) {
 	dir := t.TempDir()
 	started := make(chan struct{})

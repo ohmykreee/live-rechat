@@ -19,6 +19,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/ohmykreee/live-rechat/internal/config"
+	webconsumer "github.com/ohmykreee/live-rechat/internal/consumer/web"
 	"github.com/ohmykreee/live-rechat/internal/domain"
 	"github.com/ohmykreee/live-rechat/internal/i18n"
 	"github.com/ohmykreee/live-rechat/internal/queuefile"
@@ -405,6 +406,62 @@ func TestFailedConfigSaveKeepsRunningConsumerSettings(t *testing.T) {
 	}
 	if a.WebConsumer().Status().Enabled {
 		t.Fatal("a successful retry should disable the overlay immediately")
+	}
+}
+
+type deliveryGate struct {
+	web     *webconsumer.Consumer
+	started chan struct{}
+	resume  chan struct{}
+}
+
+func (g *deliveryGate) Consume(message domain.Message) {
+	// Let the real web consumer receive the message before pausing delivery,
+	// independent of the engine's randomized sink iteration order.
+	g.web.Consume(message)
+	close(g.started)
+	select {
+	case <-g.resume:
+	case <-time.After(2 * time.Second): // A serialized clear may wait for delivery.
+	}
+}
+
+func (g *deliveryGate) ConsumePresence(data domain.PresenceData) {
+	g.web.ConsumePresence(data)
+}
+
+func (g *deliveryGate) QueueCleared() {
+	g.web.QueueCleared()
+}
+
+func TestClearDuringDeliveryDoesNotRestoreOldPresence(t *testing.T) {
+	rt := config.Runtime{DatabasePath: filepath.Join(t.TempDir(), "test.db")}
+	a, err := New(config.Default(), rt, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Stop()
+	gate := &deliveryGate{web: a.WebConsumer(), started: make(chan struct{}), resume: make(chan struct{})}
+	a.engine.AddSink("web", gate)
+	a.Start(t.Context())
+	a.EmitEvent(domain.Event{
+		Platform: domain.PlatformDemo, Kind: domain.KindEnter, SourceID: "viewer",
+		User: domain.User{ID: "before-clear", Name: "Ada"},
+	})
+	select {
+	case <-gate.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("entry did not reach the consumer")
+	}
+	// The event is already in history, but its presence callback is pending.
+	cleared := a.ClearQueue()
+	close(gate.resume)
+	a.engine.Stop() // Join delivery before inspecting the still-running overlay.
+	if cleared != 1 || a.EngineStats().History != 0 {
+		t.Fatalf("expected the one pending entry to be cleared, got %d", cleared)
+	}
+	if got := a.WebConsumer().Status(); got.Present != 0 || got.Messages != 0 {
+		t.Fatalf("cleared entry returned to the overlay: present=%d messages=%d", got.Present, got.Messages)
 	}
 }
 
