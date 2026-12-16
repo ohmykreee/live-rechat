@@ -176,7 +176,7 @@ func (s *Source) runCompanionInjection(ctx context.Context, rt source.Runtime) e
 		}
 	}()
 	if s.companionInjectCombos == nil {
-		s.companionInjectCombos = map[string]int{}
+		s.companionInjectCombos = map[string]companionComboState{}
 	}
 	rt.Connected("connected to the Kuaishou live companion (injection)")
 	rt.Warn("injection depends on the companion version; switch back to the log method after an update")

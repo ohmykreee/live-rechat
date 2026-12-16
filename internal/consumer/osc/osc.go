@@ -22,16 +22,17 @@ import (
 )
 
 type Consumer struct {
-	mu         sync.RWMutex
-	cfg        config.OSCConfig
-	conn       net.Conn
-	logger     *slog.Logger
-	enabled    bool
-	rules      []compiledRule
-	status     Status
-	ruleGens   map[string]uint64
-	resetEpoch uint64
-	target     string
+	mu          sync.RWMutex
+	cfg         config.OSCConfig
+	conn        net.Conn
+	logger      *slog.Logger
+	enabled     bool
+	rules       []compiledRule
+	status      Status
+	ruleGens    map[string]uint64
+	resetTimers map[string]*time.Timer
+	resetEpoch  uint64
+	target      string
 }
 
 type compiledRule struct {
@@ -55,7 +56,7 @@ func New(cfg config.OSCConfig, logger *slog.Logger) *Consumer {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	c := &Consumer{logger: logger, cfg: cfg, ruleGens: map[string]uint64{}}
+	c := &Consumer{logger: logger, cfg: cfg, ruleGens: map[string]uint64{}, resetTimers: map[string]*time.Timer{}}
 	c.Apply(cfg)
 	return c
 }
@@ -69,6 +70,10 @@ func (c *Consumer) Apply(cfg config.OSCConfig) error {
 	target := net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port))
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	// A compiled Apply supersedes every pending reset, including when the dial
+	// below fails. Compile errors return before this point and leave the
+	// active rules and their timers untouched.
+	c.cancelResetTimersLocked()
 	oldTarget := net.JoinHostPort(c.cfg.Host, strconv.Itoa(c.cfg.Port))
 	needsDial := cfg.Enabled && (c.conn == nil || oldTarget != target)
 	if c.conn != nil && (!cfg.Enabled || oldTarget != target) {
@@ -103,6 +108,7 @@ func (c *Consumer) Apply(cfg config.OSCConfig) error {
 func (c *Consumer) Stop() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.cancelResetTimersLocked()
 	c.enabled = false
 	c.resetEpoch++
 	if c.conn != nil {
@@ -168,12 +174,11 @@ func (c *Consumer) trigger(rule compiledRule) error {
 		return err
 	}
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.conn == nil || !c.enabled {
-		c.mu.Unlock()
 		return errNotRunning
 	}
 	if _, err := c.conn.Write(packet); err != nil {
-		c.mu.Unlock()
 		return fmt.Errorf("osc send failed: %w", err)
 	}
 	c.status.Sent++
@@ -183,23 +188,49 @@ func (c *Consumer) trigger(rule compiledRule) error {
 	// when it no longer schedules one. The epoch and target are captured under
 	// the same lock as the send so a concurrent Apply cannot validate a reset
 	// meant for the previous configuration.
+	c.cancelResetTimerLocked(rule.ID)
 	c.ruleGens[rule.ID]++
 	generation := c.ruleGens[rule.ID]
 	epoch := c.resetEpoch
 	target := c.target
-	c.mu.Unlock()
-
 	if rule.ResetAfterMS > 0 {
-		c.scheduleReset(rule, generation, epoch, target)
+		c.scheduleResetLocked(rule, generation, epoch, target)
 	}
 	return nil
 }
 
 var errNotRunning = errors.New("vrchat interaction is not enabled, enable and save it first")
 
-func (c *Consumer) scheduleReset(rule compiledRule, generation, epoch uint64, target string) {
-	time.AfterFunc(ruleDuration(rule), func() {
+// cancelResetTimerLocked stops the rule's pending reset, if any. The caller
+// must hold c.mu.
+func (c *Consumer) cancelResetTimerLocked(ruleID string) {
+	if timer := c.resetTimers[ruleID]; timer != nil {
+		timer.Stop()
+		delete(c.resetTimers, ruleID)
+	}
+}
+
+// cancelResetTimersLocked stops every pending reset. The caller must hold c.mu.
+func (c *Consumer) cancelResetTimersLocked() {
+	for ruleID, timer := range c.resetTimers {
+		timer.Stop()
+		delete(c.resetTimers, ruleID)
+	}
+}
+
+// scheduleResetLocked registers the rule's only pending reset timer and
+// records it in the map before the lock is released. The caller must hold c.mu.
+func (c *Consumer) scheduleResetLocked(rule compiledRule, generation, epoch uint64, target string) {
+	var timer *time.Timer
+	timer = time.AfterFunc(ruleDuration(rule), func() {
 		c.mu.Lock()
+		// A callback whose timer was already replaced, canceled or cleared must
+		// not touch the rule's current state or remove its newer timer.
+		if c.resetTimers[rule.ID] != timer {
+			c.mu.Unlock()
+			return
+		}
+		delete(c.resetTimers, rule.ID)
 		if c.ruleGens[rule.ID] != generation || c.resetEpoch != epoch || c.target != target || c.conn == nil || !c.enabled {
 			c.mu.Unlock()
 			return
@@ -213,6 +244,7 @@ func (c *Consumer) scheduleReset(rule compiledRule, generation, epoch uint64, ta
 			c.recordError(err)
 		}
 	})
+	c.resetTimers[rule.ID] = timer
 }
 
 func ruleDuration(rule compiledRule) time.Duration {

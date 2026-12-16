@@ -2,6 +2,7 @@ package web
 
 import (
 	"bufio"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -676,4 +677,143 @@ func TestOverlayWebSocketRejectsForeignOrigin(t *testing.T) {
 	if err := conn.ReadJSON(&snapshot); err != nil || snapshot.Type != "snapshot" {
 		t.Fatalf("same-host websocket did not receive a snapshot: %+v, %v", snapshot, err)
 	}
+}
+
+func TestStopClosesActiveOverlayWebSockets(t *testing.T) {
+	const clientCount = 2
+	consumer := New(config.WebConfig{Enabled: true}, testLogger())
+	handlersDone := make(chan struct{}, clientCount)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		consumer.ServeWS(w, r)
+		handlersDone <- struct{}{}
+	}))
+	defer server.Close()
+
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http")
+	conns := make([]*websocket.Conn, 0, clientCount)
+	defer func() {
+		for _, conn := range conns {
+			_ = conn.Close()
+		}
+	}()
+	for i := 0; i < clientCount; i++ {
+		conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+		if err != nil {
+			t.Fatalf("dial overlay websocket %d: %v", i, err)
+		}
+		conns = append(conns, conn)
+		_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+		var snapshot Snapshot
+		if err := conn.ReadJSON(&snapshot); err != nil || snapshot.Type != "snapshot" {
+			t.Fatalf("client %d read snapshot: %+v, %v", i, snapshot, err)
+		}
+	}
+	if got := consumer.Status().Clients; got != clientCount {
+		t.Fatalf("clients before Stop = %d, want %d", got, clientCount)
+	}
+	select {
+	case <-handlersDone:
+		t.Fatal("an overlay handler returned while its client was connected")
+	default:
+	}
+
+	consumer.Stop()
+	if got := consumer.Status().Clients; got != 0 {
+		t.Fatalf("clients after Stop = %d, want 0", got)
+	}
+
+	for i, conn := range conns {
+		// A stopped consumer must not answer a heartbeat or deliver any frame.
+		_ = conn.WriteMessage(websocket.TextMessage, []byte(`{"type":"ping"}`))
+		_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+		if _, payload, err := conn.ReadMessage(); err == nil {
+			t.Fatalf("client %d received a frame after Stop: %s", i, payload)
+		}
+	}
+
+	deadline := time.After(3 * time.Second)
+	for i := 0; i < clientCount; i++ {
+		select {
+		case <-handlersDone:
+		case <-deadline:
+			t.Fatal("an overlay handler did not return after Stop")
+		}
+	}
+
+	consumer.Stop() // A repeated Stop must remain safe.
+	if got := consumer.Status().Clients; got != 0 {
+		t.Fatalf("clients after repeated Stop = %d, want 0", got)
+	}
+}
+
+func TestOverlayWebSocketRejectedAfterStop(t *testing.T) {
+	consumer := New(config.WebConfig{Enabled: true}, testLogger())
+	consumer.Stop()
+	server := httptest.NewServer(http.HandlerFunc(consumer.ServeWS))
+	defer server.Close()
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http")
+
+	conn, response, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err == nil {
+		_ = conn.Close()
+		t.Fatal("overlay websocket must not open after Stop")
+	}
+	if response == nil || response.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("websocket response after Stop = %#v, want 503", response)
+	}
+	defer response.Body.Close()
+	body, readErr := io.ReadAll(response.Body)
+	if readErr != nil {
+		t.Fatalf("read rejection body: %v", readErr)
+	}
+	if !strings.Contains(string(body), "unavailable") {
+		t.Fatalf("rejection body = %q, want an English unavailable message", body)
+	}
+}
+
+// stopOnHijackWriter stops the consumer as soon as the upgrade hijacks the
+// connection. This reproduces Stop starting after the pre-upgrade check but
+// before the client can register.
+type stopOnHijackWriter struct {
+	http.ResponseWriter
+	stop func()
+}
+
+func (w *stopOnHijackWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	w.stop()
+	hijacker, ok := w.ResponseWriter.(http.Hijacker)
+	if !ok {
+		return nil, nil, errors.New("response writer does not support hijacking")
+	}
+	return hijacker.Hijack()
+}
+
+func TestOverlayWebSocketClosedWhenStopStartsMidHandshake(t *testing.T) {
+	consumer := New(config.WebConfig{Enabled: true}, testLogger())
+	handlerDone := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		consumer.ServeWS(&stopOnHijackWriter{ResponseWriter: w, stop: consumer.Stop}, r)
+		close(handlerDone)
+	}))
+	defer server.Close()
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http")
+
+	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err == nil {
+		defer conn.Close()
+		_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+		if _, payload, readErr := conn.ReadMessage(); readErr == nil {
+			t.Fatalf("a client that registered after Stop received a frame: %s", payload)
+		}
+	}
+
+	select {
+	case <-handlerDone:
+	case <-time.After(3 * time.Second):
+		t.Fatal("overlay handler did not return after Stop started during the handshake")
+	}
+	if got := consumer.Status().Clients; got != 0 {
+		t.Fatalf("clients registered after Stop = %d, want 0", got)
+	}
+	consumer.Stop()
 }

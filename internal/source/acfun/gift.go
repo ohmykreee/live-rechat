@@ -132,6 +132,7 @@ func (s *Source) RefreshGiftCatalog(ctx context.Context, rt source.Runtime) erro
 			return err
 		}
 		client := newAPIClient(s.cfg.Cookie, s.logger)
+		defer client.Close()
 		cred, err := client.authenticate(ctx, s.cfg.Method)
 		if err != nil {
 			return fmt.Errorf("cannot refresh the AcFun gift list: %w", err)

@@ -66,6 +66,7 @@ func (s *Source) run(ctx context.Context, rt source.Runtime) error {
 		return err
 	}
 	client := newAPIClient(s.cfg.Cookie, s.logger)
+	defer client.Close()
 	cred, err := client.authenticate(ctx, s.cfg.Method)
 	if err != nil {
 		return err

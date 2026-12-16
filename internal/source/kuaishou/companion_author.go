@@ -208,15 +208,15 @@ func (s *Source) emitCompanionAuthorFeed(feed companionAuthorFeed, rt source.Run
 		count := gift.Count
 		if gift.ComboID != "" && gift.Cumulative > 0 {
 			if s.companionInjectCombos == nil {
-				s.companionInjectCombos = map[string]int{}
+				s.companionInjectCombos = map[string]companionComboState{}
 			}
 			key := user.ID + ":" + gift.GiftID + ":" + gift.ComboID
-			previous := s.companionInjectCombos[key]
-			if gift.Cumulative <= previous {
+			delta := observeCompanionCombo(s.companionInjectCombos, key, gift.Cumulative, now)
+			pruneCompanionCombos(s.companionInjectCombos, now, companionComboTTL, companionComboCap, key)
+			if delta <= 0 {
 				continue
 			}
-			count = gift.Cumulative - previous
-			s.companionInjectCombos[key] = gift.Cumulative
+			count = delta
 		}
 		if count <= 0 {
 			count = 1

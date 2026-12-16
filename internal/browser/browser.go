@@ -122,6 +122,9 @@ func (c *Controller) OpenURL(target, configured, profileDir string) error {
 	if err := command.Start(); err != nil {
 		return errors.New("start browser, check the browser path")
 	}
+	// The browser opened for the console belongs to the user; reap it when it
+	// exits without terminating it.
+	go func() { _ = command.Wait() }()
 	return nil
 }
 
@@ -132,6 +135,19 @@ type cdpCookie struct {
 	Path   string `json:"path"`
 	Secure bool   `json:"secure"`
 }
+
+// newLoginCommand creates the browser process for CaptureCookies. Tests replace
+// it to run a helper process instead of a real browser.
+var newLoginCommand = func(executable string, args []string) *exec.Cmd {
+	command := exec.Command(executable, args...)
+	command.Stdout = nil
+	command.Stderr = nil
+	return command
+}
+
+// cleanupBrowserProcess ends the login browser and waits for it to be reaped.
+// Tests replace it to observe that every CaptureCookies path runs cleanup.
+var cleanupBrowserProcess = stopBrowserProcess
 
 // CaptureCookies opens the login page and waits for cookies for the requested
 // domains. The user must finish logging in in the opened browser.
@@ -161,13 +177,11 @@ func (c *Controller) CaptureCookies(ctx context.Context, opts Options, domains [
 	if opts.ProfileDir != "" {
 		args = append([]string{"--user-data-dir=" + opts.ProfileDir}, args...)
 	}
-	command := exec.Command(executable, args...)
-	command.Stdout = nil
-	command.Stderr = nil
+	command := newLoginCommand(executable, args)
 	if err := command.Start(); err != nil {
 		return "", errors.New("start browser, check the browser path in settings")
 	}
-	_ = command.Process.Release()
+	defer cleanupBrowserProcess(command)
 
 	probeTimeout := 10 * time.Second
 	if opts.Timeout > 0 && opts.Timeout < probeTimeout {
@@ -200,6 +214,16 @@ func (c *Controller) CaptureCookies(ctx context.Context, opts Options, domains [
 		}
 	}
 	return "", lastErr
+}
+
+// stopBrowserProcess terminates the browser process tree and waits for the
+// launched process to be reaped, so no child or zombie is left behind.
+func stopBrowserProcess(command *exec.Cmd) {
+	if command == nil || command.Process == nil {
+		return
+	}
+	terminateProcessTree(command)
+	_ = command.Wait()
 }
 
 func waitForCDP(ctx context.Context, port int, timeout time.Duration) error {

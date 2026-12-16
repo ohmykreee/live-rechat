@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,6 +31,12 @@ func cleanupBrowserProfiles(dataDir string) {
 		}
 		_ = os.RemoveAll(filepath.Join(dataDir, entry.Name()))
 	}
+}
+
+// captureLoginCookies runs the browser flow for a login attempt. Tests replace
+// it so profile cleanup can be checked without launching a browser.
+var captureLoginCookies = func(ctx context.Context, logger *slog.Logger, options browser.Options, domains []string) (string, error) {
+	return browser.New(logger).CaptureCookies(ctx, options, domains)
 }
 
 // CaptureLogin opens a dedicated browser profile, waits for the user to finish
@@ -67,8 +74,14 @@ func (a *App) CaptureLogin(ctx context.Context, platform string) error {
 	if err != nil {
 		return fmt.Errorf("cannot create browser profile directory: %w", err)
 	}
-	controller := browser.New(a.logger)
-	cookie, err := controller.CaptureCookies(ctx, browser.Options{
+	// Cleanup is registered before a.mu is locked below, so it runs after the
+	// mutex is released (defers run in reverse order).
+	defer func() {
+		if err := os.RemoveAll(profile); err != nil {
+			a.logger.Warn("login profile cleanup failed", "path", profile, "error", err)
+		}
+	}()
+	cookie, err := captureLoginCookies(ctx, a.logger, browser.Options{
 		Executable:  cfg.Browser.Executable,
 		ProfileDir:  profile,
 		DebugPort:   cfg.Browser.DebugPort,

@@ -44,6 +44,10 @@ type session struct {
 	parser *parser
 	logger *slog.Logger
 
+	// ctx is canceled when this session ends. The heartbeat goroutine stops on
+	// it instead of waiting for the next tick.
+	ctx context.Context
+
 	writeMu      sync.Mutex
 	seqMu        sync.Mutex
 	seq          int64
@@ -56,6 +60,7 @@ type session struct {
 	sessionKey []byte
 
 	heartbeatOnce sync.Once
+	heartbeatDone chan struct{} // closed when the heartbeat goroutine exits
 }
 
 // runSession dials the live host and serves messages until the room ends.
@@ -67,7 +72,10 @@ func (s *Source) runSession(ctx context.Context, rt source.Runtime, cred credent
 	defer conn.Close()
 	conn.SetReadLimit(maxFramePayload)
 
-	current := &session{conn: conn, cred: cred, play: play, parser: parser, logger: s.logger}
+	sessionCtx, cancelSession := context.WithCancel(ctx)
+	defer cancelSession()
+
+	current := &session{ctx: sessionCtx, conn: conn, cred: cred, play: play, parser: parser, logger: s.logger}
 
 	closeDone := make(chan struct{})
 	defer close(closeDone)
@@ -75,7 +83,8 @@ func (s *Source) runSession(ctx context.Context, rt source.Runtime, cred credent
 		select {
 		case <-ctx.Done():
 			// Leave the room cleanly so the platform does not keep a stale
-			// session for this room.
+			// session for this room. This watches the run context, not the
+			// session context, so a normal session end sends nothing.
 			_ = current.write(commandCsCmd, buildCsCmd(csCmdUserExit, nil, current.ticket(), play.liveID), encryptionSessionKey, 0)
 			_ = current.write(commandUnregister, nil, encryptionSessionKey, 0)
 			_ = conn.Close()
@@ -293,13 +302,22 @@ func (s *session) currentHeaderSeq() int64 {
 	return s.headerSeq
 }
 
-// startHeartbeat sends the platform heartbeat and the periodic keepalive.
+// startHeartbeat sends the platform heartbeat and the periodic keepalive until
+// the session context ends.
 func (s *session) startHeartbeat(interval time.Duration) {
 	s.heartbeatOnce.Do(func() {
+		done := make(chan struct{})
+		s.heartbeatDone = done
 		go func() {
+			defer close(done)
 			ticker := time.NewTicker(interval)
 			defer ticker.Stop()
-			for range ticker.C {
+			for {
+				select {
+				case <-s.ctx.Done():
+					return
+				case <-ticker.C:
+				}
 				s.seqMu.Lock()
 				sequence := s.heartbeatSeq
 				s.heartbeatSeq++

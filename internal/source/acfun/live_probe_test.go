@@ -198,6 +198,7 @@ func report(t *testing.T, runtime *probeRuntime) {
 // busiestRoom asks the public channel list for the room with the most viewers.
 func busiestRoom() (string, error) {
 	client := newAPIClient("", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	defer client.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if err := client.ensureDeviceID(ctx); err != nil {

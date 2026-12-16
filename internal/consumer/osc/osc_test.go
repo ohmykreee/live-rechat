@@ -264,6 +264,243 @@ func TestRetriggerWithoutResetSupersedesPendingReset(t *testing.T) {
 	})
 }
 
+func pendingResetCount(c *Consumer) int {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return len(c.resetTimers)
+}
+
+func pendingResetTimer(c *Consumer, ruleID string) *time.Timer {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.resetTimers[ruleID]
+}
+
+func TestRepeatedTestKeepsOnePendingResetTimer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		local, peer := net.Pipe()
+		defer peer.Close()
+		conn := &packetCounter{Conn: local}
+		consumer := New(config.OSCConfig{}, nil)
+		consumer.conn = conn
+		defer consumer.Stop()
+		rule := boolRule("gift", "GiftTrigger", 0, 0)
+		rule.ResetAfterMS = int(time.Hour / time.Millisecond)
+		if err := consumer.Apply(config.OSCConfig{Enabled: true, Rules: []config.OSCRule{rule}}); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := consumer.Test(rule.ID); err != nil {
+			t.Fatal(err)
+		}
+		first := pendingResetTimer(consumer, rule.ID)
+		if first == nil || pendingResetCount(consumer) != 1 {
+			t.Fatalf("expected one pending reset timer after the first test, got %d", pendingResetCount(consumer))
+		}
+		time.Sleep(30 * time.Minute)
+		synctest.Wait()
+		if conn.writes != 1 {
+			t.Fatalf("reset fired before the configured delay, got %d packets", conn.writes)
+		}
+
+		if err := consumer.Test(rule.ID); err != nil {
+			t.Fatal(err)
+		}
+		second := pendingResetTimer(consumer, rule.ID)
+		if second == nil || second == first {
+			t.Fatal("retrigger must replace the pending reset timer")
+		}
+		if got := pendingResetCount(consumer); got != 1 {
+			t.Fatalf("expected one pending reset timer after retrigger, got %d", got)
+		}
+		// The first trigger's deadline passes here. A leaked timer must not keep
+		// the map occupied or send a reset for the superseded trigger.
+		time.Sleep(30 * time.Minute)
+		synctest.Wait()
+		if conn.writes != 2 || pendingResetCount(consumer) != 1 {
+			t.Fatalf("stale reset timer survived retrigger: writes=%d pending=%d", conn.writes, pendingResetCount(consumer))
+		}
+		time.Sleep(30 * time.Minute)
+		synctest.Wait()
+		if conn.writes != 3 {
+			t.Fatalf("expected only the last trigger's reset, got %d packets", conn.writes)
+		}
+		if got := pendingResetCount(consumer); got != 0 {
+			t.Fatalf("expected the fired reset timer to be removed, got %d pending", got)
+		}
+	})
+}
+
+func TestApplyCancelsPendingResetTimer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		local, peer := net.Pipe()
+		defer peer.Close()
+		conn := &packetCounter{Conn: local}
+		consumer := New(config.OSCConfig{}, nil)
+		consumer.conn = conn
+		defer consumer.Stop()
+		rule := boolRule("gift", "GiftTrigger", 0, 0)
+		rule.ResetAfterMS = int(time.Hour / time.Millisecond)
+		if err := consumer.Apply(config.OSCConfig{Enabled: true, Rules: []config.OSCRule{rule}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := consumer.Test(rule.ID); err != nil {
+			t.Fatal(err)
+		}
+		if got := pendingResetCount(consumer); got != 1 {
+			t.Fatalf("expected one pending reset timer after test, got %d", got)
+		}
+
+		rule.ResetAfterMS = 0
+		if err := consumer.Apply(config.OSCConfig{Enabled: true, Rules: []config.OSCRule{rule}}); err != nil {
+			t.Fatal(err)
+		}
+		if got := pendingResetCount(consumer); got != 0 {
+			t.Fatalf("apply must clear pending reset timers, got %d", got)
+		}
+		time.Sleep(2 * time.Hour)
+		synctest.Wait()
+		if conn.writes != 1 {
+			t.Fatalf("apply must cancel the pending reset, got %d packets", conn.writes)
+		}
+	})
+}
+
+func TestStopCancelsPendingResetTimer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		local, peer := net.Pipe()
+		defer peer.Close()
+		conn := &packetCounter{Conn: local}
+		consumer := New(config.OSCConfig{}, nil)
+		consumer.conn = conn
+		rule := boolRule("gift", "GiftTrigger", 0, 0)
+		rule.ResetAfterMS = int(time.Hour / time.Millisecond)
+		if err := consumer.Apply(config.OSCConfig{Enabled: true, Rules: []config.OSCRule{rule}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := consumer.Test(rule.ID); err != nil {
+			t.Fatal(err)
+		}
+		if got := pendingResetCount(consumer); got != 1 {
+			t.Fatalf("expected one pending reset timer after test, got %d", got)
+		}
+
+		consumer.Stop()
+		if got := pendingResetCount(consumer); got != 0 {
+			t.Fatalf("stop must clear pending reset timers, got %d", got)
+		}
+		time.Sleep(2 * time.Hour)
+		synctest.Wait()
+		if conn.writes != 1 {
+			t.Fatalf("stop must cancel the pending reset, got %d packets", conn.writes)
+		}
+	})
+}
+
+func TestFiredResetRemovesPendingTimer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		local, peer := net.Pipe()
+		defer peer.Close()
+		conn := &packetCounter{Conn: local}
+		consumer := New(config.OSCConfig{}, nil)
+		consumer.conn = conn
+		defer consumer.Stop()
+		rule := boolRule("gift", "GiftTrigger", 0, 0)
+		rule.ResetAfterMS = int(time.Minute / time.Millisecond)
+		if err := consumer.Apply(config.OSCConfig{Enabled: true, Rules: []config.OSCRule{rule}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := consumer.Test(rule.ID); err != nil {
+			t.Fatal(err)
+		}
+		if got := pendingResetCount(consumer); got != 1 {
+			t.Fatalf("expected one pending reset timer after test, got %d", got)
+		}
+
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if conn.writes != 2 {
+			t.Fatalf("expected trigger and reset packets, got %d", conn.writes)
+		}
+		if got := pendingResetCount(consumer); got != 0 {
+			t.Fatalf("fired reset timer must remove itself from the map, got %d pending", got)
+		}
+	})
+}
+
+func TestRejectedApplyKeepsPendingResetTimer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		local, peer := net.Pipe()
+		defer peer.Close()
+		conn := &packetCounter{Conn: local}
+		consumer := New(config.OSCConfig{}, nil)
+		consumer.conn = conn
+		defer consumer.Stop()
+		rule := boolRule("gift", "GiftTrigger", 0, 0)
+		rule.ResetAfterMS = int(time.Minute / time.Millisecond)
+		if err := consumer.Apply(config.OSCConfig{Enabled: true, Rules: []config.OSCRule{rule}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := consumer.Test(rule.ID); err != nil {
+			t.Fatal(err)
+		}
+		if got := pendingResetCount(consumer); got != 1 {
+			t.Fatalf("expected one pending reset timer after test, got %d", got)
+		}
+
+		bad := rule
+		bad.Value = "not-a-bool"
+		if err := consumer.Apply(config.OSCConfig{Enabled: true, Rules: []config.OSCRule{bad}}); err == nil {
+			t.Fatal("expected an invalid value to fail compilation")
+		}
+		if got := pendingResetCount(consumer); got != 1 {
+			t.Fatalf("a rejected apply must keep the pending reset timer, got %d", got)
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if conn.writes != 2 {
+			t.Fatalf("the pending reset must still fire after a rejected apply, got %d packets", conn.writes)
+		}
+	})
+}
+
+func TestFailedDialApplyClearsPendingResetTimer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		local, peer := net.Pipe()
+		defer peer.Close()
+		conn := &packetCounter{Conn: local}
+		consumer := New(config.OSCConfig{}, nil)
+		consumer.conn = conn
+		defer consumer.Stop()
+		rule := boolRule("gift", "GiftTrigger", 0, 0)
+		rule.ResetAfterMS = int(time.Hour / time.Millisecond)
+		if err := consumer.Apply(config.OSCConfig{Enabled: true, Rules: []config.OSCRule{rule}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := consumer.Test(rule.ID); err != nil {
+			t.Fatal(err)
+		}
+		if got := pendingResetCount(consumer); got != 1 {
+			t.Fatalf("expected one pending reset timer after test, got %d", got)
+		}
+
+		if err := consumer.Apply(config.OSCConfig{
+			Enabled: true, Host: "127.0.0.1", Port: 70000,
+			Rules: []config.OSCRule{rule},
+		}); err == nil {
+			t.Fatal("expected the invalid target to fail dialing")
+		}
+		if got := pendingResetCount(consumer); got != 0 {
+			t.Fatalf("a failed dial must clear pending reset timers, got %d", got)
+		}
+		time.Sleep(2 * time.Hour)
+		synctest.Wait()
+		if conn.writes != 1 {
+			t.Fatalf("a failed dial must cancel the pending reset, got %d packets", conn.writes)
+		}
+	})
+}
+
 func TestTargetSwitchDropsPendingResets(t *testing.T) {
 	oldReceiver, oldPort := startReceiver(t)
 	newReceiver, newPort := startReceiver(t)

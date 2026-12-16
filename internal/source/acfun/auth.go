@@ -90,6 +90,14 @@ func newAPIClient(cookie string, logger *slog.Logger) *apiClient {
 	}
 }
 
+// Close releases the idle connections held by the client's transport.
+func (c *apiClient) Close() {
+	if c == nil || c.http == nil {
+		return
+	}
+	c.http.CloseIdleConnections()
+}
+
 // authenticate establishes the identity used for the room handshake.
 func (c *apiClient) authenticate(ctx context.Context, method string) (credential, error) {
 	if err := c.ensureDeviceID(ctx); err != nil {

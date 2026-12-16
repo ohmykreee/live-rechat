@@ -26,9 +26,9 @@ type Source struct {
 	gifts                 giftCatalog
 	catalogMu             sync.Mutex
 	companionSeen         map[string]bool
-	companionGiftTotals   map[string]int
+	companionGiftTotals   map[string]companionComboState
 	companionGiftPairs    map[string][]companionGiftPair
-	companionInjectCombos map[string]int
+	companionInjectCombos map[string]companionComboState
 	companionInjectSeen   map[[32]byte]time.Time
 	companionCatalogDone  bool
 }

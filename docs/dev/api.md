@@ -66,7 +66,7 @@
 - API 和 `/overlay/ws` 响应带 `Cache-Control: no-store`。
 - `PUT /api/config` 返回 `{ok, restart_required, config}`。`restart_required` 非空时界面显示重启提示；配置仍然已保存。`config` 是本次保存并应用的配置快照，并发保存时不会返回另一次保存的值。
 - `PUT /api/config` 的 JSON 类型错误会指出具体字段和收到的值（如 `config field consumers.webhook.timeout_ms has the wrong type: expected int, got number 100.5`），并同时写入日志；配置校验失败返回后端给出的英文原因。
-- `POST /api/browser/login` 是同步接口，默认最多等待 120 秒；浏览器窗口关闭或超时后返回失败。成功时只更新对应平台的登录字段，不覆盖页面中其他未保存修改。
+- `POST /api/browser/login` 是同步接口，默认最多等待 120 秒；成功、超时、取消或失败后返回，程序会关闭本次启动的登录窗口并清理临时资料。成功时只更新对应平台的登录字段，不覆盖页面中其他未保存修改。
 - `POST /api/gifts/refresh` 在没有已开启且支持礼物目录的平台时返回 400；否则同步尝试刷新各平台，返回 `{ok, platforms, failures}`。`platforms` 是刷新成功的平台，`failures` 的每项包含 `{platform, message}`，`ok` 仅在全部成功时为 `true`；一个平台失败不影响其他平台。刷新不会中断当前平台连接。
 - `GET /api/state` 的 `update` 是程序启动时后台检查 GitHub 最新 release 的结果，首次检查完成前为 `null`。`POST /api/update/check` 同步重新检查，返回相同的结构；检查失败也返回 200，用 `state: "failed"` 和英文 `error` 表示。
 - `GET /api/state` 返回当前构建的 `version`、`version_display`、`channel` 和 `commit`；`channel` 为 `release` 或 `nightly`；其他构建按原值返回。界面用它判断导入文件是否来自同一版本与更新通道。
@@ -152,6 +152,7 @@
 - 快照里的消息可能来自网页消费层自己的可见历史日志（开启 `middleware.persist_queue` 时）：日志只保存消息引用，启动时由网页消费层解析中间层已恢复的消息并重新应用过滤与上限；恢复不会重新推送给 OSC、郊狼或 Webhook。醒目消息来自独立的完整消息日志，不受可见历史的 `max_messages` 裁剪影响。
 - 醒目消息由网页消费层按 `consumers.web.highlight.rules` 匹配，和 OSC 规则使用同一套字段；匹配不经过 `consumers.web.filters`，命中后进入右侧列表，左侧弹幕流仍按过滤条件决定是否显示。
 - 网页消费层关闭时仍可连接并收到 `config`（`enabled: false`），但不推送新消息和在场变化；弹幕层显示关闭提示。
+- 网页消费层停止时关闭所有已连接的弹幕层 WebSocket 并等待连接读写循环退出；停止后的新连接在升级前返回 503。
 - 过滤条件只决定左侧弹幕流显示哪些消息，不影响醒目区、OSC 和 Webhook。
 - `presence` 中的平台统计按哔哩哔哩、快手、AcFun 顺序排列；在场人员按最近出现时间倒序，受 `present_limit` 限制。`present` 是跨平台合并后的人员列表。在场名单的保留、过期、清空和人数统计由网页消费层负责，中间层只转发在场数据。
 - 服务端不做消息压缩和分片扩展；新增帧仍应保持单条 JSON，避免依赖浏览器的特殊能力。

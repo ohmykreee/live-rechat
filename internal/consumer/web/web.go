@@ -33,11 +33,15 @@ type Consumer struct {
 	highlightRules []compiledHighlightRule
 	highlightOn    bool
 	presence       *PresenceTracker
-	clients        map[*client]struct{}
-	accepted       uint64
-	stop           chan struct{}
-	stopOnce       sync.Once
-	wg             sync.WaitGroup
+	// Client registration and shutdown share mu: stopped closes the gate for
+	// new clients, so Stop can wait for clientWG without racing an Add.
+	clients  map[*client]struct{}
+	clientWG sync.WaitGroup
+	stopped  bool
+	accepted uint64
+	stop     chan struct{}
+	stopOnce sync.Once
+	wg       sync.WaitGroup
 }
 
 type client struct {
@@ -109,11 +113,21 @@ func New(cfg config.WebConfig, logger *slog.Logger) *Consumer {
 	return consumer
 }
 
-// Stop ends the presence and persistence loops and closes the queue logs. It
-// is safe to call more than once.
+// Stop ends the presence and persistence loops, closes every connected
+// overlay and closes the queue logs. It is safe to call more than once.
 func (c *Consumer) Stop() {
 	c.stopOnce.Do(func() {
 		close(c.stop)
+		c.mu.Lock()
+		c.stopped = true
+		for client := range c.clients {
+			c.removeClientLocked(client)
+		}
+		c.mu.Unlock()
+		// Closing the connections unblocks the readers and closing the send
+		// channels ends the writers. Registration is gated by the same lock
+		// that set stopped, so no client can join while these loops drain.
+		c.clientWG.Wait()
 		c.wg.Wait()
 		c.mu.Lock()
 		// The persist loops have stopped, so apply any rewrite they would
@@ -320,6 +334,13 @@ func (c *Consumer) Status() Status {
 }
 
 func (c *Consumer) ServeWS(w http.ResponseWriter, r *http.Request) {
+	c.mu.RLock()
+	stopped := c.stopped
+	c.mu.RUnlock()
+	if stopped {
+		http.Error(w, "overlay websocket is unavailable: consumer stopped", http.StatusServiceUnavailable)
+		return
+	}
 	upgrader := websocket.Upgrader{
 		ReadBufferSize:  1024,
 		WriteBufferSize: 8192,
@@ -342,7 +363,16 @@ func (c *Consumer) ServeWS(w http.ResponseWriter, r *http.Request) {
 	conn.SetReadLimit(1024)
 	client := &client{conn: conn, send: make(chan []byte, 64)}
 	c.mu.Lock()
+	if c.stopped {
+		// Stop may have started while the handshake was in flight. Registration
+		// shares this lock with the stopped flag, so either this client is
+		// closed by Stop or it is rejected here and never becomes reachable.
+		c.mu.Unlock()
+		_ = conn.Close()
+		return
+	}
 	c.clients[client] = struct{}{}
+	c.clientWG.Add(2)
 	snapshot := c.snapshotLocked()
 	payload, err := json.Marshal(snapshot)
 	if err == nil {
@@ -371,6 +401,7 @@ func (c *Consumer) snapshotLocked() Snapshot {
 }
 
 func (c *Consumer) readLoop(client *client) {
+	defer c.clientWG.Done()
 	defer c.removeClient(client)
 	_ = client.conn.SetReadDeadline(time.Now().Add(clientReadTimeout))
 	client.conn.SetPongHandler(func(string) error {
@@ -389,6 +420,7 @@ func (c *Consumer) readLoop(client *client) {
 }
 
 func (c *Consumer) writeLoop(client *client) {
+	defer c.clientWG.Done()
 	ticker := time.NewTicker(serverPingInterval)
 	defer ticker.Stop()
 	for {

@@ -126,7 +126,7 @@ Choose one connection method per platform; turn a platform off when you do not n
 
 - **Direct room connection**: enter the room ID or link to receive comments, paid pins, gifts, interactions and entry messages, and show presence and online information.
 - **Official identity code**: enter the streamer identity code to connect through the official open platform. Receives comments, paid pins, gifts, interactions and entry messages, but no viewer count. The identity code is sent to the signing service you enter, so use only an address you trust.
-- When a login is needed, click "Log in" under "Direct room connection" and finish signing in in the dedicated window that opens. The button then changes to "Log in again".
+- When a login is needed, click "Log in" under "Direct room connection" and finish signing in in the dedicated window that opens. The window closes automatically when login finishes, times out or fails; after success the button changes to "Log in again".
 
 ### Kuaishou
 
@@ -280,7 +280,7 @@ Access logs record the request method, path, status, duration, direct connection
 
 - By default it listens only on this machine and requires no login. After you change it to `0.0.0.0`, devices on the LAN can open the console and overlay, still without a login.
 - Login information, the HTTPS certificate and private key, and Webhook addresses (which may contain tokens) are stored in the local configuration; certificate files given by startup options or environment variables are not copied into the configuration. Do not use the program on a shared or untrusted computer, and keep the configuration and certificate files safe.
-- Login uses a separate temporary window and does not read your everyday browser's profile or extensions. When the path is empty, the default browser, Chrome and Edge are tried in order; Firefox and browsers derived from it cannot read login information automatically.
+- Login uses a separate temporary window and does not read your everyday browser's profile or extensions; the window is closed and that attempt's temporary profile is removed when login ends or fails. When the path is empty, the default browser, Chrome and Edge are tried in order; Firefox and browsers derived from it cannot read login information automatically.
 - The trusted reverse proxy only affects the visitor address in logs; it does not restrict connections or provide access control.
 - The Coyote pairing ID is generated in memory only and is never written to the configuration or logs; the page generates the QR code, and the program itself does not contact any DG-LAB service.
 - The program collects no telemetry. It contacts a platform when you connect to it and when it fetches the gift list; it contacts GitHub Releases to check for a new version; the official identity code is sent to the signing service you enter; and Webhook sends only matching messages to the rule addresses.

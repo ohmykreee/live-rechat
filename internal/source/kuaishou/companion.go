@@ -36,7 +36,7 @@ func (s *Source) runCompanion(ctx context.Context, rt source.Runtime) error {
 		s.companionSeen = map[string]bool{}
 	}
 	if s.companionGiftTotals == nil {
-		s.companionGiftTotals = map[string]int{}
+		s.companionGiftTotals = map[string]companionComboState{}
 	}
 	s.loadCompanionGiftCatalog(ctx, rt)
 	rt.Connected("connected to the Kuaishou live companion")
@@ -287,16 +287,12 @@ func (s *Source) emitCompanionGift(row map[string]any, rt source.Runtime) {
 	)
 	if merge != "" {
 		if s.companionGiftTotals == nil {
-			s.companionGiftTotals = map[string]int{}
+			s.companionGiftTotals = map[string]companionComboState{}
 		}
 		key := user.ID + ":" + giftID + ":" + merge
-		previous := s.companionGiftTotals[key]
-		if total <= previous {
-			count = 0
-		} else {
-			count = total - previous
-			s.companionGiftTotals[key] = total
-		}
+		now := time.Now()
+		count = observeCompanionCombo(s.companionGiftTotals, key, total, now)
+		pruneCompanionCombos(s.companionGiftTotals, now, companionComboTTL, companionComboCap, key)
 	}
 	count = s.pairCompanionGift(user.ID, giftID, count, "general")
 	if count <= 0 {
@@ -358,6 +354,119 @@ type companionGiftPair struct {
 	count  int
 }
 
+// companionComboState keeps the highest cumulative count seen for one combo
+// key and when that key was last observed. Pruning uses the timestamp, so the
+// long-lived combo maps stay bounded without timers or goroutines.
+type companionComboState struct {
+	total int
+	seen  time.Time
+}
+
+const (
+	companionComboTTL       = 20 * time.Minute
+	companionComboCap       = 4096
+	companionGiftPairWindow = 3 * time.Second
+	companionGiftPairKeyCap = 2048
+	companionGiftPairPerKey = 100
+)
+
+// observeCompanionCombo records the cumulative total reported for a combo key
+// and returns how many new units it represents. A repeated or lower total
+// keeps the stored cumulative count, but still refreshes last-seen.
+func observeCompanionCombo(entries map[string]companionComboState, key string, total int, now time.Time) int {
+	if previous, ok := entries[key]; ok && total <= previous.total {
+		previous.seen = now
+		entries[key] = previous
+		return 0
+	}
+	previous := entries[key].total
+	entries[key] = companionComboState{total: total, seen: now}
+	return total - previous
+}
+
+// pruneCompanionCombos bounds a combo map. It first drops entries that have not
+// been seen within ttl, then evicts the least recently seen entries if the map
+// is still over cap. The key just touched by the current event is never
+// evicted; callers store the current event before pruning.
+func pruneCompanionCombos(entries map[string]companionComboState, now time.Time, ttl time.Duration, cap int, keep string) {
+	if len(entries) <= cap {
+		return
+	}
+	for key, entry := range entries {
+		if now.Sub(entry.seen) > ttl {
+			delete(entries, key)
+		}
+	}
+	for len(entries) > cap {
+		oldestKey := ""
+		var oldest time.Time
+		found := false
+		for key, entry := range entries {
+			if key == keep {
+				continue
+			}
+			if !found || entry.seen.Before(oldest) || (entry.seen.Equal(oldest) && key < oldestKey) {
+				oldestKey, oldest, found = key, entry.seen, true
+			}
+		}
+		if !found {
+			return
+		}
+		delete(entries, oldestKey)
+	}
+}
+
+// pruneCompanionGiftPairs bounds the pair map. It first drops pairs that were
+// already consumed or outlived the pairing window, deleting keys left without
+// pairs. If the map is still over cap, keys whose newest pair is oldest are
+// evicted; the key just touched by the current event is never evicted.
+func pruneCompanionGiftPairs(entries map[string][]companionGiftPair, now time.Time, window time.Duration, cap int, keep string) {
+	if len(entries) <= cap {
+		return
+	}
+	for key, pairs := range entries {
+		kept := pairs[:0]
+		for _, pair := range pairs {
+			if pair.count > 0 && now.Sub(pair.at) <= window {
+				kept = append(kept, pair)
+			}
+		}
+		if len(kept) == 0 {
+			delete(entries, key)
+			continue
+		}
+		entries[key] = kept
+	}
+	for len(entries) > cap {
+		oldestKey := ""
+		var oldest time.Time
+		found := false
+		for key, pairs := range entries {
+			if key == keep {
+				continue
+			}
+			latest := companionGiftPairLatest(pairs)
+			if !found || latest.Before(oldest) || (latest.Equal(oldest) && key < oldestKey) {
+				oldestKey, oldest, found = key, latest, true
+			}
+		}
+		if !found {
+			return
+		}
+		delete(entries, oldestKey)
+	}
+}
+
+func companionGiftPairLatest(pairs []companionGiftPair) time.Time {
+	var latest time.Time
+	for _, pair := range pairs {
+		if pair.at.After(latest) {
+			latest = pair.at
+		}
+	}
+	return latest
+}
+
 // pairCompanionGift prevents the same gift from being emitted twice when the
 // companion logs it once as GeneralGift and once as an assistant behavior.
 func (s *Source) pairCompanionGift(userID, giftID string, count int, source string) int {
@@ -373,7 +482,7 @@ func (s *Source) pairCompanionGift(userID, giftID string, count int, source stri
 	remaining := count
 	for index := range pairs {
 		pair := &pairs[index]
-		if pair.count <= 0 || pair.source == source || now.Sub(pair.at) > 3*time.Second {
+		if pair.count <= 0 || pair.source == source || now.Sub(pair.at) > companionGiftPairWindow {
 			continue
 		}
 		matched := remaining
@@ -388,7 +497,7 @@ func (s *Source) pairCompanionGift(userID, giftID string, count int, source stri
 	}
 	kept := pairs[:0]
 	for _, pair := range pairs {
-		if pair.count > 0 {
+		if pair.count > 0 && now.Sub(pair.at) <= companionGiftPairWindow {
 			kept = append(kept, pair)
 		}
 	}
@@ -396,10 +505,15 @@ func (s *Source) pairCompanionGift(userID, giftID string, count int, source stri
 	if remaining > 0 {
 		pairs = append(pairs, companionGiftPair{at: now, source: source, count: remaining})
 	}
-	if len(pairs) > 100 {
-		pairs = pairs[len(pairs)-100:]
+	if len(pairs) > companionGiftPairPerKey {
+		pairs = pairs[len(pairs)-companionGiftPairPerKey:]
 	}
-	s.companionGiftPairs[key] = pairs
+	if len(pairs) == 0 {
+		delete(s.companionGiftPairs, key)
+	} else {
+		s.companionGiftPairs[key] = pairs
+	}
+	pruneCompanionGiftPairs(s.companionGiftPairs, now, companionGiftPairWindow, companionGiftPairKeyCap, key)
 	return remaining
 }
 
