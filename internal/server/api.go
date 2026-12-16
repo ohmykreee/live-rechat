@@ -74,7 +74,7 @@ func (s *Server) handlePutConfig(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_json", message)
 		return
 	}
-	restart, err := s.app.UpdateConfig(body.Config)
+	applied, restart, err := s.app.UpdateConfigWithSnapshot(body.Config)
 	if err != nil {
 		s.logger.Warn("config save failed: validation", "error", err)
 		writeError(w, http.StatusBadRequest, "invalid_config", err.Error())
@@ -84,7 +84,7 @@ func (s *Server) handlePutConfig(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":               true,
 		"restart_required": restart,
-		"config":           s.app.Config(),
+		"config":           applied,
 	})
 }
 

@@ -204,7 +204,7 @@ func (m *Manager) supervise(ctx context.Context, e *entry) {
 			s.Since = started
 			s.Warnings = nil
 		})
-		err := e.source.Run(ctx, managerRuntime{ctx: ctx, manager: m, entryID: e.spec.ID})
+		err := e.source.Run(ctx, managerRuntime{ctx: ctx, manager: m, entry: e})
 		if ctx.Err() != nil {
 			m.setStatus(e, func(s *Status) {
 				s.State = "stopped"
@@ -217,7 +217,7 @@ func (m *Manager) supervise(ctx context.Context, e *entry) {
 			backoff = 2 * time.Second
 		}
 		m.mu.Lock()
-		if e.stopped {
+		if e.stopped || m.entries[e.spec.ID] != e {
 			m.mu.Unlock()
 			return
 		}
@@ -298,7 +298,7 @@ func (m *Manager) RefreshGiftCatalog(ctx context.Context, id string) error {
 	if !ok {
 		return fmt.Errorf("source %s does not provide a gift catalog", id)
 	}
-	return refresher.RefreshGiftCatalog(ctx, managerRuntime{ctx: ctx, manager: m, entryID: id})
+	return refresher.RefreshGiftCatalog(ctx, managerRuntime{ctx: ctx, manager: m, entry: existing})
 }
 
 // Restart stops and removes a source; the next Apply starts it again.
@@ -306,6 +306,7 @@ func (m *Manager) Restart(id string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if existing, ok := m.entries[id]; ok {
+		existing.stopped = true
 		if existing.cancel != nil {
 			existing.cancel()
 		}
@@ -337,7 +338,7 @@ func (m *Manager) Get(id string) (Status, bool) {
 
 func (m *Manager) setStatus(e *entry, mutate func(*Status)) {
 	m.mu.Lock()
-	if e.stopped {
+	if e.stopped || m.entries[e.spec.ID] != e {
 		m.mu.Unlock()
 		return
 	}
@@ -355,19 +356,34 @@ func (m *Manager) changed() {
 type managerRuntime struct {
 	ctx     context.Context
 	manager *Manager
-	entryID string
+	entry   *entry
+}
+
+// activeLocked reports whether r still owns the live entry for its source.
+// Callers must hold r.manager.mu.
+func (r managerRuntime) activeLocked() bool {
+	return r.entry != nil && !r.entry.stopped &&
+		r.manager.entries[r.entry.spec.ID] == r.entry && r.ctx.Err() == nil
+}
+
+// active reports whether r still owns the live entry for its source.
+func (r managerRuntime) active() bool {
+	r.manager.mu.Lock()
+	active := r.activeLocked()
+	r.manager.mu.Unlock()
+	return active
 }
 
 func (r managerRuntime) Emit(event domain.Event) {
-	if r.ctx.Err() != nil {
+	if !r.active() {
 		return
 	}
 	r.manager.emit(event)
 	r.manager.mu.Lock()
-	if e, ok := r.manager.entries[r.entryID]; ok && !e.stopped {
-		e.state.LastEventAt = time.Now()
-		if e.state.State == "connecting" {
-			e.state.State = "online"
+	if r.activeLocked() {
+		r.entry.state.LastEventAt = time.Now()
+		if r.entry.state.State == "connecting" {
+			r.entry.state.State = "online"
 		}
 	}
 	r.manager.mu.Unlock()
@@ -375,16 +391,19 @@ func (r managerRuntime) Emit(event domain.Event) {
 
 func (r managerRuntime) Connected(detail string) {
 	r.manager.mu.Lock()
-	if e, ok := r.manager.entries[r.entryID]; ok && !e.stopped {
-		e.connected = true
-		e.state.State = "online"
-		e.state.Detail = detail
-		e.state.LastError = ""
-		e.state.RiskControl = false
-		e.state.Since = time.Now()
-		if e.state.Attempts > 0 {
-			e.state.Attempts = 0
-		}
+	if !r.activeLocked() {
+		r.manager.mu.Unlock()
+		return
+	}
+	e := r.entry
+	e.connected = true
+	e.state.State = "online"
+	e.state.Detail = detail
+	e.state.LastError = ""
+	e.state.RiskControl = false
+	e.state.Since = time.Now()
+	if e.state.Attempts > 0 {
+		e.state.Attempts = 0
 	}
 	r.manager.mu.Unlock()
 	r.manager.changed()
@@ -395,49 +414,68 @@ func (r managerRuntime) Warn(detail string) {
 		return
 	}
 	r.manager.mu.Lock()
-	if e, ok := r.manager.entries[r.entryID]; ok && !e.stopped {
-		for _, existing := range e.state.Warnings {
-			if existing == detail {
-				r.manager.mu.Unlock()
-				return
-			}
-		}
-		e.state.Warnings = append(e.state.Warnings, detail)
+	if !r.activeLocked() {
+		r.manager.mu.Unlock()
+		return
 	}
+	for _, existing := range r.entry.state.Warnings {
+		if existing == detail {
+			r.manager.mu.Unlock()
+			return
+		}
+	}
+	r.entry.state.Warnings = append(r.entry.state.Warnings, detail)
 	r.manager.mu.Unlock()
 	r.manager.changed()
 }
 
 func (r managerRuntime) RiskControl(detail string) {
-	r.Warn(detail)
 	r.manager.mu.Lock()
-	if e, ok := r.manager.entries[r.entryID]; ok && !e.stopped {
-		e.state.RiskControl = true
+	if !r.activeLocked() {
+		r.manager.mu.Unlock()
+		return
 	}
+	e := r.entry
+	if detail != "" {
+		duplicate := false
+		for _, existing := range e.state.Warnings {
+			if existing == detail {
+				duplicate = true
+				break
+			}
+		}
+		if !duplicate {
+			e.state.Warnings = append(e.state.Warnings, detail)
+		}
+	}
+	e.state.RiskControl = true
 	r.manager.mu.Unlock()
 	r.manager.changed()
 }
 
 func (r managerRuntime) CachedGiftCatalog(platform string) []domain.GiftItem {
-	if r.manager.catalog.Cached == nil {
+	if r.manager.catalog.Cached == nil || !r.active() {
 		return nil
 	}
 	return r.manager.catalog.Cached(platform)
 }
 
 func (r managerRuntime) NeedsGiftCatalog(platform string) bool {
-	return r.manager.catalog.NeedsRefresh != nil && r.manager.catalog.NeedsRefresh(platform)
+	return r.manager.catalog.NeedsRefresh != nil && r.active() && r.manager.catalog.NeedsRefresh(platform)
 }
 
 func (r managerRuntime) SaveGiftCatalog(platform string, items []domain.GiftItem) error {
 	if r.manager.catalog.Save == nil {
 		return errors.New("gift catalog store is not configured")
 	}
+	if !r.active() {
+		return errors.New("source is no longer running")
+	}
 	return r.manager.catalog.Save(platform, items)
 }
 
 func (r managerRuntime) SaveCredentials(platform string, values map[string]string) {
-	if r.manager.credentials != nil {
+	if r.manager.credentials != nil && r.active() {
 		r.manager.credentials(platform, values)
 	}
 }

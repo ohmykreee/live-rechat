@@ -300,9 +300,9 @@ func (s *Store) EnsureMapping(ctx context.Context, in MappingInput, seed func() 
 	}
 	if seed != nil {
 		if builtin, ok := seed(); ok {
-			created, err := s.insertBuiltin(ctx, builtin)
+			existing, created, err := s.insertBuiltin(ctx, builtin)
 			if err == nil {
-				return created, true, nil
+				return existing, created, nil
 			}
 			return domain.Mapping{}, false, err
 		}
@@ -325,18 +325,24 @@ func (s *Store) EnsureMapping(ctx context.Context, in MappingInput, seed func() 
 			CreatedAt:     now,
 			UpdatedAt:     now,
 		}
-		_, err := s.db.ExecContext(ctx, `
+		result, err := s.db.ExecContext(ctx, `
 			INSERT INTO mappings (id, platform, kind, source_key, name, color, text_template, builtin, auto_generated, created_at, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?)
 			ON CONFLICT(platform, kind, source_key) DO NOTHING`,
 			m.ID, m.Platform, string(m.Kind), m.SourceKey, m.Name, m.Color, m.TextTemplate, formatTime(now), formatTime(now))
 		if err == nil {
-			// Another writer may have won the race; read the canonical row.
+			// Another writer may have won the race; read the canonical row and
+			// report whether this call actually inserted it.
+			affected, affectedErr := result.RowsAffected()
+			created := affectedErr == nil && affected > 0
 			got, getErr := s.getBySource(ctx, in.Platform, in.Kind, in.SourceKey)
 			if getErr == nil {
-				return got, true, nil
+				return got, created, nil
 			}
-			return m, true, nil
+			if created {
+				return m, true, nil
+			}
+			return domain.Mapping{}, false, fmt.Errorf("read created mapping: %w", getErr)
 		}
 		if !isUniqueSourceError(err) {
 			return domain.Mapping{}, false, fmt.Errorf("create mapping: %w", err)
@@ -345,22 +351,31 @@ func (s *Store) EnsureMapping(ctx context.Context, in MappingInput, seed func() 
 	return domain.Mapping{}, false, errors.New("create mapping; try again later")
 }
 
-func (s *Store) insertBuiltin(ctx context.Context, m domain.Mapping) (domain.Mapping, error) {
+func (s *Store) insertBuiltin(ctx context.Context, m domain.Mapping) (domain.Mapping, bool, error) {
 	now := time.Now().UTC()
 	if m.CreatedAt.IsZero() {
 		m.CreatedAt = now
 	}
 	m.UpdatedAt = now
 	m.Builtin = true
-	_, err := s.db.ExecContext(ctx, `
+	result, err := s.db.ExecContext(ctx, `
 		INSERT INTO mappings (id, platform, kind, source_key, name, color, text_template, builtin, auto_generated, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)
 		ON CONFLICT(platform, kind, source_key) DO NOTHING`,
 		m.ID, m.Platform, string(m.Kind), m.SourceKey, m.Name, m.Color, m.TextTemplate, formatTime(m.CreatedAt), formatTime(m.UpdatedAt))
 	if err != nil {
-		return domain.Mapping{}, err
+		return domain.Mapping{}, false, err
 	}
-	return s.getBySource(ctx, m.Platform, m.Kind, m.SourceKey)
+	affected, affectedErr := result.RowsAffected()
+	created := affectedErr == nil && affected > 0
+	existing, err := s.getBySource(ctx, m.Platform, m.Kind, m.SourceKey)
+	if err != nil {
+		if created {
+			return m, true, nil
+		}
+		return domain.Mapping{}, false, err
+	}
+	return existing, created, nil
 }
 
 func (s *Store) getBySource(ctx context.Context, platform string, kind domain.Kind, sourceKey string) (domain.Mapping, error) {
@@ -902,7 +917,7 @@ func (s *Store) KindStats(ctx context.Context) (map[string]int, int, error) {
 
 // SeedBuiltin inserts a curated mapping only if that source key is absent.
 func (s *Store) SeedBuiltin(ctx context.Context, m domain.Mapping) error {
-	_, err := s.insertBuiltin(ctx, m)
+	_, _, err := s.insertBuiltin(ctx, m)
 	if err != nil && isUniqueSourceError(err) {
 		return nil
 	}

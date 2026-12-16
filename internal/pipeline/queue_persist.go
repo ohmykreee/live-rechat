@@ -168,6 +168,10 @@ func (e *Engine) compactQueue() {
 // disk queue, then tells consumers to clear their own queues. It returns the
 // number of removed middle-layer messages.
 func (e *Engine) ClearQueue() int {
+	// Serialize with in-flight event dispatch: once this returns, no callback
+	// from an event that started before the clear can still reach consumers.
+	e.dispatchMu.Lock()
+	defer e.dispatchMu.Unlock()
 	e.historyMu.Lock()
 	cleared := len(e.queue)
 	clear(e.queue)

@@ -67,9 +67,19 @@ type Engine struct {
 
 	cacheMu      sync.Mutex
 	mappingCache map[string]domain.Mapping
+	// cacheGeneration is bumped whenever the mapping cache is invalidated. A
+	// lookup that missed the cache only stores its fetched mapping when the
+	// generation is still the one it saw on the miss.
+	cacheGeneration uint64
 
 	sinksMu sync.RWMutex
 	sinks   map[string]Sink
+
+	// dispatchMu gates event dispatch against ClearQueue. process holds a read
+	// lock for the whole event; ClearQueue takes the write lock so it can wait
+	// for in-flight message and presence callbacks before clearing consumers.
+	// Do not call ClearQueue from a consumer callback.
+	dispatchMu sync.RWMutex
 
 	// historyMu guards the queue and every write to the disk queue, so a
 	// rewrite always sees exactly the entries it replaces.
@@ -260,6 +270,11 @@ func (e *Engine) flush(pending []inbound, force bool) {
 }
 
 func (e *Engine) process(event domain.Event) {
+	// Keep ClearQueue from completing while this event is mid-dispatch: either
+	// the clear waits for both deliver calls to finish, or this event waits
+	// until the clear is done and then enqueues normally.
+	e.dispatchMu.RLock()
+	defer e.dispatchMu.RUnlock()
 	if event.Room != nil {
 		if event.Platform == "" {
 			e.logger.Warn("room state ignored: missing platform")

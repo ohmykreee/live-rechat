@@ -22,14 +22,16 @@ import (
 )
 
 type Consumer struct {
-	mu       sync.RWMutex
-	cfg      config.OSCConfig
-	conn     net.Conn
-	logger   *slog.Logger
-	enabled  bool
-	rules    []compiledRule
-	status   Status
-	ruleGens map[string]uint64
+	mu         sync.RWMutex
+	cfg        config.OSCConfig
+	conn       net.Conn
+	logger     *slog.Logger
+	enabled    bool
+	rules      []compiledRule
+	status     Status
+	ruleGens   map[string]uint64
+	resetEpoch uint64
+	target     string
 }
 
 type compiledRule struct {
@@ -80,6 +82,8 @@ func (c *Consumer) Apply(cfg config.OSCConfig) error {
 			c.cfg = cfg
 			c.rules = rules
 			c.enabled = false
+			c.target = target
+			c.resetEpoch++
 			return errors.New("cannot connect to the osc target, check the address and port")
 		}
 		c.conn = conn
@@ -87,6 +91,9 @@ func (c *Consumer) Apply(cfg config.OSCConfig) error {
 	c.cfg = cfg
 	c.rules = rules
 	c.enabled = cfg.Enabled
+	c.target = target
+	// Any Apply supersedes resets scheduled for the previous configuration.
+	c.resetEpoch++
 	c.status.Enabled = cfg.Enabled
 	c.status.Target = target
 	c.status.Rules = len(rules)
@@ -97,6 +104,7 @@ func (c *Consumer) Stop() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.enabled = false
+	c.resetEpoch++
 	if c.conn != nil {
 		_ = c.conn.Close()
 		c.conn = nil
@@ -152,48 +160,47 @@ func (c *Consumer) Test(ruleID string) error {
 	return c.trigger(*selected)
 }
 
-// trigger sends the rule value and schedules the reset value when the rule
-// asks for it. Both live events and manual tests go through here.
+// trigger sends the rule value and, when the rule asks for it, schedules the
+// reset value. Both live events and manual tests go through here.
 func (c *Consumer) trigger(rule compiledRule) error {
-	if err := c.sendValue(rule, rule.value); err != nil {
+	packet, err := packMessage(rule.address, rule.value)
+	if err != nil {
 		return err
 	}
+	c.mu.Lock()
+	if c.conn == nil || !c.enabled {
+		c.mu.Unlock()
+		return errNotRunning
+	}
+	if _, err := c.conn.Write(packet); err != nil {
+		c.mu.Unlock()
+		return fmt.Errorf("osc send failed: %w", err)
+	}
+	c.status.Sent++
+	c.status.LastSentAt = time.Now()
+	c.status.LastError = ""
+	// A successful trigger always supersedes this rule's pending reset, even
+	// when it no longer schedules one. The epoch and target are captured under
+	// the same lock as the send so a concurrent Apply cannot validate a reset
+	// meant for the previous configuration.
+	c.ruleGens[rule.ID]++
+	generation := c.ruleGens[rule.ID]
+	epoch := c.resetEpoch
+	target := c.target
+	c.mu.Unlock()
+
 	if rule.ResetAfterMS > 0 {
-		c.scheduleReset(rule)
+		c.scheduleReset(rule, generation, epoch, target)
 	}
 	return nil
 }
 
 var errNotRunning = errors.New("vrchat interaction is not enabled, enable and save it first")
 
-// sendValue writes one value for the rule and updates the send status.
-func (c *Consumer) sendValue(rule compiledRule, value any) error {
-	packet, err := packMessage(rule.address, value)
-	if err != nil {
-		return err
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.conn == nil || !c.enabled {
-		return errNotRunning
-	}
-	if _, err := c.conn.Write(packet); err != nil {
-		return fmt.Errorf("osc send failed: %w", err)
-	}
-	c.status.Sent++
-	c.status.LastSentAt = time.Now()
-	c.status.LastError = ""
-	return nil
-}
-
-func (c *Consumer) scheduleReset(rule compiledRule) {
-	c.mu.Lock()
-	c.ruleGens[rule.ID]++
-	generation := c.ruleGens[rule.ID]
-	c.mu.Unlock()
+func (c *Consumer) scheduleReset(rule compiledRule, generation, epoch uint64, target string) {
 	time.AfterFunc(ruleDuration(rule), func() {
 		c.mu.Lock()
-		if c.ruleGens[rule.ID] != generation || c.conn == nil || !c.enabled {
+		if c.ruleGens[rule.ID] != generation || c.resetEpoch != epoch || c.target != target || c.conn == nil || !c.enabled {
 			c.mu.Unlock()
 			return
 		}

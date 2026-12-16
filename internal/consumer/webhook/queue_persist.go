@@ -218,21 +218,28 @@ func (c *Consumer) compactWebhookQueue() {
 	}
 	lines := make([][]byte, 0, len(c.queue)+1)
 	retainedBytes := 0
-	appendRecord := func(d *delivery) {
-		line, err := encodeWebhookAddRecord(*d)
-		if err != nil {
-			c.logger.Warn("webhook queue record encode failed", "id", d.id, "error", err)
-			return
-		}
-		d.recordBytes = len(line)
-		retainedBytes += len(line)
-		lines = append(lines, line)
-	}
 	if c.inflight != nil {
-		appendRecord(c.inflight)
+		// The in-flight delivery is published read-only: re-encode a value copy
+		// and never write recordBytes through the shared pointer.
+		line, err := encodeWebhookAddRecord(*c.inflight)
+		if err != nil {
+			c.logger.Warn("webhook queue record encode failed", "id", c.inflight.id, "error", err)
+		} else {
+			retainedBytes += len(line)
+			lines = append(lines, line)
+		}
 	}
 	for i := range c.queue {
-		appendRecord(&c.queue[i])
+		line, err := encodeWebhookAddRecord(c.queue[i])
+		if err != nil {
+			c.logger.Warn("webhook queue record encode failed", "id", c.queue[i].id, "error", err)
+			continue
+		}
+		// A queued entry is still owned by the consumer, so its record size can
+		// be refreshed for the finishDelivery accounting.
+		c.queue[i].recordBytes = len(line)
+		retainedBytes += len(line)
+		lines = append(lines, line)
 	}
 	_ = log.Reset(lines)
 	c.queueBytes = retainedBytes

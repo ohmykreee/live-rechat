@@ -355,18 +355,27 @@ func (a *App) OpenFirewallPort(ctx context.Context, port int) (firewall.Result, 
 	return result, nil
 }
 
-// UpdateConfig validates, persists, then applies live-settable options. Storage
-// paths keep the values loaded from the file; resolved paths and CLI/env
-// overrides stay in Runtime so saving never pins them into config.toml.
+// UpdateConfig validates, persists, then applies live-settable options. It
+// returns the settings that require a restart.
 func (a *App) UpdateConfig(next config.Config) ([]string, error) {
+	_, restart, err := a.UpdateConfigWithSnapshot(next)
+	return restart, err
+}
+
+// UpdateConfigWithSnapshot validates, persists, then applies live-settable
+// options. Storage paths keep the values loaded from the file; resolved paths
+// and CLI/env overrides stay in Runtime so saving never pins them into
+// config.toml. It also returns the configuration this call applied, so a later
+// save cannot change the snapshot a caller reports.
+func (a *App) UpdateConfigWithSnapshot(next config.Config) (config.Config, []string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	next.ResolveLanguage()
 	if err := next.Validate(); err != nil {
-		return nil, err
+		return config.Config{}, nil, err
 	}
 	if err := config.Save(a.runtime.ConfigPath, next); err != nil {
-		return nil, fmt.Errorf("cannot save config file: %w", err)
+		return config.Config{}, nil, fmt.Errorf("cannot save config file: %w", err)
 	}
 	restart := []string{}
 	if next.Server.Host != a.cfg.Server.Host {
@@ -408,7 +417,7 @@ func (a *App) UpdateConfig(next config.Config) ([]string, error) {
 	a.prepareGiftCatalogRefresh(newlyEnabledCatalogPlatforms(previous, next))
 	a.sources.Apply(a.sourceSpecs(next))
 	a.logger.Info("config applied", "restart_required", restart)
-	return restart, nil
+	return next, restart, nil
 }
 
 func (a *App) sourceSpecs(cfg config.Config) []source.Spec {
@@ -643,9 +652,14 @@ func (a *App) SourceStatuses() []source.Status {
 	return out
 }
 
+// RestartSource stops one configured source and starts it again from the
+// current configuration. The config lock is held for the whole restart so a
+// concurrent save cannot be overwritten by stale source specs.
 func (a *App) RestartSource(id string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	a.sources.Restart(id)
-	a.sources.Apply(a.sourceSpecs(a.Config()))
+	a.sources.Apply(a.sourceSpecs(a.cfg))
 }
 
 func (a *App) EngineSnapshot(limit int) []domain.Message {

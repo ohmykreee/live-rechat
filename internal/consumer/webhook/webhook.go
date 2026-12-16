@@ -34,7 +34,6 @@ type Consumer struct {
 	rules          []compiledRule
 	enabled        bool
 	queue          []delivery
-	inflight       *delivery
 	wake           chan struct{}
 	queueLog       *queuefile.Log
 	queueBytes     int
@@ -44,6 +43,10 @@ type Consumer struct {
 	ctx            context.Context
 	cancel         context.CancelFunc
 	wg             sync.WaitGroup
+
+	// inflight is a read-only snapshot of the delivery handed to the worker. It
+	// is replaced on every handoff and never mutated after publication.
+	inflight *delivery
 }
 
 type compiledRule struct {
@@ -141,11 +144,15 @@ func (c *Consumer) Stop() {
 	cancel := c.cancel
 	c.cancel = nil
 	log := c.queueLog
+	if cancel != nil {
+		// Cancel under the lock so a worker that already took a delivery always
+		// sees the canceled context and keeps that delivery pending.
+		cancel()
+	}
 	c.mu.Unlock()
 	if cancel == nil {
 		return
 	}
-	cancel()
 	c.wg.Wait()
 	if log != nil {
 		if err := log.Close(); err != nil {
@@ -256,7 +263,9 @@ func shutdownInterrupted(ctx context.Context, err error) bool {
 		return false
 	}
 	// errNotRunning means the worker took the delivery but shutdown disabled
-	// the consumer before the request started, so it is still pending.
+	// the consumer before the request started, so it is still pending. Stop
+	// cancels the context while holding c.mu, so this state always sees a
+	// canceled context too.
 	return errors.Is(err, context.Canceled) || errors.Is(err, errNotRunning)
 }
 
@@ -271,7 +280,10 @@ func (c *Consumer) nextDelivery(ctx context.Context) (delivery, bool) {
 			if len(c.queue) == 0 {
 				c.queue = nil
 			}
-			c.inflight = &d
+			// Publish a read-only copy: the worker receives a separate value, so
+			// compaction never mutates the object being handed off.
+			inflight := d
+			c.inflight = &inflight
 			c.mu.Unlock()
 			return d, true
 		}

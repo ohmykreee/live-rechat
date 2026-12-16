@@ -64,7 +64,7 @@
 - 写接口检查 `Origin`：存在且与 `Host` 不同源时返回 403；没有 `Origin` 的请求放行。这是给非浏览器调用方的兼容口，不是完整的 CSRF 防护。
 - JSON 响应为 `{...}`；失败响应为 `{error: {code, message}}`，`message` 用英文，且必须能指导用户下一步操作。
 - API 和 `/overlay/ws` 响应带 `Cache-Control: no-store`。
-- `PUT /api/config` 返回 `{ok, restart_required, config}`。`restart_required` 非空时界面显示重启提示；配置仍然已保存。
+- `PUT /api/config` 返回 `{ok, restart_required, config}`。`restart_required` 非空时界面显示重启提示；配置仍然已保存。`config` 是本次保存并应用的配置快照，并发保存时不会返回另一次保存的值。
 - `PUT /api/config` 的 JSON 类型错误会指出具体字段和收到的值（如 `config field consumers.webhook.timeout_ms has the wrong type: expected int, got number 100.5`），并同时写入日志；配置校验失败返回后端给出的英文原因。
 - `POST /api/browser/login` 是同步接口，默认最多等待 120 秒；浏览器窗口关闭或超时后返回失败。成功时只更新对应平台的登录字段，不覆盖页面中其他未保存修改。
 - `POST /api/gifts/refresh` 在没有已开启且支持礼物目录的平台时返回 400；否则同步尝试刷新各平台，返回 `{ok, platforms, failures}`。`platforms` 是刷新成功的平台，`failures` 的每项包含 `{platform, message}`，`ok` 仅在全部成功时为 `true`；一个平台失败不影响其他平台。刷新不会中断当前平台连接。

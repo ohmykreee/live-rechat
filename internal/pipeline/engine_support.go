@@ -27,6 +27,7 @@ func (e *Engine) resolveMapping(event domain.Event) (*domain.Mapping, bool) {
 		copy := cached
 		return &copy, true
 	}
+	generation := e.cacheGeneration
 	e.cacheMu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -45,7 +46,11 @@ func (e *Engine) resolveMapping(event domain.Event) (*domain.Mapping, bool) {
 		return nil, false
 	}
 	e.cacheMu.Lock()
-	e.mappingCache[key] = mapping
+	// An invalidation may have run while the database query was in flight; in
+	// that case this result predates it and must not be cached.
+	if e.cacheGeneration == generation {
+		e.mappingCache[key] = mapping
+	}
 	e.cacheMu.Unlock()
 	copy := mapping
 	return &copy, true
@@ -234,6 +239,7 @@ func (e *Engine) SeedGiftCatalog(ctx context.Context, platform string, items []d
 func (e *Engine) InvalidateMappingCache() {
 	e.cacheMu.Lock()
 	e.mappingCache = map[string]domain.Mapping{}
+	e.cacheGeneration++
 	e.cacheMu.Unlock()
 }
 
