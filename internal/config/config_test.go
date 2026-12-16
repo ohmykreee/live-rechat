@@ -875,15 +875,13 @@ func TestLogLevelTOMLName(t *testing.T) {
 	if err := Save(path, cfg); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(path)
+	var saved Config
+	meta, err := toml.DecodeFile(path, &saved)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), `loglevel = "warn"`) {
-		t.Fatalf("loglevel was not written:\n%s", data)
-	}
-	if strings.Contains(string(data), "log_level") || strings.Contains(string(data), "debug =") {
-		t.Fatalf("legacy log fields were written:\n%s", data)
+	if !meta.IsDefined("app", "loglevel") || saved.App.LogLevel != "warn" {
+		t.Fatalf("expected app.loglevel = warn, got %q", saved.App.LogLevel)
 	}
 }
 
@@ -964,30 +962,104 @@ func TestYouTubeAndTwitchValidation(t *testing.T) {
 	}
 }
 
-func TestYouTubeAndTwitchRedacted(t *testing.T) {
-	cfg := Default()
-	cfg.Sources.YouTube.APIKey = "yt-secret"
-	cfg.Sources.Twitch.ClientSecret = "twitch-secret"
-	cfg.Sources.Twitch.AccessToken = "twitch-token"
-	cfg.Sources.Twitch.RefreshToken = "twitch-refresh"
-	redacted := cfg.Redacted()
-	if redacted.Sources.YouTube.APIKey != "configured" {
-		t.Fatal("youtube api key was not redacted")
+func TestRedactedHidesAllCredentials(t *testing.T) {
+	const secret = "credential-secret"
+	cases := []struct {
+		name string
+		set  func(*Config)
+		get  func(Config) string
+	}{
+		{
+			name: "bilibili cookie",
+			set:  func(c *Config) { c.Sources.Bilibili.Cookie = secret },
+			get:  func(c Config) string { return c.Sources.Bilibili.Cookie },
+		},
+		{
+			name: "bilibili identity code",
+			set:  func(c *Config) { c.Sources.Bilibili.IdentityCode = secret },
+			get:  func(c Config) string { return c.Sources.Bilibili.IdentityCode },
+		},
+		{
+			name: "kuaishou cookie",
+			set:  func(c *Config) { c.Sources.Kuaishou.Cookie = secret },
+			get:  func(c Config) string { return c.Sources.Kuaishou.Cookie },
+		},
+		{
+			name: "kuaishou relay token",
+			set:  func(c *Config) { c.Sources.Kuaishou.RelayToken = secret },
+			get:  func(c Config) string { return c.Sources.Kuaishou.RelayToken },
+		},
+		{
+			name: "acfun cookie",
+			set:  func(c *Config) { c.Sources.AcFun.Cookie = secret },
+			get:  func(c Config) string { return c.Sources.AcFun.Cookie },
+		},
+		{
+			name: "youtube api key",
+			set:  func(c *Config) { c.Sources.YouTube.APIKey = secret },
+			get:  func(c Config) string { return c.Sources.YouTube.APIKey },
+		},
+		{
+			name: "twitch client secret",
+			set:  func(c *Config) { c.Sources.Twitch.ClientSecret = secret },
+			get:  func(c Config) string { return c.Sources.Twitch.ClientSecret },
+		},
+		{
+			name: "twitch access token",
+			set:  func(c *Config) { c.Sources.Twitch.AccessToken = secret },
+			get:  func(c Config) string { return c.Sources.Twitch.AccessToken },
+		},
+		{
+			name: "twitch refresh token",
+			set:  func(c *Config) { c.Sources.Twitch.RefreshToken = secret },
+			get:  func(c Config) string { return c.Sources.Twitch.RefreshToken },
+		},
+		{
+			name: "tls certificate",
+			set:  func(c *Config) { c.Server.TLSCertPEM = secret },
+			get:  func(c Config) string { return c.Server.TLSCertPEM },
+		},
+		{
+			name: "tls private key",
+			set:  func(c *Config) { c.Server.TLSKeyPEM = secret },
+			get:  func(c Config) string { return c.Server.TLSKeyPEM },
+		},
+		{
+			name: "webhook url",
+			set: func(c *Config) {
+				c.Consumers.Webhook.Rules = []WebhookRule{{ID: "gift", Name: "gift", URL: secret}}
+			},
+			get: func(c Config) string { return c.Consumers.Webhook.Rules[0].URL },
+		},
 	}
-	if redacted.Sources.Twitch.ClientSecret != "configured" || redacted.Sources.Twitch.AccessToken != "configured" || redacted.Sources.Twitch.RefreshToken != "configured" {
-		t.Fatal("twitch credentials were not redacted")
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := Default()
+			test.set(&cfg)
+			redacted := cfg.Redacted()
+			if got := test.get(redacted); got != "configured" {
+				t.Fatalf("redacted value = %q, want configured", got)
+			}
+			if got := test.get(cfg); got != secret {
+				t.Fatalf("Redacted changed the original value to %q", got)
+			}
+		})
 	}
 }
 
 func TestLanguageDefaultsAndPersistence(t *testing.T) {
-	dir := t.TempDir()
-	configPath := filepath.Join(dir, "config.toml")
-	if err := os.WriteFile(configPath, []byte("schema_version = 1\n\n[app]\n  language = \"\"\n"), 0o600); err != nil {
+	configPath := isolatedConfigPath(t)
+	const body = "[app]\nlanguage = ''\n[server]\nhost = 'localhost'\nport = 12345\n"
+	if err := os.WriteFile(configPath, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cfg, _, err := Load(Overrides{ConfigPath: configPath, DataDir: filepath.Join(dir, "data")})
+	t.Setenv("LIVE_RECHAT_HOST", "127.0.0.1")
+	cfg, _, err := Load(Overrides{ConfigPath: configPath, PortSet: true, Port: 23456})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if cfg.Server.Host != "127.0.0.1" || cfg.Server.Port != 23456 {
+		t.Fatalf("startup overrides not applied: %s:%d", cfg.Server.Host, cfg.Server.Port)
 	}
 	if !i18n.Supported(cfg.App.Language) {
 		t.Fatalf("empty language should resolve to a supported language, got %q", cfg.App.Language)
@@ -998,6 +1070,9 @@ func TestLanguageDefaultsAndPersistence(t *testing.T) {
 	}
 	if persisted.App.Language != cfg.App.Language {
 		t.Fatalf("resolved language must be written back: file %q, runtime %q", persisted.App.Language, cfg.App.Language)
+	}
+	if persisted.Server.Host != "localhost" || persisted.Server.Port != 12345 {
+		t.Fatalf("resolving language overwrote the saved listener: %s:%d", persisted.Server.Host, persisted.Server.Port)
 	}
 }
 

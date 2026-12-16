@@ -91,10 +91,13 @@ docker buildx build --platform linux/amd64 \
 
 ```powershell
 go test ./...
+go test -race ./...
 go vet ./...
 ```
 
 测试按包分布：平台协议帧、压缩、WBI 参数、事件解析在平台包；排序、样式在 `internal/pipeline`，在场名单的保留、过期、清除和人数在 `internal/consumer/web`；OSC 编解码与规则、Webhook 推送、HTTP API、TLS、代理解析、CSS 清洗在各自包中。新增协议支持时优先加入固定的原始样例测试，不要把真实账号信息写进测试。
+
+常规测试和发布构建不要求 cgo；`go test -race ./...` 只在本地检测共享状态并发问题时需要 `CGO_ENABLED=1` 和一个 C 编译器（Windows 可用 MinGW-w64 GCC，Linux 需要 `gcc` 和 libc 头文件），不影响发布物为纯 Go 二进制。
 
 ### 哔哩哔哩直连联调探针
 
@@ -183,6 +186,7 @@ node scripts/make-icon.mjs
 - Ubuntu，Go 版本取自 `go.mod`，Node.js `26.14.0`，pnpm `12.8.1`；
 - `pnpm install --frozen-lockfile`、`pnpm check`、`pnpm build`；
 - `go vet ./...`、`go test -covermode=atomic -coverprofile=coverage.out ./...`；
+- 安装 `gcc` 与 `libc6-dev` 后运行 `go test -race -count=1 ./...`；常规测试失败时仍会执行竞态检查；
 - 把 `coverage.out` 以 `golang` 格式上传到 Coveralls。
 
 覆盖率用 `coverallsapp/github-action` 上传，仓库在 coveralls.io 首次收到报告时自动创建；鉴权用 `github.token`（workflow 自动注入，可复用时也是调用方的 token），不需要额外 secret。这份报告只用于趋势，`fail-on-error: false`，Coveralls 不可用时门禁仍只看测试结果。标签推送跳过上传：同一次提交在进入 `main` 时已经报过，否则会多出一个以标签命名的分支。

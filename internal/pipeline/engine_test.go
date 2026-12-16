@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -92,6 +93,99 @@ func TestEngineOrdersByTime(t *testing.T) {
 	messages, _ := sink.snapshot()
 	if messages[0].Content != "first" || messages[1].Content != "second" || messages[2].Content != "third" {
 		t.Fatalf("messages were not ordered by time: %+v", messages)
+	}
+}
+
+type pausedSink chan struct{}
+
+func (s pausedSink) Consume(domain.Message) { <-s }
+
+func TestEngineRecoversAfterInputSaturation(t *testing.T) {
+	const limit = 8
+	engine := NewEngine(newTestStore(t), "en", limit, 0, testLogger())
+	paused := make(pausedSink)
+	resume := sync.OnceFunc(func() { close(paused) })
+	engine.AddSink("slow", paused)
+	engine.Start(t.Context())
+	defer engine.Stop()
+	defer resume()
+
+	// Stall the first delivery so the entire burst arrives before any of it
+	// can be processed. Equal timestamps must preserve arrival order.
+	at := time.Unix(1700000000, 0)
+	emitChat(engine, "hold", at)
+	waitFor(t, func() bool { return engine.Stats().TotalOut == 1 })
+	capacity := cap(engine.input)
+	for i := range capacity {
+		emitChat(engine, strconv.Itoa(i), at)
+	}
+	done := make(chan struct{})
+	go func() {
+		emitChat(engine, "overflow", at)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("a full queue blocked the producer")
+	}
+	resume()
+	waitFor(t, func() bool { return engine.Stats().TotalOut == uint64(capacity+1) })
+	emitChat(engine, "resumed", at)
+	waitFor(t, func() bool { return engine.Stats().TotalOut == uint64(capacity+2) })
+
+	stats := engine.Stats()
+	if stats.Dropped != 1 || stats.TotalIn != stats.TotalOut || stats.History != limit {
+		t.Fatalf("unexpected counters after draining the burst: %+v", stats)
+	}
+	last := engine.Recent(3)
+	if len(last) != 3 || last[0].Content != strconv.Itoa(capacity-2) ||
+		last[1].Content != strconv.Itoa(capacity-1) || last[2].Content != "resumed" {
+		t.Fatalf("unexpected queue tail after recovery: %+v", last)
+	}
+}
+
+type panickingSink struct{ messages, presence, clears int }
+
+func (s *panickingSink) Consume(domain.Message) {
+	s.messages++
+	panic("message failed")
+}
+
+func (s *panickingSink) ConsumePresence(domain.PresenceData) {
+	s.presence++
+	panic("presence failed")
+}
+
+func (s *panickingSink) QueueCleared() {
+	s.clears++
+	panic("clear failed")
+}
+
+func TestConsumerPanicsDoNotInterruptOtherSinks(t *testing.T) {
+	previousLogger := slog.Default()
+	slog.SetDefault(testLogger())
+	t.Cleanup(func() { slog.SetDefault(previousLogger) })
+
+	engine := NewEngine(newTestStore(t), "en", 10, 0, testLogger())
+	bad, good := &panickingSink{}, &clearSink{}
+	engine.AddSink("broken", bad)
+	engine.AddSink("healthy", good)
+	event := domain.Event{Platform: domain.PlatformDemo, Kind: domain.KindMessage, Content: "before"}
+	engine.process(event)
+	engine.ClearQueue()
+	event.Content = "after"
+	engine.process(event)
+
+	if bad.messages != 2 || bad.presence != 2 || bad.clears != 1 {
+		t.Fatalf("missing callbacks on failing consumer: %+v", bad)
+	}
+	messages, presence := good.snapshot()
+	if len(messages) != 2 || messages[0].Content != "before" || messages[1].Content != "after" {
+		t.Fatalf("unexpected messages at healthy consumer: %+v", messages)
+	}
+	if len(presence) != 2 || good.clearCount() != 1 {
+		t.Fatalf("healthy consumer saw %d presence events and %d clears", len(presence), good.clearCount())
 	}
 }
 
@@ -221,17 +315,26 @@ func TestEngineMappingPersists(t *testing.T) {
 		return len(messages) == 1
 	})
 	first, _ := sink.snapshot()
+	if first[0].Mapping == nil {
+		t.Fatal("membership event should be mapped")
+	}
+	saved, err := engine.store.GetByID(t.Context(), first[0].Mapping.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.SourceKey != event.SourceID || saved.Name != first[0].Mapping.Name {
+		t.Fatalf("persisted style does not match the first event: %+v", saved)
+	}
+	engine.InvalidateMappingCache()
+	event.Descriptor = "Updated description"
 	engine.Emit(event)
 	waitFor(t, func() bool {
 		messages, _ := sink.snapshot()
 		return len(messages) == 2
 	})
 	second, _ := sink.snapshot()
-	if first[0].Mapping == nil || second[1].Mapping == nil {
-		t.Fatal("membership event should be mapped")
-	}
-	if first[0].Mapping.ID != second[1].Mapping.ID || first[0].Mapping.Name != second[1].Mapping.Name {
-		t.Fatalf("mapping should be stable: %+v vs %+v", first[0].Mapping, second[1].Mapping)
+	if got := second[1].Mapping; got == nil || got.ID != saved.ID || got.Name != saved.Name {
+		t.Fatalf("expected persisted style %+v, got %+v", saved, got)
 	}
 }
 
@@ -244,36 +347,34 @@ func TestSeedGiftCatalogKeepsMappingID(t *testing.T) {
 	if err := engine.SeedGiftCatalog(ctx, domain.PlatformBilibili, items); err != nil {
 		t.Fatal(err)
 	}
-	first, _, err := engine.store.EnsureMapping(ctx, store.MappingInput{
-		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "99", Descriptor: "火箭",
-	}, nil)
+	styles, _, err := engine.store.List(ctx, store.ListFilter{Platform: domain.PlatformBilibili, Kind: "gift"})
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(styles) != 1 || styles[0].SourceKey != "99" {
+		t.Fatalf("expected a style before the first gift arrived, got %+v", styles)
+	}
+	edited, err := engine.store.UpdateMapping(ctx, styles[0].ID, "Custom gift", "#123456", "Thanks, {user}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	items[0].Name = "Renamed rocket"
 	if err := engine.SeedGiftCatalog(ctx, domain.PlatformBilibili, items); err != nil {
 		t.Fatal(err)
 	}
-	second, _, err := engine.store.EnsureMapping(ctx, store.MappingInput{
-		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "99", Descriptor: "火箭",
-	}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if first.ID != second.ID {
-		t.Fatalf("catalog refresh changed mapping id: %s != %s", first.ID, second.ID)
-	}
 	engine.Emit(domain.Event{
 		Platform: domain.PlatformBilibili, Source: "test", Kind: domain.KindGift,
-		SourceID: "99", Descriptor: "火箭", Item: "火箭", Action: "赠送礼物",
-		User: domain.User{ID: "1", Name: "观众"}, OccurredAt: time.Now(),
+		SourceID: "99", Descriptor: items[0].Name, Item: items[0].Name,
+		User: domain.User{ID: "1", Name: "Ada"}, OccurredAt: time.Now(),
 	})
 	waitFor(t, func() bool {
 		messages, _ := sink.snapshot()
 		return len(messages) == 1
 	})
 	messages, _ := sink.snapshot()
-	if messages[0].Mapping == nil || messages[0].Mapping.ID != first.ID {
-		t.Fatalf("gift did not reuse catalog mapping: %+v", messages[0].Mapping)
+	msg := messages[0]
+	if msg.Mapping == nil || msg.Mapping.ID != edited.ID || msg.Mapping.Name != edited.Name || msg.Color != edited.Color || msg.Text != "Thanks, Ada" {
+		t.Fatalf("gift did not reuse the edited style after catalog refresh: %+v", msg)
 	}
 }
 
@@ -287,19 +388,16 @@ func TestSeedGiftCatalogAllowsDuplicateNames(t *testing.T) {
 	if err := engine.SeedGiftCatalog(ctx, domain.PlatformBilibili, items); err != nil {
 		t.Fatal(err)
 	}
-	first, _, err := engine.store.EnsureMapping(ctx, store.MappingInput{
-		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "101", Descriptor: "辣条",
-	}, nil)
+	styles, _, err := engine.store.List(ctx, store.ListFilter{Platform: domain.PlatformBilibili, Kind: "gift"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, _, err := engine.store.EnsureMapping(ctx, store.MappingInput{
-		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "102", Descriptor: "辣条",
-	}, nil)
-	if err != nil {
-		t.Fatal(err)
+	bySource := make(map[string]domain.Mapping)
+	for _, style := range styles {
+		bySource[style.SourceKey] = style
 	}
-	if first.ID == second.ID || first.Name != second.Name {
-		t.Fatalf("duplicate gift names should keep separate IDs: %+v %+v", first, second)
+	first, second := bySource["101"], bySource["102"]
+	if first.ID == "" || second.ID == "" || first.ID == second.ID || first.Name != second.Name {
+		t.Fatalf("duplicate gift names should keep separate IDs: %+v", styles)
 	}
 }

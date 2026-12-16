@@ -1,12 +1,16 @@
 package web
 
 import (
+	"bufio"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -78,6 +82,7 @@ func TestHighlightHistoryKeepsLatest(t *testing.T) {
 			Rules: []config.WebHighlightRule{{ID: "gift", Enabled: true, Platforms: []string{"bilibili"}, Kind: "gift"}},
 		},
 	}, testLogger())
+	t.Cleanup(consumer.Stop)
 
 	for _, id := range []string{"g1", "g2", "g3", "g4"} {
 		consumer.Consume(giftMessage(id, 1))
@@ -109,6 +114,7 @@ func TestHighlightIgnoresFilters(t *testing.T) {
 			Rules: []config.WebHighlightRule{{ID: "gift", Enabled: true, Platforms: []string{"bilibili"}, Kind: "gift"}},
 		},
 	}, testLogger())
+	t.Cleanup(consumer.Stop)
 	consumer.Consume(giftMessage("hidden", 1))
 	if len(consumer.history) != 0 {
 		t.Fatal("filtered messages must stay out of the message stream")
@@ -124,6 +130,7 @@ func TestHighlightIgnoresFilters(t *testing.T) {
 			Rules: []config.WebHighlightRule{{ID: "gift", Enabled: true, Platforms: []string{"bilibili"}, Kind: "gift"}},
 		},
 	}, testLogger())
+	t.Cleanup(consumer.Stop)
 	consumer.Consume(giftMessage("off", 1))
 	if len(consumer.highlights) != 0 {
 		t.Fatal("master switch off must disable the highlight panel")
@@ -143,6 +150,7 @@ func TestApplyKeepsHighlightsWhenFiltersChange(t *testing.T) {
 		},
 	}
 	consumer := New(cfg, testLogger())
+	t.Cleanup(consumer.Stop)
 	consumer.Consume(giftMessage("g1", 1))
 	if len(consumer.highlights) != 1 || len(consumer.history) != 1 {
 		t.Fatalf("unexpected state before apply: %d highlights, %d messages", len(consumer.highlights), len(consumer.history))
@@ -232,8 +240,64 @@ func TestConsumePresenceRetainsAndTouchesViewers(t *testing.T) {
 	}
 }
 
+func TestPresenceSweepsReleaseViewersBeyondVisibleLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := New(config.WebConfig{Enabled: true, PresentTTLSeconds: 20, PresentLimit: 1}, testLogger())
+		defer c.Stop()
+		retained := func() int {
+			c.presence.mu.Lock()
+			defer c.presence.mu.Unlock()
+			return len(c.presence.items)
+		}
+		for _, id := range []string{"active", "idle"} {
+			c.ConsumePresence(domain.PresenceData{Platform: domain.PlatformDemo, Kind: domain.KindEnter, User: domain.User{ID: id}})
+			time.Sleep(time.Second)
+		}
+		if got := c.presence.Snapshot(); len(got) != 1 || got[0].User.ID != "idle" || c.Status().Present != 2 {
+			t.Fatalf("the display limit should show only the newest of two viewers: %+v", got)
+		}
+		time.Sleep(12 * time.Second)
+		c.ConsumePresence(domain.PresenceData{Platform: domain.PlatformDemo, Kind: domain.KindMessage, User: domain.User{ID: "active"}})
+		time.Sleep(17 * time.Second)
+		synctest.Wait()
+		// Count and Snapshot hide expired entries even if a sweep never frees them.
+		if got, count := c.presence.Snapshot(), retained(); len(got) != 1 || got[0].User.ID != "active" || count != 1 {
+			t.Fatalf("only the refreshed viewer should remain: snapshot=%+v retained=%d", got, count)
+		}
+		time.Sleep(30 * time.Second)
+		synctest.Wait()
+		if got := retained(); got != 0 {
+			t.Fatalf("still retaining %d expired viewers", got)
+		}
+	})
+}
+
+func TestShorterTTLPreventsChatFromRevivingExpiredViewer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cfg := config.WebConfig{Enabled: true, PresentTTLSeconds: 60}
+		c := New(cfg, testLogger())
+		defer c.Stop()
+		viewer := domain.PresenceData{Platform: "bilibili", Kind: domain.KindEnter, User: domain.User{ID: "u1"}}
+		c.ConsumePresence(viewer)
+		time.Sleep(6 * time.Second) // Advance virtual time without reaching the next sweep.
+		if c.Status().Present != 1 {
+			t.Fatal("viewer should still be present under the original TTL")
+		}
+		cfg.PresentTTLSeconds = 5
+		c.Apply(cfg)
+		if c.Status().Present != 0 {
+			t.Fatal("shortening the TTL should immediately expire the viewer")
+		}
+		viewer.Kind = domain.KindMessage
+		c.ConsumePresence(viewer)
+		if c.Status().Present != 0 {
+			t.Fatal("chat must not revive an expired viewer before the next sweep")
+		}
+	})
+}
+
 func TestPresenceExpiryBroadcastsEmptyList(t *testing.T) {
-	consumer := New(config.WebConfig{Enabled: true, PresentTTLSeconds: 1, PresentLimit: 10}, testLogger())
+	consumer := New(config.WebConfig{Enabled: true, PresentTTLSeconds: 60, PresentLimit: 10}, testLogger())
 	t.Cleanup(consumer.Stop)
 	consumer.ConsumePresence(domain.PresenceData{
 		Platform: "bilibili", Kind: domain.KindEnter,
@@ -256,7 +320,7 @@ func TestPresenceExpiryBroadcastsEmptyList(t *testing.T) {
 		t.Fatalf("snapshot should contain the present viewer: %+v", frame["present"])
 	}
 
-	consumer.expirePresence(time.Now().Add(2 * time.Second))
+	consumer.expirePresence(time.Now().Add(61 * time.Second))
 	if err := conn.ReadJSON(&frame); err != nil {
 		t.Fatalf("read presence frame: %v", err)
 	}
@@ -280,6 +344,7 @@ func TestApplyResetsHighlights(t *testing.T) {
 		},
 	}
 	consumer := New(cfg, testLogger())
+	t.Cleanup(consumer.Stop)
 	consumer.Consume(giftMessage("g1", 1))
 	if len(consumer.highlights) != 1 {
 		t.Fatal("expected one highlight")
@@ -300,18 +365,132 @@ func TestApplyResetsHighlights(t *testing.T) {
 
 func TestOverlayConfigCarriesSanitizedCSSOverride(t *testing.T) {
 	consumer := New(config.WebConfig{Enabled: true, CSSOverride: ".lr-chat-text { color: red; }"}, testLogger())
+	t.Cleanup(consumer.Stop)
 	if got := consumer.snapshotLocked().Config.CSSOverride; got != ".lr-chat-text { color: red; }" {
 		t.Fatalf("css override not forwarded: %q", got)
 	}
 
 	consumer = New(config.WebConfig{Enabled: true, CSSOverride: `</style><script>alert(1)</script>`}, testLogger())
+	t.Cleanup(consumer.Stop)
 	if got := consumer.snapshotLocked().Config.CSSOverride; got != "" {
 		t.Fatalf("unsafe css override should be dropped, got %q", got)
 	}
 }
 
+// Pause snapshot encoding so a live message arrives during the handshake.
+type snapshotField struct {
+	encoding chan struct{}
+	resume   chan struct{}
+}
+
+func (f snapshotField) MarshalJSON() ([]byte, error) {
+	close(f.encoding)
+	select {
+	case <-f.resume:
+	case <-time.After(time.Second): // Also allow writers that serialize under a lock.
+	}
+	return []byte(`"value"`), nil
+}
+
+func TestSnapshotPrecedesConcurrentLiveMessage(t *testing.T) {
+	c := New(config.WebConfig{Enabled: true, MaxMessages: 10}, testLogger())
+	defer c.Stop()
+	field := snapshotField{encoding: make(chan struct{}), resume: make(chan struct{})}
+	c.mu.Lock()
+	c.history = []domain.Message{{ID: "previous", Metadata: map[string]any{"field": field}}}
+	c.mu.Unlock()
+	server := httptest.NewServer(http.HandlerFunc(c.ServeWS))
+	defer server.Close()
+	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	select {
+	case <-field.encoding:
+	case <-time.After(2 * time.Second):
+		t.Fatal("snapshot encoding did not start")
+	}
+	c.Consume(giftMessage("live", 5))
+	close(field.resume)
+	_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	var snapshot Snapshot
+	if err := conn.ReadJSON(&snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.Type != "snapshot" || len(snapshot.Messages) != 1 || snapshot.Messages[0].ID != "previous" {
+		t.Fatalf("expected initial history before live updates, got first frame %q with %d messages", snapshot.Type, len(snapshot.Messages))
+	}
+	var frame struct {
+		Type    string
+		Message domain.Message
+	}
+	if err := conn.ReadJSON(&frame); err != nil || frame.Type != "message" || frame.Message.ID != "live" {
+		t.Fatalf("expected the concurrent message after the snapshot, got %+v, %v", frame, err)
+	}
+}
+
+type pipeResponseWriter struct {
+	*httptest.ResponseRecorder
+	conn net.Conn
+}
+
+func (w pipeResponseWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	return w.conn, bufio.NewReadWriter(bufio.NewReader(w.conn), bufio.NewWriter(w.conn)), nil
+}
+
+func TestSlowOverlayDoesNotBlockBroadcast(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := New(config.WebConfig{Enabled: true}, testLogger())
+		defer c.Stop()
+		connect := func() *websocket.Conn {
+			t.Helper()
+			server, peer := net.Pipe()
+			go func() {
+				defer server.Close()
+				req, err := http.ReadRequest(bufio.NewReader(server))
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				c.ServeWS(pipeResponseWriter{httptest.NewRecorder(), server}, req)
+			}()
+			dialer := websocket.Dialer{NetDial: func(string, string) (net.Conn, error) { return peer, nil }}
+			conn, _, err := dialer.Dial("ws://overlay.test/overlay/ws", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return conn
+		}
+		slow := connect()
+		defer slow.Close()
+		fast := connect()
+		defer fast.Close()
+		_ = fast.SetReadDeadline(time.Now().Add(time.Second))
+		if _, _, err := fast.ReadMessage(); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait() // The slow writer is blocked on the snapshot in the unbuffered pipe.
+		for i := range 65 {
+			id := strconv.Itoa(i)
+			c.Consume(giftMessage(id, 1))
+			var frame struct{ Message domain.Message }
+			if err := fast.ReadJSON(&frame); err != nil || frame.Message.ID != id {
+				t.Fatalf("fast overlay: want message %s, got %q, err = %v", id, frame.Message.ID, err)
+			}
+			if i == 63 && c.Status().Clients != 2 {
+				t.Fatal("both clients should remain connected through 64 queued frames")
+			}
+		}
+		if c.Status().Clients != 1 {
+			t.Fatal("only the slow client should be disconnected on queue overflow")
+		}
+	})
+}
+
 func TestHeartbeatIsAnsweredWithPong(t *testing.T) {
 	consumer := New(config.WebConfig{Enabled: true}, testLogger())
+	t.Cleanup(consumer.Stop)
 	server := httptest.NewServer(http.HandlerFunc(consumer.ServeWS))
 	defer server.Close()
 
@@ -344,13 +523,6 @@ func TestHeartbeatIsAnsweredWithPong(t *testing.T) {
 
 	if status := consumer.Status(); status.Clients != 1 {
 		t.Fatalf("heartbeat must keep the client connected, got %d clients", status.Clients)
-	}
-}
-
-func TestOverlayConfigCarriesLanguage(t *testing.T) {
-	cfg := overlayConfig(config.WebConfig{Enabled: true}, "ja")
-	if cfg.Language != "ja" {
-		t.Fatalf("overlay config language = %q; want ja", cfg.Language)
 	}
 }
 
@@ -432,5 +604,76 @@ func TestQueueClearedResetsConnectedOverlay(t *testing.T) {
 	}
 	if snapshot := consumer.snapshotLocked(); len(snapshot.Present) != 0 || len(snapshot.Stats) != 0 {
 		t.Fatalf("presence snapshot should be empty after a queue clear: %+v", snapshot)
+	}
+}
+
+func TestLanguageReachesOverlaySnapshotAndUpdates(t *testing.T) {
+	cfg := config.WebConfig{Enabled: true}
+	consumer := New(cfg, testLogger())
+	t.Cleanup(consumer.Stop)
+	consumer.SetLanguage("ja")
+	server := httptest.NewServer(http.HandlerFunc(consumer.ServeWS))
+	defer server.Close()
+
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http")
+	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err != nil {
+		t.Fatalf("dial overlay websocket: %v", err)
+	}
+	defer conn.Close()
+	_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	var snapshot Snapshot
+	if err := conn.ReadJSON(&snapshot); err != nil {
+		t.Fatalf("read snapshot: %v", err)
+	}
+	if snapshot.Type != "snapshot" || snapshot.Config.Language != "ja" {
+		t.Fatalf("snapshot language = %q, want ja", snapshot.Config.Language)
+	}
+
+	consumer.SetLanguage("en")
+	consumer.Apply(cfg)
+	var update struct {
+		Type   string
+		Config struct {
+			Language string
+		}
+	}
+	if err := conn.ReadJSON(&update); err != nil {
+		t.Fatalf("read config update: %v", err)
+	}
+	if update.Type != "config" || update.Config.Language != "en" {
+		t.Fatalf("config update language = %q, want en", update.Config.Language)
+	}
+}
+
+func TestOverlayWebSocketRejectsForeignOrigin(t *testing.T) {
+	consumer := New(config.WebConfig{Enabled: true}, testLogger())
+	t.Cleanup(consumer.Stop)
+	server := httptest.NewServer(http.HandlerFunc(consumer.ServeWS))
+	defer server.Close()
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http")
+
+	conn, response, err := websocket.DefaultDialer.Dial(wsURL, http.Header{"Origin": {"https://attacker.test"}})
+	if err == nil {
+		_ = conn.Close()
+		t.Fatal("a foreign origin must not open the overlay websocket")
+	}
+	if response == nil || response.StatusCode != http.StatusForbidden {
+		t.Fatalf("foreign origin response = %#v, want 403", response)
+	}
+	_ = response.Body.Close()
+
+	conn, response, err = websocket.DefaultDialer.Dial(wsURL, http.Header{"Origin": {"http://" + server.Listener.Addr().String()}})
+	if err != nil {
+		if response != nil {
+			_ = response.Body.Close()
+		}
+		t.Fatalf("same-host origin was rejected: %v", err)
+	}
+	defer conn.Close()
+	_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	var snapshot Snapshot
+	if err := conn.ReadJSON(&snapshot); err != nil || snapshot.Type != "snapshot" {
+		t.Fatalf("same-host websocket did not receive a snapshot: %+v, %v", snapshot, err)
 	}
 }

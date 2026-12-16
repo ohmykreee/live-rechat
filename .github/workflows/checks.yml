@@ -66,11 +66,26 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      # The race detector needs cgo and a C toolchain. Install the minimal
+      # packages explicitly instead of relying on the runner image's defaults.
+      - name: Install C toolchain for the race detector
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc libc6-dev
+
       # `-coverprofile` writes the profile Coveralls consumes below. Atomic
       # mode keeps hit counts correct when tests exercise instrumented code
       # concurrently.
       - name: Test
         run: go test -covermode=atomic -coverprofile=coverage.out ./...
+
+      # Keep the race signal running even when a regular test fails earlier, so
+      # a red functional gate does not hide a data race in the same commit.
+      - name: Race tests
+        if: ${{ !cancelled() }}
+        env:
+          CGO_ENABLED: "1"
+        run: go test -race -count=1 ./...
 
       # Coverage is a trend, not a gate: `fail-on-error: false` keeps an
       # unreachable Coveralls from blocking a release. Tag pushes are skipped

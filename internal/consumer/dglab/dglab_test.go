@@ -716,6 +716,41 @@ func TestSlotPatchUpdatesDeviceState(t *testing.T) {
 	t.Fatalf("slot patch was not applied: %+v", consumer.Snapshot().Devices)
 }
 
+func TestDevicePatchesAndResponsesUpdateOnlyReportingClient(t *testing.T) {
+	consumer := New(testConfig(), testLogger())
+	defer consumer.Stop()
+	consumer.replaceDevices("client-a", []deviceInfo{{ID: 1, SlotID: "slot-a", Name: "Old A"}})
+	consumer.replaceDevices("client-b", []deviceInfo{{ID: 1, SlotID: "slot-b", Name: "B"}})
+	consumer.patchDevices("client-a", []deviceInfo{{ID: 2, SlotID: "slot-c", Name: "C"}}, []string{"slot-a"})
+
+	bySlot := func() map[string]Device {
+		devices := consumer.Snapshot().Devices
+		out := make(map[string]Device, len(devices))
+		for _, device := range devices {
+			out[device.SlotID] = device
+		}
+		return out
+	}
+	afterPatch := bySlot()
+	if len(afterPatch) != 2 || afterPatch["slot-c"].Name != "C" || afterPatch["slot-b"].Name != "B" {
+		t.Fatalf("device patch should replace one slot and preserve the other client: %+v", afterPatch)
+	}
+	if _, exists := afterPatch["slot-a"]; exists {
+		t.Fatalf("removed slot-a is still reported: %+v", afterPatch)
+	}
+
+	consumer.handleResponse(&appClient{id: "client-a"}, appMessage{
+		Result: json.RawMessage(`{"devices":[{"id":3,"slotId":"slot-d","name":"D"}]}`),
+	})
+	afterResponse := bySlot()
+	if len(afterResponse) != 2 || afterResponse["slot-d"].Name != "D" || afterResponse["slot-b"].Name != "B" {
+		t.Fatalf("devices.get response should replace only the requesting client: %+v", afterResponse)
+	}
+	if _, exists := afterResponse["slot-c"]; exists {
+		t.Fatalf("devices.get response kept a stale slot for the requesting client: %+v", afterResponse)
+	}
+}
+
 func TestDisconnectClearsDevices(t *testing.T) {
 	consumer := New(testConfig(testRule("gift", config.DGLabWaveformBreathe)), testLogger())
 	defer consumer.Stop()

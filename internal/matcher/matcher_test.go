@@ -64,14 +64,14 @@ func TestRuleMatch(t *testing.T) {
 			want:  true,
 		},
 		{
-			name:  "mapping name matches second duplicate",
-			rule:  Rule{Kind: "gift", MappingName: "same gift"},
+			name:  "mapping name matches a duplicate even when the saved ID differs",
+			rule:  Rule{Kind: "gift", MappingName: "same gift", MappingID: "mapping-a"},
 			input: domain.Message{Platform: "bilibili", Kind: domain.KindGift, Mapping: &domain.Mapping{ID: "mapping-b", Name: "same gift"}},
 			want:  true,
 		},
 		{
-			name:  "mapping name mismatch",
-			rule:  Rule{Kind: "gift", MappingName: "same gift"},
+			name:  "a matching ID cannot override a different mapping name",
+			rule:  Rule{Kind: "gift", MappingName: "same gift", MappingID: "mapping-c"},
 			input: domain.Message{Platform: "bilibili", Kind: domain.KindGift, Mapping: &domain.Mapping{ID: "mapping-c", Name: "other gift"}},
 			want:  false,
 		},
@@ -97,6 +97,18 @@ func TestRuleMatch(t *testing.T) {
 			name:  "amount below range",
 			rule:  Rule{Kind: "gift", MinAmount: 5},
 			input: domain.Message{Platform: "bilibili", Kind: domain.KindGift, Amount: 1},
+			want:  false,
+		},
+		{
+			name:  "NaN metadata cannot satisfy an amount range",
+			rule:  Rule{MinAmount: 5, MaxAmount: 10},
+			input: domain.Message{Kind: domain.KindGift, Metadata: map[string]any{"amount": "NaN"}},
+			want:  false,
+		},
+		{
+			name:  "top-level amount takes precedence over in-range metadata",
+			rule:  Rule{MinAmount: 5, MaxAmount: 10},
+			input: domain.Message{Kind: domain.KindGift, Amount: 11, Metadata: map[string]any{"amount": "7.50"}},
 			want:  false,
 		},
 	}

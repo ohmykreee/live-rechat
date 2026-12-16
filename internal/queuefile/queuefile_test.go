@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -77,6 +78,50 @@ func TestLogSkipsBufferWhileRewritePending(t *testing.T) {
 	}
 }
 
+func TestTruncateRetriesAfterFailedRewrite(t *testing.T) {
+	log, err := Open(Options{Dir: t.TempDir(), Name: WebName, Kind: KindWeb, Logger: testLogger()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	log.Append([]byte("on disk\n"))
+	if _, err := log.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	log.Append([]byte("buffered\n"))
+	log.Truncate()
+
+	// Block creation of the replacement file without relying on permissions.
+	tmp := log.Path() + ".tmp"
+	if err := os.Mkdir(tmp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := log.Reset(nil); err == nil {
+		t.Fatal("rewrite succeeded with a directory in place of the temporary file")
+	}
+	log.Append([]byte("during failure\n"))
+	if rewrite, err := log.Flush(); err != nil || !rewrite {
+		t.Fatalf("clear was not scheduled for retry: rewrite=%v err=%v", rewrite, err)
+	}
+	header := strings.TrimSuffix(Header(KindWeb), "\n")
+	if got := readQueueFile(t, log.Path()); !slices.Equal(got, []string{header, "on disk"}) {
+		t.Fatalf("failed rewrite changed the previous log: %q", got)
+	}
+	if err := os.Remove(tmp); err != nil {
+		t.Fatal(err)
+	}
+	if err := log.Reset([][]byte{[]byte("during failure\n")}); err != nil {
+		t.Fatal(err)
+	}
+	log.Append([]byte("after recovery\n"))
+	if err := log.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got := readQueueFile(t, log.Path()); !slices.Equal(got, []string{header, "during failure", "after recovery"}) {
+		t.Fatalf("expected only post-clear records, once and in order: %q", got)
+	}
+}
+
 func TestLogCompactionDecision(t *testing.T) {
 	dir := t.TempDir()
 	log, err := Open(Options{Dir: dir, Name: "test.aof", Kind: "web", Logger: testLogger()})
@@ -136,21 +181,11 @@ func TestLogAcceptsLegacyMiddlewareHeaderOnly(t *testing.T) {
 	if err != nil || reason != "" || len(lines) != 1 || string(lines[0]) != "record\n" {
 		t.Fatalf("legacy load = %q, %q, %v", lines, reason, err)
 	}
-	if err := log.Reset(lines); err != nil {
-		t.Fatal(err)
-	}
-	if got := readQueueFile(t, path); len(got) != 2 || got[0] != strings.TrimSuffix(Header(KindMiddleware), "\n") {
-		t.Fatalf("legacy log should be rewritten with the v2 header, got %q", got)
-	}
 	if err := log.Close(); err != nil {
 		t.Fatal(err)
 	}
 
-	legacyPath := filepath.Join(dir, "legacy.aof")
-	if err := os.WriteFile(legacyPath, []byte(legacy), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	web, err := Open(Options{Dir: dir, Name: "legacy.aof", Kind: KindWeb, Logger: testLogger()})
+	web, err := Open(Options{Dir: dir, Name: "queue.aof", Kind: KindWeb, Logger: testLogger()})
 	if err != nil {
 		t.Fatal(err)
 	}

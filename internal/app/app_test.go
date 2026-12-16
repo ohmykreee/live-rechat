@@ -181,6 +181,12 @@ func TestRefreshUpdateStoresStatus(t *testing.T) {
 	if stored == nil || stored.State != update.StateAvailable || stored.Latest != latest {
 		t.Fatalf("the refresh result was not stored: %+v", stored)
 	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	application.RefreshUpdate(ctx)
+	if got := application.UpdateStatus(); got == nil || got.State != stored.State || got.Latest != stored.Latest || !got.CheckedAt.Equal(stored.CheckedAt) {
+		t.Fatalf("a canceled refresh replaced the last completed result: %+v", got)
+	}
 }
 
 // newerRelease returns a tag far above the running build so the wiring tests do
@@ -224,7 +230,7 @@ func TestNewSeedsMappingsInConfiguredLanguageRegardlessOfSystem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = application.repo.Close() })
+	t.Cleanup(application.Stop)
 	mapping, err := application.repo.GetByID(context.Background(), "seed_bili_message")
 	if err != nil {
 		t.Fatal(err)
@@ -250,7 +256,7 @@ func TestUpdateConfigKeepsStorageFieldsEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = application.repo.Close() })
+	t.Cleanup(application.Stop)
 
 	next := application.Config()
 	if next.Storage.DataDir != "" || next.Storage.DatabasePath != "" {
@@ -282,7 +288,7 @@ func TestUpdateConfigRejectsOutOfRangeIntegers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = application.repo.Close() })
+	t.Cleanup(application.Stop)
 
 	next := application.Config()
 	next.Middleware.HistorySize = 50001
@@ -298,6 +304,172 @@ func TestUpdateConfigRejectsOutOfRangeIntegers(t *testing.T) {
 	}
 	if persisted.Middleware.HistorySize == 50001 {
 		t.Fatal("rejected config was written to config.toml")
+	}
+}
+
+func TestUpdateConfigClassifiesRestartRequirements(t *testing.T) {
+	tests := []struct {
+		name  string
+		apply func(*config.Config)
+		want  []string
+	}{
+		{
+			name:  "listen address",
+			apply: func(c *config.Config) { c.Server.Host = "0.0.0.0" },
+			want:  []string{"server.host"},
+		},
+		{
+			name:  "trusted proxies",
+			apply: func(c *config.Config) { c.Server.TrustedProxies = "127.0.0.1" },
+			want:  []string{"server.trusted_proxies"},
+		},
+		{
+			name:  "log output",
+			apply: func(c *config.Config) { c.App.LogOutput = "stdout" },
+			want:  []string{"app.log"},
+		},
+		{
+			name:  "queue persistence",
+			apply: func(c *config.Config) { c.Middleware.PersistQueue = true },
+			want:  []string{"middleware.persist_queue"},
+		},
+		{
+			name: "hot settings",
+			apply: func(c *config.Config) {
+				c.App.Language = "ja"
+				c.Middleware.ReorderWindowMS = 17
+				c.Consumers.Web.MaxMessages = 10
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			rt := config.Runtime{
+				ConfigPath:   filepath.Join(dir, "config.toml"),
+				DataDir:      dir,
+				DatabasePath: filepath.Join(dir, "test.db"),
+			}
+			application, err := New(config.Default(), rt, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(application.Stop)
+			next := application.Config()
+			test.apply(&next)
+			restart, err := application.UpdateConfig(next)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(restart, test.want) {
+				t.Fatalf("restart_required = %v, want %v", restart, test.want)
+			}
+		})
+	}
+}
+
+func TestFailedConfigSaveKeepsRunningConsumerSettings(t *testing.T) {
+	dir := t.TempDir()
+	rt := config.Runtime{ConfigPath: filepath.Join(dir, "config.toml"), DatabasePath: filepath.Join(dir, "test.db")}
+	cfg := config.Default()
+	if err := config.Save(rt.ConfigPath, cfg); err != nil {
+		t.Fatal(err)
+	}
+	a, err := New(cfg, rt, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(a.Stop)
+	next := cfg
+	next.Consumers.Web.Enabled = false
+	// A directory in place of the staging file fails writes even as root.
+	blocker := rt.ConfigPath + ".tmp"
+	if err := os.Mkdir(blocker, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.UpdateConfig(next); err == nil {
+		t.Fatal("expected a save error")
+	}
+	var saved config.Config
+	if _, err := toml.DecodeFile(rt.ConfigPath, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if !saved.Consumers.Web.Enabled || !a.Config().Consumers.Web.Enabled || !a.WebConsumer().Status().Enabled {
+		t.Fatal("failed save disabled the overlay on disk or at runtime")
+	}
+	if err := os.Remove(blocker); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.UpdateConfig(next); err != nil {
+		t.Fatal(err)
+	}
+	if a.WebConsumer().Status().Enabled {
+		t.Fatal("a successful retry should disable the overlay immediately")
+	}
+}
+
+type messageSink chan domain.Message
+
+func (s messageSink) Consume(msg domain.Message) { s <- msg }
+
+func TestImportAndUndoAffectOnlyFutureMessages(t *testing.T) {
+	ctx := t.Context()
+	rt := config.Runtime{DatabasePath: filepath.Join(t.TempDir(), "styles.db")}
+	app, err := New(config.Default(), rt, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(app.Stop)
+	delivered := make(messageSink, 3)
+	app.engine.AddSink("test", delivered)
+	app.Start(ctx)
+	emit := func() domain.Message {
+		t.Helper()
+		app.EmitEvent(domain.Event{
+			Platform: domain.PlatformDemo, Kind: domain.KindGift, SourceID: "rose", Item: "Rose",
+			User: domain.User{Name: "Ada"}, Count: 2, OccurredAt: time.Unix(1700000000, 0),
+		})
+		var msg domain.Message
+		select {
+		case msg = <-delivered:
+		case <-time.After(2 * time.Second):
+			t.Fatal("gift was not delivered")
+		}
+		if msg.Mapping == nil {
+			t.Fatal("gift has no style")
+		}
+		return msg
+	}
+	first := emit()
+	// Two rows in the same import refer to the same style by ID and by source.
+	byID := *first.Mapping
+	byID.TextTemplate = "intermediate"
+	bySource := byID
+	bySource.ID = "from-another-installation"
+	bySource.TextTemplate = "{count} from {user}"
+	_, _, token, err := app.ImportMappings(ctx, []domain.Mapping{byID, bySource})
+	if err != nil || token == nil {
+		t.Fatalf("expected an undoable import: %v", err)
+	}
+	if got := emit(); got.Mapping.ID != first.Mapping.ID || got.Text != "2 from Ada" {
+		t.Fatalf("wrong style after import: %+v", got)
+	}
+	result, err := app.UndoLast(ctx, token.Token)
+	if err != nil || result.Restored != 1 || result.Deleted != 0 {
+		t.Fatalf("expected one restored style, got %+v, %v", result, err)
+	}
+	if got := emit(); got.Text != first.Text {
+		t.Fatalf("rendering after undo = %q, want %q", got.Text, first.Text)
+	}
+	history := app.EngineSnapshot(0)
+	if len(history) != 3 {
+		t.Fatalf("history has %d messages, want 3", len(history))
+	}
+	for i, want := range []string{first.Text, "2 from Ada", first.Text} {
+		msg := history[i]
+		if msg.Text != want || msg.Mapping == nil || msg.Mapping.ID != first.Mapping.ID {
+			t.Errorf("history[%d] = %+v, want %q with style %q", i, msg, want, first.Mapping.ID)
+		}
 	}
 }
 
@@ -321,22 +493,19 @@ func TestQueuePersistenceRestoresOverlayHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	first.Start(ctx)
+	t.Cleanup(first.Stop)
+	first.Start(t.Context())
 	first.EmitEvent(domain.Event{
 		Platform: domain.PlatformBilibili, Source: "test", Kind: domain.KindMessage,
 		Content: "persisted message", User: domain.User{ID: "u1", Name: "viewer"}, OccurredAt: time.Now(),
 	})
 	deadline := time.Now().Add(2 * time.Second)
-	for first.EngineStats().History != 1 {
+	for first.WebConsumer().Status().Messages != 1 {
 		if time.Now().After(deadline) {
-			cancel()
-			first.Stop()
-			t.Fatal("the message never reached the queue")
+			t.Fatal("the message never reached the overlay")
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	cancel()
 	first.Stop()
 
 	persistDir := filepath.Join(filepath.Dir(runtime.DatabasePath), "persist")
@@ -362,71 +531,26 @@ func TestQueuePersistenceRestoresOverlayHistory(t *testing.T) {
 		t.Fatalf("the overlay queue should store references, not message bodies: %q", raw)
 	}
 
-	second, err := New(cfg, runtime, logger)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer second.Stop()
-	if stats := second.EngineStats(); stats.History != 1 {
-		t.Fatalf("the restored queue should hold one entry, got %d", stats.History)
-	}
-	if status := second.WebConsumer().Status(); status.Messages != 1 {
-		t.Fatalf("the overlay history should be restored from its own references, got %d", status.Messages)
-	}
-}
-
-func TestMiddlewareQueueDoesNotBackfillOverlayHistory(t *testing.T) {
-	dir := t.TempDir()
-	cfg := config.Default()
-	cfg.Middleware.PersistQueue = true
-	cfg.Middleware.PersistQueueFsyncMS = 10
-	runtime := config.Runtime{
-		ConfigPath:   filepath.Join(dir, "config.toml"),
-		ConfigDir:    dir,
-		DataDir:      filepath.Join(dir, "data"),
-		DatabasePath: filepath.Join(dir, "data", "live-rechat.db"),
-	}
-	if err := os.MkdirAll(filepath.Dir(runtime.DatabasePath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-
-	first, err := New(cfg, runtime, logger)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	first.Start(ctx)
-	first.EmitEvent(domain.Event{
-		Platform: domain.PlatformBilibili, Source: "test", Kind: domain.KindMessage,
-		Content: "middleware only", User: domain.User{ID: "u1", Name: "viewer"}, OccurredAt: time.Now(),
-	})
-	deadline := time.Now().Add(2 * time.Second)
-	for first.EngineStats().History != 1 || first.WebConsumer().Status().Messages != 1 {
-		if time.Now().After(deadline) {
-			cancel()
-			first.Stop()
-			t.Fatal("the message never reached the middleware and overlay queues")
+	checkRestart := func(wantVisible int) {
+		t.Helper()
+		restored, err := New(cfg, runtime, logger)
+		if err != nil {
+			t.Fatal(err)
 		}
-		time.Sleep(5 * time.Millisecond)
+		defer restored.Stop()
+		if got := restored.EngineSnapshot(0); len(got) != 1 || got[0].Content != "persisted message" {
+			t.Fatalf("unexpected middleware history: %+v", got)
+		}
+		if got := restored.WebConsumer().Status().Messages; got != wantVisible {
+			t.Fatalf("restored overlay history = %d, want %d", got, wantVisible)
+		}
 	}
-	cancel()
-	first.Stop()
-	if err := os.Remove(filepath.Join(filepath.Dir(runtime.DatabasePath), "persist", queuefile.WebName)); err != nil {
+	checkRestart(1)
+	// Without the overlay references, middleware history alone must not backfill it.
+	if err := os.Remove(filepath.Join(persistDir, queuefile.WebName)); err != nil {
 		t.Fatal(err)
 	}
-
-	second, err := New(cfg, runtime, logger)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer second.Stop()
-	if stats := second.EngineStats(); stats.History != 1 {
-		t.Fatalf("the middleware queue should still restore one message, got %d", stats.History)
-	}
-	if status := second.WebConsumer().Status(); status.Messages != 0 {
-		t.Fatalf("the middleware queue must not backfill overlay history, got %d", status.Messages)
-	}
+	checkRestart(0)
 }
 
 func TestCatalogPlatformsTrackAcFun(t *testing.T) {

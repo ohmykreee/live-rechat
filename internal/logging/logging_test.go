@@ -73,6 +73,41 @@ func TestPruneLogsRemovesOldest(t *testing.T) {
 	}
 }
 
+func TestPruneLogsNeverRemovesKeptFile(t *testing.T) {
+	dir := t.TempDir()
+	kept := filepath.Join(dir, "live-rechat-20200101-000000.log")
+	other := filepath.Join(dir, "live-rechat-20200102-000000.log")
+	unrelated := filepath.Join(dir, "notes.txt")
+	for path, body := range map[string]string{
+		kept:      strings.Repeat("k", 2048),
+		other:     strings.Repeat("o", 2048),
+		unrelated: "keep this file",
+	} {
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	oldTime := time.Now().Add(-2 * time.Hour)
+	newTime := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(kept, oldTime, oldTime); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(other, newTime, newTime); err != nil {
+		t.Fatal(err)
+	}
+
+	pruneLogs(dir, 1024, kept)
+	if _, err := os.Stat(kept); err != nil {
+		t.Fatalf("the active log must never be removed: %v", err)
+	}
+	if _, err := os.Stat(other); !os.IsNotExist(err) {
+		t.Fatalf("another log should be removed to enforce the size limit, stat error = %v", err)
+	}
+	if data, err := os.ReadFile(unrelated); err != nil || string(data) != "keep this file" {
+		t.Fatalf("non-log files must be left alone: content=%q err=%v", data, err)
+	}
+}
+
 func TestDefaultDirIsExeLogs(t *testing.T) {
 	root := t.TempDir()
 	logger, closer, path, err := New(Options{Output: OutputFile, ExeDir: root, MaxBytes: 1 << 20})

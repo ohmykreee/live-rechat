@@ -139,21 +139,22 @@ func TestConsumerFiltersAndDisabledState(t *testing.T) {
 	consumer.Consume(domain.Message{Platform: "kuaishou", Kind: domain.KindGift, Amount: 15})
 	consumer.Consume(domain.Message{Platform: "bilibili", Kind: domain.KindGift, Amount: 5})
 	consumer.Consume(domain.Message{Platform: "bilibili", Kind: domain.KindMessage, Amount: 15})
-	time.Sleep(120 * time.Millisecond)
-	if rec.count() != 0 {
-		t.Fatalf("non-matching messages must not push, got %d requests", rec.count())
-	}
-
 	if err := consumer.Apply(config.WebhookConfig{Enabled: false, Rules: []config.WebhookRule{rule}}); err != nil {
 		t.Fatal(err)
 	}
 	consumer.Consume(domain.Message{Platform: "bilibili", Kind: domain.KindGift, Amount: 15})
-	time.Sleep(120 * time.Millisecond)
-	if rec.count() != 0 {
-		t.Fatal("disabled consumer must not push")
+	if status := consumer.Snapshot(); status.Enabled || status.Queued != 0 {
+		t.Fatalf("disabled consumer should have no pending deliveries: %+v", status)
 	}
-	if status := consumer.Snapshot(); status.Enabled {
-		t.Fatalf("status should report disabled: %+v", status)
+	if err := consumer.Apply(config.WebhookConfig{Enabled: true, Rules: []config.WebhookRule{rule}}); err != nil {
+		t.Fatal(err)
+	}
+	// The worker processes the queue in order. This delivery also completes
+	// any earlier work that might have been incorrectly accepted.
+	consumer.Consume(domain.Message{ID: "after-enable", Platform: "bilibili", Kind: domain.KindGift, Amount: 15})
+	waitFor(t, 2*time.Second, func() bool { return rec.count() > 0 })
+	if rec.count() != 1 || rec.last(t).body.Message.ID != "after-enable" {
+		t.Fatal("only the matching message after re-enabling should be sent")
 	}
 }
 
@@ -166,34 +167,31 @@ func TestConsumerStopsAfterFirstMatchingRule(t *testing.T) {
 	}, testLogger())
 	defer consumer.Stop()
 
-	consumer.Consume(domain.Message{Platform: "bilibili", Kind: domain.KindGift, Amount: 15})
-	waitFor(t, 2*time.Second, func() bool { return consumer.Snapshot().Delivered == 1 })
-	time.Sleep(80 * time.Millisecond)
-	if recFirst.count() != 1 {
-		t.Fatalf("first rule should receive one request, got %d", recFirst.count())
+	for range 2 {
+		consumer.Consume(domain.Message{Platform: "bilibili", Kind: domain.KindGift, Amount: 15})
 	}
+	// A second delivery to the first rule must follow the first message
+	// without an intervening delivery to the lower-priority rule.
+	waitFor(t, 2*time.Second, func() bool { return recFirst.count() == 2 })
 	if recSecond.count() != 0 {
 		t.Fatal("lower-priority rules must not push after a match")
 	}
 }
 
 func TestQueueClearedDropsPendingDeliveries(t *testing.T) {
-	var mu sync.Mutex
-	requests := 0
+	var rec recorder
 	started := make(chan struct{})
 	release := make(chan struct{})
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		mu.Lock()
-		requests++
-		first := requests == 1
-		mu.Unlock()
-		if first {
+	unblock := sync.OnceFunc(func() { close(release) })
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rec.handler(w, r)
+		if rec.count() == 1 {
 			close(started)
 			<-release
 		}
-		w.WriteHeader(http.StatusNoContent)
 	}))
 	defer server.Close()
+	defer unblock()
 	consumer := New(config.WebhookConfig{
 		Enabled: true, TimeoutMS: 5000, Rules: []config.WebhookRule{giftRule("gift", server.URL)},
 	}, testLogger())
@@ -214,14 +212,11 @@ func TestQueueClearedDropsPendingDeliveries(t *testing.T) {
 	if queued := consumer.Snapshot().Queued; queued != 0 {
 		t.Fatalf("pending deliveries after clear = %d, want 0", queued)
 	}
-	close(release)
-	waitFor(t, 2*time.Second, func() bool { return consumer.Snapshot().Delivered == 1 })
-	time.Sleep(100 * time.Millisecond)
-	mu.Lock()
-	total := requests
-	mu.Unlock()
-	if total != 1 {
-		t.Fatalf("cleared pending deliveries were sent: got %d requests", total)
+	consumer.Consume(domain.Message{ID: "after-clear", Platform: "bilibili", Kind: domain.KindGift, Amount: 15})
+	unblock()
+	waitFor(t, 2*time.Second, func() bool { return consumer.Snapshot().Delivered >= 2 })
+	if rec.count() != 2 || rec.last(t).body.Message.ID != "after-clear" {
+		t.Fatal("expected only the in-flight request and the new message after clear")
 	}
 }
 

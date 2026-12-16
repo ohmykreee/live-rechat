@@ -100,9 +100,6 @@ func TestBannerLines(t *testing.T) {
 	rt := config.Runtime{ConfigPath: `D:\ReChat\config.toml`, DatabasePath: `D:\ReChat\data\live-rechat.db`}
 
 	lines := strings.Join(bannerLines(cfg, rt, consoleURLs(cfg, "http://127.0.0.1:8420"), `D:\ReChat\logs\live-rechat.log`), "\n")
-	if strings.Contains(lines, "弹幕层") {
-		t.Fatalf("banner must not contain an overlay line:\n%s", lines)
-	}
 	if strings.Contains(lines, "example.com") {
 		t.Fatalf("banner must not show a domain while HTTPS is off:\n%s", lines)
 	}

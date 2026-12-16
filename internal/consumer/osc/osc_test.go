@@ -4,6 +4,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -247,17 +248,28 @@ func TestRuleAmountMetadataFallback(t *testing.T) {
 	_, _ = receive(t, receiver, time.Second)
 }
 
-func TestInvalidRules(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	consumer := New(config.OSCConfig{
-		Enabled: true, Host: "127.0.0.1", Port: 9999,
-		Rules: []config.OSCRule{{ID: "bad", Name: "bad", Param: "X", ValueType: "int", Value: "nope"}},
-	}, logger)
-	if err := consumer.Apply(config.OSCConfig{
-		Enabled: true, Host: "127.0.0.1", Port: 9999,
-		Rules: []config.OSCRule{{ID: "bad", Name: "bad", ValueType: "int", Value: "nope"}},
-	}); err == nil {
-		t.Fatal("expected invalid int value error")
+func TestInvalidRuleUpdateKeepsPreviousValue(t *testing.T) {
+	receiver, port := startReceiver(t)
+	rule := config.OSCRule{ID: "gift", Name: "gift", Enabled: true, Param: "Gift", ValueType: "int", Value: "7"}
+	cfg := config.OSCConfig{Enabled: true, Host: "127.0.0.1", Port: port, Rules: []config.OSCRule{rule}}
+	consumer := New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	defer consumer.Stop()
+
+	for _, tc := range []struct{ param, value, want string }{
+		{"Gift", "nope", "int value"},
+		{"", "9", "parameter name"},
+	} {
+		rule.Param, rule.Value = tc.param, tc.value
+		cfg.Rules = []config.OSCRule{rule}
+		if err := consumer.Apply(cfg); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("expected %q error, got %v", tc.want, err)
+		}
+	}
+	if err := consumer.Test(rule.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := receive(t, receiver, time.Second); !ok || len(got.Args) != 1 || got.Args[0] != int32(7) {
+		t.Fatalf("rejected update changed the active rule: %+v", got)
 	}
 }
 

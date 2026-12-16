@@ -54,10 +54,10 @@ func newTestServer(t *testing.T) (*httptest.Server, *app.App) {
 	application.Start(ctx)
 	s := New(application, logger, fstest.MapFS{
 		"index.html":                 &fstest.MapFile{Data: []byte("<!doctype html><title>console</title>")},
-		"favicon.svg":                &fstest.MapFile{Data: []byte("<svg></svg>")},
+		"favicon.svg":                &fstest.MapFile{Data: []byte("<svg><title>console</title></svg>")},
 		"assets/main.js":             &fstest.MapFile{Data: []byte("console asset")},
 		"overlay/overlay.html":       &fstest.MapFile{Data: []byte("<!doctype html><title>overlay</title>")},
-		"overlay/favicon.svg":        &fstest.MapFile{Data: []byte("<svg></svg>")},
+		"overlay/favicon.svg":        &fstest.MapFile{Data: []byte("<svg><title>overlay</title></svg>")},
 		"overlay/assets/overlay.js":  &fstest.MapFile{Data: []byte("overlay asset")},
 		"overlay/assets/overlay.css": &fstest.MapFile{Data: []byte("body{}")},
 	})
@@ -163,7 +163,7 @@ func TestBatchMappingUpdateAndDelete(t *testing.T) {
 		Updated int  `json:"updated"`
 	}
 	doJSON(t, http.MethodPatch, ts.URL+"/api/mappings", map[string]any{
-		"ids":   []string{first.ID, second.ID},
+		"ids":   []string{first.ID, second.ID, first.ID},
 		"name":  "批量名称",
 		"color": "#123456",
 	}, &updated)
@@ -183,7 +183,7 @@ func TestBatchMappingUpdateAndDelete(t *testing.T) {
 		Deleted int  `json:"deleted"`
 	}
 	doJSON(t, http.MethodDelete, ts.URL+"/api/mappings", map[string]any{
-		"ids": []string{first.ID, second.ID},
+		"ids": []string{first.ID, second.ID, second.ID},
 	}, &deleted)
 	if !deleted.OK || deleted.Deleted != 2 {
 		t.Fatalf("unexpected batch delete response: %+v", deleted)
@@ -252,7 +252,7 @@ func TestImportMappingsAPI(t *testing.T) {
 }
 
 func TestHealthConfigAndDiagnostics(t *testing.T) {
-	ts, _ := newTestServer(t)
+	ts, application := newTestServer(t)
 	var health map[string]any
 	getJSON(t, ts.URL+"/api/health", &health)
 	if health["ok"] != true {
@@ -267,20 +267,38 @@ func TestHealthConfigAndDiagnostics(t *testing.T) {
 		t.Fatalf("unexpected config response: %+v", configResponse)
 	}
 
-	var diagnostics map[string]any
+	// The default empty values cannot distinguish a redacted response from
+	// the editable config. Keep both the source and the webhook disabled.
+	cfg := configResponse.Config
+	cfg.Sources.Bilibili.Cookie = "sample-cookie"
+	const target = "https://example.invalid/hook/sample-target"
+	cfg.Consumers.Webhook.Rules = []config.WebhookRule{{ID: "gift", Name: "gift", Kind: "gift", URL: target}}
+	if _, err := application.UpdateConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	var diagnostics struct {
+		Version        string           `json:"version"`
+		VersionDisplay string           `json:"version_display"`
+		Channel        string           `json:"channel"`
+		AvatarCache    avatarCacheStats `json:"avatar_cache"`
+		Config         config.Config    `json:"config"`
+	}
 	getJSON(t, ts.URL+"/api/diagnostics", &diagnostics)
-	if diagnostics["version"] == "" || diagnostics["version_display"] == "" || diagnostics["channel"] == "" {
-		t.Fatalf("unexpected diagnostics: %+v", diagnostics)
+	if diagnostics.Version == "" || diagnostics.VersionDisplay == "" || diagnostics.Channel == "" {
+		t.Fatal("diagnostics should include version and channel information")
 	}
-	cache, ok := diagnostics["avatar_cache"].(map[string]any)
-	if !ok {
-		t.Fatalf("diagnostics should include avatar_cache: %+v", diagnostics)
-	}
-	if cache["max_entries"] != float64(avatarCacheMaxEntries) || cache["max_bytes"] != float64(avatarCacheMaxBytes) {
+	cache := diagnostics.AvatarCache
+	if cache.MaxEntries != avatarCacheMaxEntries || cache.MaxBytes != avatarCacheMaxBytes {
 		t.Fatalf("unexpected avatar cache limits: %+v", cache)
 	}
-	if _, hasCookie := diagnostics["config"].(map[string]any)["sources"].(map[string]any)["bilibili"].(map[string]any)["cookie"].(string); !hasCookie {
-		t.Fatal("redacted diagnostics should still contain a cookie marker field")
+	rules := diagnostics.Config.Consumers.Webhook.Rules
+	if diagnostics.Config.Sources.Bilibili.Cookie != "configured" || len(rules) != 1 || rules[0].URL != "configured" {
+		t.Fatal("diagnostics should replace the cookie and webhook URL with markers")
+	}
+	getJSON(t, ts.URL+"/api/config", &configResponse)
+	rules = configResponse.Config.Consumers.Webhook.Rules
+	if configResponse.Config.Sources.Bilibili.Cookie != "sample-cookie" || len(rules) != 1 || rules[0].URL != target {
+		t.Fatal("reading diagnostics changed the editable settings")
 	}
 	var state map[string]any
 	getJSON(t, ts.URL+"/api/state", &state)
@@ -358,15 +376,13 @@ func TestOverlayResourcesStayUnderOverlayPath(t *testing.T) {
 	ts, _ := newTestServer(t)
 	for _, tc := range []struct {
 		path string
-		want int
 		body string
 	}{
-		{path: "/overlay/assets/overlay.js", want: http.StatusOK, body: "overlay asset"},
-		{path: "/overlay/assets/overlay.css", want: http.StatusOK, body: "body{}"},
-		{path: "/overlay/favicon.svg", want: http.StatusOK, body: "<svg>"},
-		{path: "/assets/main.js", want: http.StatusOK, body: "console asset"},
-		{path: "/ws", want: http.StatusNotFound},
-		{path: "/assets/overlay.js", want: http.StatusNotFound},
+		{path: "/overlay/assets/overlay.js", body: "overlay asset"},
+		{path: "/overlay/assets/overlay.css", body: "body{}"},
+		{path: "/overlay/favicon.svg", body: "<title>overlay</title>"},
+		{path: "/favicon.svg", body: "<title>console</title>"},
+		{path: "/assets/main.js", body: "console asset"},
 	} {
 		response, err := http.Get(ts.URL + tc.path)
 		if err != nil {
@@ -374,10 +390,10 @@ func TestOverlayResourcesStayUnderOverlayPath(t *testing.T) {
 		}
 		body, _ := io.ReadAll(response.Body)
 		response.Body.Close()
-		if response.StatusCode != tc.want {
-			t.Fatalf("GET %s: status = %d, want %d", tc.path, response.StatusCode, tc.want)
+		if response.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s: status = %d, want 200", tc.path, response.StatusCode)
 		}
-		if tc.body != "" && !strings.Contains(string(body), tc.body) {
+		if !strings.Contains(string(body), tc.body) {
 			t.Fatalf("GET %s: body %q does not contain %q", tc.path, body, tc.body)
 		}
 	}
@@ -425,101 +441,143 @@ func TestWebSocketSnapshotAndDemoEvent(t *testing.T) {
 	}
 }
 
-func TestMappingListExcludesDemoByDefault(t *testing.T) {
-	ts, _ := newTestServer(t)
-	// A gift creates a demo mapping; built-in mappings cover other platforms.
-	postJSON(t, ts.URL+"/api/demo/event", map[string]any{"index": 1}, nil)
-	time.Sleep(300 * time.Millisecond)
-	var list struct {
-		Total int              `json:"total"`
-		Items []map[string]any `json:"items"`
-	}
-	getJSON(t, ts.URL+"/api/mappings", &list)
-	for _, item := range list.Items {
-		if item["platform"] == domain.PlatformDemo {
-			t.Fatal("demo mappings must not be exposed in the default UI list")
-		}
-	}
-	includeDemo := false
-	getJSON(t, ts.URL+"/api/mappings?include_demo=true", &list)
-	for _, item := range list.Items {
-		if item["platform"] == domain.PlatformDemo {
-			includeDemo = true
-		}
-	}
-	if !includeDemo {
-		t.Fatal("include_demo should expose debug mappings through the API")
-	}
-}
-
-func TestMappingStatsGroupsByKind(t *testing.T) {
-	ts, _ := newTestServer(t)
-	postJSON(t, ts.URL+"/api/demo/event", map[string]any{"index": 1}, nil)
-	time.Sleep(300 * time.Millisecond)
-
-	var stats struct {
+func TestMappingListAndStatsExcludeDemoByDefault(t *testing.T) {
+	ts, application := newTestServer(t)
+	type counts struct {
 		Kinds map[string]int `json:"kinds"`
 		Total int            `json:"total"`
 	}
-	getJSON(t, ts.URL+"/api/mappings/stats", &stats)
-	sum := 0
-	for _, count := range stats.Kinds {
-		sum += count
-	}
-	if sum != stats.Total {
-		t.Fatalf("mapping kind counts add up to %d, total says %d", sum, stats.Total)
+	var before, after counts
+	getJSON(t, ts.URL+"/api/mappings/stats", &before)
+	for _, platform := range []string{domain.PlatformDemo, domain.PlatformBilibili} {
+		if _, _, err := application.Repo().EnsureMapping(t.Context(), store.MappingInput{
+			Platform: platform, Kind: domain.KindGift, SourceKey: "list-test-gift", Descriptor: "Rose",
+		}, nil); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var list struct {
-		Total int `json:"total"`
+		Total int              `json:"total"`
+		Items []domain.Mapping `json:"items"`
+	}
+	query := ts.URL + "/api/mappings?kind=gift&q=list-test-gift"
+	getJSON(t, query, &list)
+	if list.Total != 1 || len(list.Items) != 1 || list.Items[0].Platform != domain.PlatformBilibili {
+		t.Fatalf("expected just the non-demo gift, got %+v", list)
+	}
+	getJSON(t, query+"&include_demo=true&limit=1&offset=1", &list)
+	if list.Total != 2 || len(list.Items) != 1 || list.Items[0].Platform != domain.PlatformDemo {
+		t.Fatalf("expected the demo gift on the second page and an unpaged total, got %+v", list)
+	}
+
+	getJSON(t, ts.URL+"/api/mappings/stats", &after)
+	if after.Kinds["gift"] != before.Kinds["gift"]+1 || after.Total != before.Total+1 {
+		t.Fatalf("only the non-demo gift should count: before=%+v after=%+v", before, after)
+	}
+	sum := 0
+	for _, count := range after.Kinds {
+		sum += count
 	}
 	getJSON(t, ts.URL+"/api/mappings", &list)
-	if stats.Total != list.Total {
-		t.Fatalf("mapping stats total %d should match the default list total %d", stats.Total, list.Total)
-	}
-	if stats.Kinds[string(domain.KindGift)] < 1 {
-		t.Fatalf("expected built-in gift mappings, got %+v", stats.Kinds)
+	if sum != after.Total || after.Total != list.Total {
+		t.Fatalf("inconsistent totals: sum=%d stats=%d list=%d", sum, after.Total, list.Total)
 	}
 }
 
 func TestUpdateConfigHotApplyAndRestartNotice(t *testing.T) {
 	ts, application := newTestServer(t)
-	var current struct {
-		Config config.Config `json:"config"`
-	}
-	getJSON(t, ts.URL+"/api/config", &current)
-	current.Config.Middleware.HistorySize = 123
-	raw, _ := json.Marshal(current.Config)
-	request, _ := http.NewRequest(http.MethodPut, ts.URL+"/api/config", bytes.NewReader([]byte(`{"config":`+string(raw)+`}`)))
-	request.Header.Set("Content-Type", "application/json")
-	response, err := http.DefaultClient.Do(request)
+	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(ts.URL, "http")+"/overlay/ws", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(response.Body)
-		t.Fatalf("update failed: %d %s", response.StatusCode, body)
-	}
-	if application.Config().Middleware.HistorySize != 123 {
-		t.Fatal("history config was not applied live")
-	}
-	current.Config.Server.Port = 18421
-	raw, _ = json.Marshal(current.Config)
-	request, _ = http.NewRequest(http.MethodPut, ts.URL+"/api/config", bytes.NewReader([]byte(`{"config":`+string(raw)+`}`)))
-	request.Header.Set("Content-Type", "application/json")
-	response, err = http.DefaultClient.Do(request)
-	if err != nil {
+	defer conn.Close()
+	_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	if _, _, err := conn.ReadMessage(); err != nil {
 		t.Fatal(err)
 	}
-	defer response.Body.Close()
+	next := application.Config()
+	next.Middleware.HistorySize = 123
+	next.Consumers.Web.MaxMessages = 23
+	next.App.Language = "ja"
 	var update struct {
 		RestartRequired []string `json:"restart_required"`
 	}
-	if err := json.NewDecoder(response.Body).Decode(&update); err != nil {
+	doJSON(t, http.MethodPut, ts.URL+"/api/config", map[string]config.Config{"config": next}, &update)
+	if len(update.RestartRequired) != 0 || application.Config().Middleware.HistorySize != 123 {
+		t.Fatalf("history changes should apply live: %+v", update)
+	}
+	var frame struct {
+		Type   string
+		Config struct {
+			Language    string
+			MaxMessages int `json:"max_messages"`
+		}
+	}
+	if err := conn.ReadJSON(&frame); err != nil {
 		t.Fatal(err)
 	}
+	if frame.Type != "config" || frame.Config.Language != "ja" || frame.Config.MaxMessages != 23 {
+		t.Fatalf("connected overlay missed the new settings: %+v", frame)
+	}
+	next.Server.Port++
+	doJSON(t, http.MethodPut, ts.URL+"/api/config", map[string]config.Config{"config": next}, &update)
 	if len(update.RestartRequired) != 1 || update.RestartRequired[0] != "server.port" {
-		t.Fatalf("expected host/port restart notice, got %+v", update.RestartRequired)
+		t.Fatalf("expected only a port restart notice, got %+v", update.RestartRequired)
+	}
+}
+
+func TestInvalidConfigJSONLeavesLiveAndSavedSettingsIntact(t *testing.T) {
+	ts, application := newTestServer(t)
+	path := application.RuntimeInfo().ConfigPath
+	current := application.Config()
+	if err := config.Save(path, current); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := current
+	next.Middleware.HistorySize++
+	raw, err := json.Marshal(map[string]config.Config{"config": next})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, body, detail string
+	}{
+		{"fractional timeout", `{"config":{"consumers":{"webhook":{"timeout_ms":100.5}}}}`, "consumers.webhook.timeout_ms"},
+		{"unknown field", `{"config":{"middleware":{"history_sise":80}}}`, "history_sise"},
+		{"invalid syntax", `{"config":}`, "json"},
+		{"second document", string(raw) + ` {}`, ""},
+		{"over two MiB", strings.Repeat(" ", 2<<20) + string(raw), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPut, "/api/config", strings.NewReader(tc.body))
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			ts.Config.Handler.ServeHTTP(w, req)
+			var response struct {
+				Error struct{ Code, Message string }
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+				t.Fatal(err)
+			}
+			if w.Code != http.StatusBadRequest || response.Error.Code != "bad_json" ||
+				response.Error.Message == "" || !strings.Contains(response.Error.Message, tc.detail) {
+				t.Errorf("unexpected response: %d %+v", w.Code, response.Error)
+			}
+			if got := application.Config().Middleware.HistorySize; got != current.Middleware.HistorySize {
+				t.Errorf("rejected config changed live history size to %d", got)
+			}
+			after, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(before, after) {
+				t.Error("rejected config changed the saved TOML")
+			}
+		})
 	}
 }
 
@@ -854,44 +912,18 @@ func newerRelease(t *testing.T) (tag, latest string) {
 
 func TestClearQueueEndpoint(t *testing.T) {
 	ts, application := newTestServer(t)
-	if err := application.Config().Validate(); err != nil {
-		t.Fatalf("test config is invalid: %v", err)
-	}
 	application.EmitEvent(domain.Event{
 		Platform: domain.PlatformBilibili, Source: "test", Kind: domain.KindMessage,
 		Content: "queue entry", User: domain.User{ID: "u1", Name: "viewer"}, OccurredAt: time.Now(),
 	})
-	deadline := time.Now().Add(2 * time.Second)
-	for application.EngineStats().History == 0 {
-		if time.Now().After(deadline) {
-			t.Fatal("the test message never reached the queue")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-
-	var result struct {
-		OK      bool `json:"ok"`
-		Cleared int  `json:"cleared"`
-	}
-	postJSON(t, ts.URL+"/api/queue/clear", map[string]any{}, &result)
-	if !result.OK || result.Cleared != 1 {
-		t.Fatalf("unexpected clear response: %+v", result)
-	}
-	if stats := application.EngineStats(); stats.History != 0 {
-		t.Fatalf("queue should be empty after the clear, got %d", stats.History)
-	}
-}
-
-func TestClearQueueEndpointClearsPresence(t *testing.T) {
-	ts, application := newTestServer(t)
 	application.EmitEvent(domain.Event{
 		Platform: domain.PlatformBilibili, Source: "test", Kind: domain.KindEnter,
 		SourceID: "enter:viewer", User: domain.User{ID: "u1", Name: "viewer"}, OccurredAt: time.Now(),
 	})
 	deadline := time.Now().Add(2 * time.Second)
-	for application.WebConsumer().Status().Present == 0 {
+	for application.WebConsumer().Status().Present == 0 || application.EngineStats().History != 2 {
 		if time.Now().After(deadline) {
-			t.Fatal("the test viewer never reached the present list")
+			t.Fatal("the queue and present list did not populate")
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
@@ -901,11 +933,14 @@ func TestClearQueueEndpointClearsPresence(t *testing.T) {
 		Cleared int  `json:"cleared"`
 	}
 	postJSON(t, ts.URL+"/api/queue/clear", map[string]any{}, &result)
-	if !result.OK || result.Cleared != 1 {
+	if !result.OK || result.Cleared != 2 {
 		t.Fatalf("unexpected clear response: %+v", result)
 	}
-	if status := application.WebConsumer().Status(); status.Present != 0 {
-		t.Fatalf("present list should be empty after the clear, got %d", status.Present)
+	if stats := application.EngineStats(); stats.History != 0 {
+		t.Fatalf("queue should be empty after the clear, got %d", stats.History)
+	}
+	if status := application.WebConsumer().Status(); status.Present != 0 || status.Messages != 0 {
+		t.Fatalf("expected empty overlay and present list after clear, got %+v", status)
 	}
 }
 

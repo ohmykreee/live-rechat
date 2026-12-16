@@ -93,8 +93,8 @@ func TestUpdateAndList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if total != 1 || len(list) != 1 {
-		t.Fatalf("unexpected list result total=%d len=%d", total, len(list))
+	if total != 1 || len(list) != 1 || list[0].ID != m.ID || list[0].Name != updated.Name || list[0].Color != updated.Color {
+		t.Fatalf("expected the last valid update in the list, got total=%d rows=%+v", total, list)
 	}
 	if err := s.DeleteMapping(ctx, m.ID); err != nil {
 		t.Fatal(err)
@@ -102,7 +102,6 @@ func TestUpdateAndList(t *testing.T) {
 	if err := s.DeleteMapping(ctx, m.ID); err == nil {
 		t.Fatal("second delete should fail")
 	}
-	_ = errors.Is(sqlErrNoRowsForTest(), errors.New("x"))
 }
 
 func TestBatchUpdateAndDeleteMappings(t *testing.T) {
@@ -293,8 +292,6 @@ func TestSeedBuiltinIsIdempotent(t *testing.T) {
 	}
 }
 
-func sqlErrNoRowsForTest() error { return nil }
-
 func TestGiftCatalogPersistence(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
@@ -393,11 +390,14 @@ func TestSchemaMetaRecorded(t *testing.T) {
 			t.Fatalf("missing meta value %q: %#v", key, first)
 		}
 	}
+	const previousOpen = "2000-01-01T00:00:00Z"
+	if _, err := s.db.Exec(`UPDATE meta SET value = ? WHERE key = 'last_opened_at'`, previousOpen); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
 
-	time.Sleep(2 * time.Millisecond)
 	reopened, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
@@ -410,7 +410,7 @@ func TestSchemaMetaRecorded(t *testing.T) {
 	if second["created_at"] != first["created_at"] {
 		t.Fatalf("created_at was rewritten: %q -> %q", first["created_at"], second["created_at"])
 	}
-	if second["last_opened_at"] == first["last_opened_at"] {
+	if second["last_opened_at"] == "" || second["last_opened_at"] == previousOpen {
 		t.Fatal("last_opened_at was not refreshed")
 	}
 }

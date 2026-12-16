@@ -6,9 +6,11 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/ohmykreee/live-rechat/internal/domain"
@@ -85,7 +87,7 @@ func TestQueuePersistenceRestoresWithoutRedelivery(t *testing.T) {
 	stop()
 
 	second := &clearSink{}
-	restored, _ := startPersistEngine(t, dir, 100, second)
+	restored, stopRestored := startPersistEngine(t, dir, 100, second)
 	messages := restored.Snapshot()
 	if len(messages) != 3 {
 		t.Fatalf("expected 3 restored messages, got %d", len(messages))
@@ -95,21 +97,100 @@ func TestQueuePersistenceRestoresWithoutRedelivery(t *testing.T) {
 			t.Fatalf("message %d = %q, want %q", i, messages[i].Content, want)
 		}
 	}
-	time.Sleep(60 * time.Millisecond)
-	if delivered, _ := second.snapshot(); len(delivered) != 0 {
-		t.Fatalf("restored entries must not reach consumers again, got %d", len(delivered))
-	}
-
 	emitChat(restored, "four", time.Now())
 	waitFor(t, func() bool {
 		delivered, _ := second.snapshot()
-		return len(delivered) == 1
+		return len(delivered) > 0 && delivered[len(delivered)-1].Content == "four"
 	})
-	time.Sleep(60 * time.Millisecond)
+	stopRestored()
+	if delivered, _ := second.snapshot(); len(delivered) != 1 || delivered[0].Content != "four" {
+		t.Fatalf("only the new message should reach consumers, got %+v", delivered)
+	}
 	all := restored.Snapshot()
 	if len(all) != 4 || all[3].Content != "four" {
 		t.Fatalf("new messages should follow restored ones: %+v", all)
 	}
+}
+
+func TestRestoredAndNewMessagesHaveDistinctIDsAtSameTimestamp(t *testing.T) {
+	dir := t.TempDir()
+	at := time.Unix(1700000000, 0)
+	first, stop := startPersistEngine(t, dir, 10, &captureSink{})
+	emitChat(first, "before restart", at)
+	waitFor(t, func() bool { return first.Stats().History == 1 })
+	stop()
+
+	// Overlay history resolves both messages by ID, even when their source
+	// timestamps have only second precision.
+	second, _ := startPersistEngine(t, dir, 10, &captureSink{})
+	emitChat(second, "after restart", at)
+	waitFor(t, func() bool { return second.Stats().History == 2 })
+	messages := second.Snapshot()
+	if messages[0].ID == messages[1].ID {
+		t.Fatalf("%q and %q share overlay reference %q", messages[0].Content, messages[1].Content, messages[0].ID)
+	}
+}
+
+func TestRetentionChangeSurvivesStopBeforeRewrite(t *testing.T) {
+	dir := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		engine, stop := startPersistEngine(t, dir, 2, &captureSink{})
+		emitChat(engine, "old", time.Now())
+		emitChat(engine, "latest", time.Now())
+		waitFor(t, func() bool { return engine.Stats().History == 2 })
+		time.Sleep(queuefile.FlushInterval)
+		synctest.Wait()
+
+		// Enlarging the queue cannot bring back a message dropped by the shrink.
+		engine.SetConfig(0, 1, "en")
+		engine.SetConfig(0, 2, "en")
+		if got := engine.Snapshot(); len(got) != 1 || got[0].Content != "latest" {
+			t.Fatalf("unexpected queue after resize: %+v", got)
+		}
+		stop()
+	})
+	restored, _ := startPersistEngine(t, dir, 2, &captureSink{})
+	if got := restored.Snapshot(); len(got) != 1 || got[0].Content != "latest" {
+		t.Fatalf("expected only the latest message after restart, got %d messages", len(got))
+	}
+}
+
+func TestRepeatedCompactionKeepsOnlyTheLatestMessages(t *testing.T) {
+	dir := t.TempDir()
+	const keep = 4
+	synctest.Test(t, func(t *testing.T) {
+		engine := NewEngine(nil, "en", keep, 0, testLogger())
+		if _, err := engine.EnableQueuePersistence(dir, 0); err != nil {
+			t.Fatal(err)
+		}
+		engine.Start(t.Context())
+		defer engine.Stop()
+		synctest.Wait()
+		// Cross the real size threshold twice, with a flush between bursts.
+		text := strings.Repeat("x", 16<<10)
+		seq := 0
+		for burst := range 2 {
+			for range queuefile.CompactMinBytes/len(text) + 1 {
+				seq++
+				engine.appendQueue(domain.Message{
+					ID: strconv.Itoa(seq), Time: time.Now(), Platform: domain.PlatformDemo,
+					Kind: domain.KindMessage, Text: text,
+				})
+			}
+			time.Sleep(queuefile.FlushInterval)
+			synctest.Wait()
+			lines, reason, err := engine.queueLog.Load(0, validQueueLine)
+			if err != nil || reason != "" || len(lines) != keep {
+				t.Fatalf("burst %d: compacted log has %d records, reason=%q err=%v", burst, len(lines), reason, err)
+			}
+			for i, line := range lines {
+				msg, _ := decodeQueueEntry(line)
+				if want := strconv.Itoa(seq - keep + i + 1); msg.ID != want {
+					t.Fatalf("burst %d, record %d: got ID %q, want %q", burst, i, msg.ID, want)
+				}
+			}
+		}
+	})
 }
 
 func TestQueuePersistenceHonorsRetention(t *testing.T) {
@@ -215,12 +296,22 @@ func TestQueuePersistenceDropsDamagedTail(t *testing.T) {
 func TestQueuePersistenceReplacesUnknownFormat(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, queuefile.MiddlewareName)
-	if err := os.WriteFile(path, []byte("other tool\n{\"id\":\"x\"}\n"), 0o600); err != nil {
+	line, err := encodeQueueEntry(domain.Message{
+		ID: "x", Time: time.Now(), Platform: domain.PlatformDemo, Kind: domain.KindMessage,
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	engine, _ := startPersistEngine(t, dir, 100, &clearSink{})
+	if err := os.WriteFile(path, append([]byte("other tool\n"), line...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	engine, stop := startPersistEngine(t, dir, 100, &clearSink{})
 	if messages := engine.Snapshot(); len(messages) != 0 {
 		t.Fatalf("an unknown format must not be parsed: %+v", messages)
+	}
+	stop()
+	if raw, err := os.ReadFile(path); err != nil || string(raw) != queuefile.Header(queuefile.KindMiddleware) {
+		t.Fatalf("expected a fresh middleware log, got %q, %v", raw, err)
 	}
 }
 

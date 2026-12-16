@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/ohmykreee/live-rechat/internal/config"
@@ -44,8 +45,8 @@ func TestWebQueuePersistenceRestoresVisibleHistory(t *testing.T) {
 	}
 	messages := []domain.Message{
 		persistedChat("m1", "bilibili", "one"),
-		persistedChat("m2", "kuaishou", "two"),
-		persistedChat("m3", "bilibili", "three"),
+		persistedChat("m2", "bilibili", "two"),
+		persistedChat("m3", "kuaishou", "three"),
 		persistedChat("m4", "bilibili", "four"),
 	}
 	first.Consume(giftMessage("g1", 1))
@@ -62,7 +63,7 @@ func TestWebQueuePersistenceRestoresVisibleHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	header := queuefile.Header(queuefile.KindWeb)
-	if len(raw) == 0 || string(raw[:len(header)]) != header {
+	if !strings.HasPrefix(string(raw), header) {
 		t.Fatalf("web queue log should carry its own header: %q", raw)
 	}
 	if strings.Contains(string(raw), "three") || strings.Contains(string(raw), `"platform"`) {
@@ -85,9 +86,64 @@ func TestWebQueuePersistenceRestoresVisibleHistory(t *testing.T) {
 		t.Fatalf("restored history should apply current filters and limit, got %d", restored)
 	}
 	snapshot := second.snapshotLocked()
-	if len(snapshot.Messages) != 2 || snapshot.Messages[0].ID != "m3" || snapshot.Messages[1].ID != "m4" {
+	// Filtering m3 before applying the limit leaves room for m2.
+	if len(snapshot.Messages) != 2 || snapshot.Messages[0].ID != "m2" || snapshot.Messages[1].ID != "m4" {
 		t.Fatalf("unexpected restored history: %+v", snapshot.Messages)
 	}
+}
+
+func TestWebQueueResizeSurvivesStopBeforeFlush(t *testing.T) {
+	checkWebQueueResize(t, false)
+}
+
+func TestWebQueueResizeSurvivesPeriodicRewrite(t *testing.T) {
+	checkWebQueueResize(t, true)
+}
+
+func checkWebQueueResize(t *testing.T, waitForFlush bool) {
+	t.Helper()
+	dir := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		cfg := config.WebConfig{
+			Enabled: true, MaxMessages: 2,
+			Highlight: config.WebHighlightConfig{
+				Enabled: true, History: 2,
+				Rules: []config.WebHighlightRule{{ID: "gift", Enabled: true, Platforms: []string{"bilibili"}, Kind: "gift"}},
+			},
+		}
+		old, latest := giftMessage("old", 1), giftMessage("latest", 2)
+		old.Time, latest.Time = time.Now(), time.Now()
+		open := func() *Consumer {
+			t.Helper()
+			c := New(cfg, testLogger())
+			t.Cleanup(c.Stop)
+			if _, err := c.EnableQueuePersistence(dir, 0, messageLookup(old, latest)); err != nil {
+				t.Fatal(err)
+			}
+			return c
+		}
+		checkLatest := func(stage string, got Snapshot) {
+			t.Helper()
+			if len(got.Messages) != 1 || got.Messages[0].ID != latest.ID ||
+				len(got.Highlights) != 1 || got.Highlights[0].ID != latest.ID {
+				t.Fatalf("%s: want only the latest gift, got %d messages and %d highlights", stage, len(got.Messages), len(got.Highlights))
+			}
+		}
+		c := open()
+		c.Consume(old)
+		c.Consume(latest)
+		small := cfg
+		small.MaxMessages, small.Highlight.History = 1, 1
+		c.Apply(small)
+		c.Apply(cfg)
+		checkLatest("before stop", c.snapshotLocked())
+		if waitForFlush {
+			time.Sleep(queuefile.FlushInterval)
+			synctest.Wait()
+		}
+		c.Stop()
+		checkLatest("after restart", open().snapshotLocked())
+	})
 }
 
 func TestWebQueuePersistenceClearsWithQueue(t *testing.T) {

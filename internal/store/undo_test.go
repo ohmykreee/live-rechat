@@ -110,6 +110,38 @@ func TestRevertImportRestoresUpdatesAndRemovesCreatedRows(t *testing.T) {
 	}
 }
 
+func TestRevertImportKeepsWholeBatchWhenNewStyleWasEdited(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	existing, _, err := s.EnsureMapping(ctx, MappingInput{
+		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "existing", Descriptor: "Rose",
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	existing.Name = "Imported rose"
+	added := domain.Mapping{
+		ID: "new", Platform: existing.Platform, Kind: existing.Kind, SourceKey: "new",
+		Name: "Star", Color: "#112233", TextTemplate: "{user} sent a star",
+	}
+	_, _, change, err := s.ImportMappingsWithChange(ctx, []domain.Mapping{existing, added})
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited, err := s.UpdateMapping(ctx, added.ID, "Edited star", added.Color, added.TextTemplate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Revert(ctx, change); !errors.Is(err, ErrUndoConflict) {
+		t.Fatalf("expected an import conflict, got %v", err)
+	}
+	for _, want := range []domain.Mapping{existing, edited} {
+		if got, err := s.GetByID(ctx, want.ID); err != nil || got.Name != want.Name {
+			t.Errorf("style %q after conflict = %q, %v; want %q", want.ID, got.Name, err, want.Name)
+		}
+	}
+}
+
 func TestRevertAbortsWhenRowChangedAfterWrite(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
@@ -168,18 +200,15 @@ func TestRevertDeleteRefusesToOverwriteRecreatedMapping(t *testing.T) {
 		t.Fatal(err)
 	}
 	recreated, _, err := s.EnsureMapping(ctx, MappingInput{
-		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "undo-recreated", Descriptor: "礼物",
+		Platform: domain.PlatformBilibili, Kind: domain.KindGift, SourceKey: "undo-recreated", Descriptor: "Renamed gift",
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if recreated.ID != original.ID {
-		t.Fatalf("expected deterministic id to be reused, got %s and %s", original.ID, recreated.ID)
-	}
 	if err := s.Revert(ctx, change); !errors.Is(err, ErrUndoConflict) {
 		t.Fatalf("expected undo conflict, got %v", err)
 	}
-	got, err := s.GetByID(ctx, original.ID)
+	got, err := s.GetByID(ctx, recreated.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
