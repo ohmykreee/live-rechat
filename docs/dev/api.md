@@ -88,7 +88,7 @@
 - 静态页面不设置 `Cache-Control: no-store`；两个入口 HTML 都使用 `no-cache`，避免升级后仍打开旧入口。
 - 所有响应带 `X-Content-Type-Options: nosniff`。控制台与 API 使用 `Referrer-Policy: same-origin`；弹幕层使用 `no-referrer`，头像代理在服务端请求外部图片时也不发送 `Referer`，避免哔哩哔哩等图片站把 `localhost` 来源当作盗链拒绝。控制台带 `X-Frame-Options: SAMEORIGIN`，弹幕层不加该头，允许被第三方页面 iframe 嵌入。
 - 页面 CSP：`default-src 'self'`；图片允许 `https:` 和 `data:`；样式允许 `'unsafe-inline'`；脚本只允许 `'self'`；连接允许 `ws:` / `wss:`、`https://sponsor.kre3.net` 和 `https://raw.githubusercontent.com`（总览页读取赞助名单）；字体允许 `'self'` 和 `data:`。
-- `GET /overlay/avatar?url=...` 是弹幕层专用的同源头像代理：只接受 HTTPS、443 端口、公共主机名和 `image/*`，单张上限 2 MiB，响应缓存一天。服务端另有最多 256 条、32 MiB、24 小时过期的 LRU 内存缓存，相同 URL 在缓存有效期内不会重复请求平台；条目或字节数超限时淘汰最久未使用的一条。OBS 等自带 `img-src` 白名单的浏览器只允许同源和 `data:` 图片，直接加载平台 CDN 会被拦截，所以弹幕层不直接使用外部头像地址。
+- `GET /overlay/avatar?url=...` 是弹幕层专用的同源头像代理：只接受 HTTPS、443 端口、公共主机名和 `image/*`，单张上限 2 MiB，响应缓存一天。服务端另有最多 256 条、32 MiB、24 小时过期的 LRU 内存缓存，相同 URL 在缓存有效期内不会重复请求平台；条目或字节数超限时淘汰最久未使用的一条。同时向外部平台发起的头像获取受 `server.avatar_concurrency` 限制（默认 8，取值 1–64）：命中缓存不占名额，超出并发的请求等待已有获取释放名额，等待期间请求取消就直接结束。该值只在启动时读取，修改后需要重启。OBS 等自带 `img-src` 白名单的浏览器只允许同源和 `data:` 图片，直接加载平台 CDN 会被拦截，所以弹幕层不直接使用外部头像地址。
 - 默认只监听回环地址。改为 `0.0.0.0` 或 `::` 后没有认证；HTTPS 只保护传输，不改变访问控制。
 
 ## WebSocket
@@ -98,6 +98,7 @@
 - 如果请求带 `Origin`，必须与 `Host` 同源；没有 `Origin` 时放行。
 - 没有令牌或登录要求；访问控制仅依赖监听地址和网络边界。
 - 读上限 1 KiB；客户端只发送心跳，服务端忽略其他内容。
+- 已连接的弹幕层客户端数达到 `consumers.web.ws_client_limit`（默认 32，取值 1–1024）时，新握手在升级前返回 503；客户端断开后名额释放。该值只在启动时读取，修改后需要重启。
 - 服务端每 25 秒发 WebSocket ping；70 秒没有 pong、心跳或数据则关闭连接。
 - 弹幕层每 20 秒发一次心跳；10 秒内没有收到任何帧就关闭连接并立即重连，重连后按快照刷新。
 - 每个连接有 64 条待发送队列。队列满时直接断开该客户端，不能拖慢中间层或其他客户端。

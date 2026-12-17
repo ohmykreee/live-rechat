@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -334,12 +335,7 @@ func (c *Consumer) replaceDevices(clientID string, devices []deviceInfo) {
 			delete(c.devices, key)
 		}
 	}
-	for _, device := range devices {
-		if device.SlotID == "" {
-			continue
-		}
-		c.devices[deviceKey(clientID, device.SlotID)] = deviceRecord{clientID: clientID, info: device}
-	}
+	c.addDevicesLocked(clientID, devices)
 	c.deviceRevision.Add(1)
 }
 
@@ -349,13 +345,33 @@ func (c *Consumer) patchDevices(clientID string, added []deviceInfo, removed []s
 	for _, slot := range removed {
 		delete(c.devices, deviceKey(clientID, slot))
 	}
-	for _, device := range added {
+	c.addDevicesLocked(clientID, added)
+	c.deviceRevision.Add(1)
+}
+
+// addDevicesLocked stores a device report while keeping each app connection
+// within its device quota. Existing slots can always be updated; new entries
+// beyond the quota are ignored. The caller must hold c.mu.
+func (c *Consumer) addDevicesLocked(clientID string, devices []deviceInfo) {
+	count := 0
+	for _, record := range c.devices {
+		if record.clientID == clientID {
+			count++
+		}
+	}
+	for _, device := range devices {
 		if device.SlotID == "" {
 			continue
 		}
-		c.devices[deviceKey(clientID, device.SlotID)] = deviceRecord{clientID: clientID, info: device}
+		key := deviceKey(clientID, device.SlotID)
+		if _, exists := c.devices[key]; !exists {
+			if count >= clientDeviceHardLimit {
+				continue
+			}
+			count++
+		}
+		c.devices[key] = deviceRecord{clientID: clientID, info: limitDeviceInfo(device)}
 	}
-	c.deviceRevision.Add(1)
 }
 
 func (c *Consumer) patchSlots(clientID string, patches []slotPatch) {
@@ -378,14 +394,50 @@ func mergeValues(base, patch map[string]any) map[string]any {
 	if len(patch) == 0 {
 		return base
 	}
-	merged := make(map[string]any, len(base)+len(patch))
+	capacity := len(base) + len(patch)
+	if capacity > deviceStateKeyHardLimit {
+		capacity = deviceStateKeyHardLimit
+	}
+	merged := make(map[string]any, capacity)
 	for key, value := range base {
 		merged[key] = value
 	}
 	for key, value := range patch {
+		if _, exists := merged[key]; !exists && len(merged) >= deviceStateKeyHardLimit {
+			continue
+		}
 		merged[key] = value
 	}
+	if len(merged) > deviceStateKeyHardLimit {
+		merged = limitDeviceMap(merged)
+	}
 	return merged
+}
+
+// deviceStateKeyHardLimit bounds the props and slotState maps retained per
+// device. Patches may still update known keys but cannot grow a map past it.
+const deviceStateKeyHardLimit = 128
+
+func limitDeviceInfo(info deviceInfo) deviceInfo {
+	info.Props = limitDeviceMap(info.Props)
+	info.SlotState = limitDeviceMap(info.SlotState)
+	return info
+}
+
+func limitDeviceMap(values map[string]any) map[string]any {
+	if len(values) <= deviceStateKeyHardLimit {
+		return values
+	}
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	limited := make(map[string]any, deviceStateKeyHardLimit)
+	for _, key := range keys[:deviceStateKeyHardLimit] {
+		limited[key] = values[key]
+	}
+	return limited
 }
 
 func mustMarshal(value any) []byte {

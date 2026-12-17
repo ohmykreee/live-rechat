@@ -335,6 +335,16 @@ func TestUpdateConfigClassifiesRestartRequirements(t *testing.T) {
 			want:  []string{"middleware.persist_queue"},
 		},
 		{
+			name:  "avatar concurrency",
+			apply: func(c *config.Config) { c.Server.AvatarConcurrency = 1 },
+			want:  []string{"server.avatar_concurrency"},
+		},
+		{
+			name:  "overlay websocket clients",
+			apply: func(c *config.Config) { c.Consumers.Web.WSClientLimit = 1 },
+			want:  []string{"consumers.web.ws_client_limit"},
+		},
+		{
 			name: "hot settings",
 			apply: func(c *config.Config) {
 				c.App.Language = "ja"

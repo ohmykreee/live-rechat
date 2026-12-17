@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net"
@@ -8,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -25,9 +27,53 @@ const (
 type avatarProxy struct {
 	client *http.Client
 	cache  *avatarCache
+	limit  int
+	slots  avatarLimiter
 }
 
-func newAvatarProxy() *avatarProxy {
+// avatarLimiter is a counting semaphore whose waiters give up with the request
+// context.
+type avatarLimiter struct {
+	mu      sync.Mutex
+	active  int
+	changed chan struct{}
+}
+
+func (l *avatarLimiter) acquire(ctx context.Context, limit int) error {
+	for {
+		l.mu.Lock()
+		if l.active < limit {
+			l.active++
+			l.mu.Unlock()
+			return nil
+		}
+		if l.changed == nil {
+			l.changed = make(chan struct{})
+		}
+		changed := l.changed
+		l.mu.Unlock()
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+func (l *avatarLimiter) release() {
+	l.mu.Lock()
+	l.active--
+	if l.changed != nil {
+		close(l.changed)
+		l.changed = nil
+	}
+	l.mu.Unlock()
+}
+
+func newAvatarProxy(limit int) *avatarProxy {
+	if limit < 1 {
+		limit = 1
+	}
 	dialer := &net.Dialer{
 		Timeout:   5 * time.Second,
 		KeepAlive: 30 * time.Second,
@@ -55,6 +101,7 @@ func newAvatarProxy() *avatarProxy {
 			},
 		},
 		cache: newAvatarCache(avatarCacheMaxEntries, avatarCacheMaxBytes),
+		limit: limit,
 	}
 }
 
@@ -79,6 +126,11 @@ func (s *Server) handleAvatar(w http.ResponseWriter, r *http.Request) {
 	// localhost referrer even when the requested image is public.
 	req.Header.Set("User-Agent", avatarUserAgent)
 	req.Header.Set("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+
+	if err := s.avatars.slots.acquire(r.Context(), s.avatars.limit); err != nil {
+		return
+	}
+	defer s.avatars.slots.release()
 
 	resp, err := s.avatars.client.Do(req)
 	if err != nil {

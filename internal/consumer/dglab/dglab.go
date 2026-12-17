@@ -40,6 +40,16 @@ const (
 	probeTimeout   = 900 * time.Millisecond
 	writeTimeout   = 10 * time.Second
 
+	// Hard limits mirror the presence tracker: they are internal and far above
+	// a normal local DG-LAB setup. The official app brings at most four devices
+	// per connection; this device quota leaves room for well-behaved
+	// non-standard clients without letting a malicious one exhaust resources.
+	// Excess app connections are rejected and excess device entries are ignored
+	// so malformed or repeated reports cannot grow retained state without
+	// bound.
+	clientHardLimit       = 64
+	clientDeviceHardLimit = 16
+
 	opAppendPulse      = 0
 	opSetTempIntensity = 4
 	// opPriorityNormal is the app's default priority for queued tasks.
@@ -190,6 +200,13 @@ func (c *Consumer) ServeWS(w http.ResponseWriter, r *http.Request) {
 	tid := r.URL.Query().Get("tid")
 	if subtle.ConstantTimeCompare([]byte(tid), []byte(c.targetID)) != 1 {
 		http.Error(w, "controller_not_found", http.StatusNotFound)
+		return
+	}
+	c.mu.RLock()
+	atLimit := len(c.clients) >= clientHardLimit
+	c.mu.RUnlock()
+	if atLimit {
+		http.Error(w, "dglab app connection limit reached, close an unused app connection and retry", http.StatusServiceUnavailable)
 		return
 	}
 	upgrader := websocket.Upgrader{
@@ -560,7 +577,7 @@ func intValue(value any) int {
 
 func (c *Consumer) addClient(client *appClient) bool {
 	c.mu.Lock()
-	if !c.enabled {
+	if !c.enabled || len(c.clients) >= clientHardLimit {
 		c.mu.Unlock()
 		return false
 	}

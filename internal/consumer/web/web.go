@@ -35,13 +35,14 @@ type Consumer struct {
 	presence       *PresenceTracker
 	// Client registration and shutdown share mu: stopped closes the gate for
 	// new clients, so Stop can wait for clientWG without racing an Add.
-	clients  map[*client]struct{}
-	clientWG sync.WaitGroup
-	stopped  bool
-	accepted uint64
-	stop     chan struct{}
-	stopOnce sync.Once
-	wg       sync.WaitGroup
+	clients     map[*client]struct{}
+	clientLimit int
+	clientWG    sync.WaitGroup
+	stopped     bool
+	accepted    uint64
+	stop        chan struct{}
+	stopOnce    sync.Once
+	wg          sync.WaitGroup
 }
 
 type client struct {
@@ -57,6 +58,7 @@ const (
 	clientReadTimeout  = 70 * time.Second
 	clientWriteTimeout = 10 * time.Second
 	presenceExpireTick = 15 * time.Second
+	defaultClientLimit = 32
 )
 
 // pongPayload answers one overlay heartbeat. It is never modified.
@@ -97,6 +99,11 @@ func New(cfg config.WebConfig, logger *slog.Logger) *Consumer {
 	if logger == nil {
 		logger = slog.Default()
 	}
+	if cfg.WSClientLimit < 1 {
+		// Loaded configs always pass validation; keep direct callers bounded
+		// at the config default.
+		cfg.WSClientLimit = defaultClientLimit
+	}
 	consumer := &Consumer{
 		cfg:            cfg,
 		logger:         logger,
@@ -106,6 +113,7 @@ func New(cfg config.WebConfig, logger *slog.Logger) *Consumer {
 		highlightOn:    cfg.Highlight.Enabled && highlightActive(cfg.Highlight.Rules),
 		presence:       NewPresenceTracker(time.Duration(cfg.PresentTTLSeconds)*time.Second, cfg.PresentLimit),
 		clients:        map[*client]struct{}{},
+		clientLimit:    cfg.WSClientLimit,
 		stop:           make(chan struct{}),
 	}
 	consumer.wg.Add(1)
@@ -279,6 +287,8 @@ func (c *Consumer) Apply(cfg config.WebConfig) {
 		previous.Highlight.Enabled != cfg.Highlight.Enabled ||
 		!reflect.DeepEqual(previous.Highlight.Rules, cfg.Highlight.Rules)
 	c.cfg = cfg
+	// clientLimit is intentionally not changed here: ws_client_limit only takes
+	// effect on the next start, as the saved config tells the user.
 	c.presence.Configure(time.Duration(cfg.PresentTTLSeconds)*time.Second, cfg.PresentLimit)
 	c.highlightOn = cfg.Highlight.Enabled && highlightActive(cfg.Highlight.Rules)
 	c.highlightRules = compileHighlightRules(cfg.Highlight.Rules)
@@ -336,9 +346,14 @@ func (c *Consumer) Status() Status {
 func (c *Consumer) ServeWS(w http.ResponseWriter, r *http.Request) {
 	c.mu.RLock()
 	stopped := c.stopped
+	limitReached := len(c.clients) >= c.clientLimit
 	c.mu.RUnlock()
 	if stopped {
 		http.Error(w, "overlay websocket is unavailable: consumer stopped", http.StatusServiceUnavailable)
+		return
+	}
+	if limitReached {
+		http.Error(w, "overlay websocket client limit reached, close an unused overlay or raise consumers.web.ws_client_limit and restart", http.StatusServiceUnavailable)
 		return
 	}
 	upgrader := websocket.Upgrader{
@@ -363,10 +378,11 @@ func (c *Consumer) ServeWS(w http.ResponseWriter, r *http.Request) {
 	conn.SetReadLimit(1024)
 	client := &client{conn: conn, send: make(chan []byte, 64)}
 	c.mu.Lock()
-	if c.stopped {
-		// Stop may have started while the handshake was in flight. Registration
-		// shares this lock with the stopped flag, so either this client is
-		// closed by Stop or it is rejected here and never becomes reachable.
+	if c.stopped || len(c.clients) >= c.clientLimit {
+		// Stop may have started, or another handshake may have taken the last
+		// client slot, while this handshake was in flight. Registration shares
+		// this lock with both checks, so this client is rejected here and never
+		// becomes reachable.
 		c.mu.Unlock()
 		_ = conn.Close()
 		return

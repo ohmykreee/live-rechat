@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"log/slog"
 	"net"
@@ -9,7 +10,10 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 type avatarTransport func(*http.Request) (*http.Response, error)
@@ -24,12 +28,21 @@ func avatarTestServer(transport avatarTransport) *Server {
 		logger: logger,
 		avatars: &avatarProxy{client: &http.Client{
 			Transport: transport,
-		}, cache: newAvatarCache(avatarCacheMaxEntries, avatarCacheMaxBytes)},
+		}, cache: newAvatarCache(avatarCacheMaxEntries, avatarCacheMaxBytes), limit: 8},
 	}
 }
 
 func avatarRequest(raw string) *http.Request {
 	return httptest.NewRequest(http.MethodGet, "/overlay/avatar?url="+url.QueryEscape(raw), nil)
+}
+
+func avatarImageResponse(body []byte) *http.Response {
+	return &http.Response{
+		StatusCode:    http.StatusOK,
+		Header:        http.Header{"Content-Type": []string{"image/jpeg"}},
+		Body:          io.NopCloser(bytes.NewReader(body)),
+		ContentLength: int64(len(body)),
+	}
 }
 
 func TestAvatarProxyServesImage(t *testing.T) {
@@ -132,6 +145,130 @@ func TestAvatarProxyRejectsNonImageAndOversize(t *testing.T) {
 				t.Fatalf("status = %d, want 502", recorder.Code)
 			}
 		})
+	}
+}
+
+func TestAvatarProxyLimitsConcurrentFetches(t *testing.T) {
+	firstStarted := make(chan struct{})
+	secondStarted := make(chan struct{})
+	allowFirst := make(chan struct{})
+	var releaseOnce sync.Once
+	releaseFirst := func() { releaseOnce.Do(func() { close(allowFirst) }) }
+	defer releaseFirst()
+	var active atomic.Int32
+	s := avatarTestServer(func(req *http.Request) (*http.Response, error) {
+		active.Add(1)
+		defer active.Add(-1)
+		if strings.Contains(req.URL.Path, "first") {
+			close(firstStarted)
+			<-allowFirst
+		} else {
+			close(secondStarted)
+		}
+		return avatarImageResponse([]byte("jpeg-data")), nil
+	})
+	s.avatars.limit = 1
+
+	firstDone := make(chan int, 1)
+	go func() {
+		recorder := httptest.NewRecorder()
+		s.handleAvatar(recorder, avatarRequest("https://i0.hdslb.com/bfs/face/first.jpg"))
+		firstDone <- recorder.Code
+	}()
+	select {
+	case <-firstStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("first avatar fetch did not start")
+	}
+
+	secondDone := make(chan int, 1)
+	go func() {
+		recorder := httptest.NewRecorder()
+		s.handleAvatar(recorder, avatarRequest("https://i0.hdslb.com/bfs/face/second.jpg"))
+		secondDone <- recorder.Code
+	}()
+	select {
+	case <-secondStarted:
+		t.Fatal("second avatar fetch started while the only slot was busy")
+	case code := <-secondDone:
+		t.Fatalf("second avatar request finished with status %d while it should wait", code)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if got := active.Load(); got != 1 {
+		t.Fatalf("active avatar fetches = %d, want 1", got)
+	}
+
+	releaseFirst()
+	select {
+	case code := <-firstDone:
+		if code != http.StatusOK {
+			t.Fatalf("first avatar status = %d, want 200", code)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("first avatar request did not finish")
+	}
+	select {
+	case <-secondStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("second avatar fetch did not start after the first released its slot")
+	}
+	select {
+	case code := <-secondDone:
+		if code != http.StatusOK {
+			t.Fatalf("second avatar status = %d, want 200", code)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("second avatar request did not finish")
+	}
+}
+
+func TestAvatarProxyWaitHonorsRequestContext(t *testing.T) {
+	firstStarted := make(chan struct{})
+	unblock := make(chan struct{})
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(unblock) }) }
+	defer release()
+	var calls atomic.Int32
+	s := avatarTestServer(func(*http.Request) (*http.Response, error) {
+		calls.Add(1)
+		close(firstStarted)
+		<-unblock
+		return avatarImageResponse([]byte("jpeg-data")), nil
+	})
+	s.avatars.limit = 1
+	firstDone := make(chan struct{})
+	go func() {
+		recorder := httptest.NewRecorder()
+		s.handleAvatar(recorder, avatarRequest("https://i0.hdslb.com/bfs/face/first.jpg"))
+		close(firstDone)
+	}()
+	select {
+	case <-firstStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("first avatar fetch did not start")
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	waiterDone := make(chan struct{})
+	go func() {
+		recorder := httptest.NewRecorder()
+		s.handleAvatar(recorder, avatarRequest("https://i0.hdslb.com/bfs/face/waiting.jpg").WithContext(ctx))
+		close(waiterDone)
+	}()
+	cancel()
+	select {
+	case <-waiterDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("canceled avatar request stayed queued")
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("canceled avatar request reached upstream: calls = %d", got)
+	}
+	release()
+	select {
+	case <-firstDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("first avatar request did not finish")
 	}
 }
 

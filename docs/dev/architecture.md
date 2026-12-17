@@ -128,7 +128,7 @@ source.Manager
 6. 收到 Ctrl+C / SIGTERM 后先关闭 HTTP，再停止输入层、引擎与消费层，最后关闭数据库。
 7. Windows 上点击“修复连接设置”时才会启动一个提权助手；助手持有 WFP 动态会话并等待主进程退出。主进程结束时助手关闭会话，动态子层和过滤器由 Windows 自动删除。
 
-`App.UpdateConfig` 校验并写入 TOML，然后应用不需要重启的部分。返回的 `restart_required` 包含监听地址、端口、HTTPS / 证书、可信反向代理和日志输出相关字段。其余配置立即应用：输入层按新指纹重启，消费层热更新，日志级别立即生效。
+`App.UpdateConfig` 校验并写入 TOML，然后应用不需要重启的部分。返回的 `restart_required` 包含监听地址、端口、HTTPS / 证书、可信反向代理、日志输出相关字段，以及仅配置文件可改的 `server.avatar_concurrency` 和 `consumers.web.ws_client_limit`。其余配置立即应用：输入层按新指纹重启，消费层热更新，日志级别立即生效。
 
 ## 配置与路径
 
@@ -143,6 +143,7 @@ source.Manager
 - 后端语言文案全部放在 `internal/i18n/i18n.go`，以扁平 key 组织；新增文案时四种语言一起补齐，缺少 key 由测试发现。
 - 配置文件出现程序不认识的配置项时启动失败并列出键名，不静默忽略；读取不会改写用户文件。
 - `config.Config` 是配置、API 和 TOML 的唯一结构，JSON 标签与 TOML 标签同时维护；前端类型在 `web/src/lib/types.ts`。不要为接口另建结构。
+- `server.avatar_concurrency`（默认 8，取值 1–64）和 `consumers.web.ws_client_limit`（默认 32，取值 1–1024）是仅配置文件的资源上限：控制台没有输入项，也没有环境变量或启动参数；修改后需要重启，保存设置时前端会原样保留并写回这两个值。头像并发获取和弹幕层 WebSocket 的行为见 [`api.md`](api.md)，郊狼的内部硬上限见 [`dglab.md`](dglab.md)。
 - HTTPS 证书与私钥默认以 PEM 原文保存在 `server.tls_cert_pem` / `server.tls_key_pem`，由设置页导入。启动参数 `--tls-cert` / `--tls-key` 或环境变量 `LIVE_RECHAT_TLS_CERT` / `LIVE_RECHAT_TLS_KEY` 可以改为读取证书文件；对应的 `ServerConfig.TLSCertFile` / `TLSKeyFile` 只存在于运行时（TOML 标签为 `-`），文件优先于内嵌 PEM，且路径不会被写入 `config.toml`。`Config.TLSMaterial` 统一返回最终证书内容，启动时校验配对；诊断接口使用 `Config.Redacted` 隐藏证书、登录信息、代理令牌、YouTube API 密钥、Twitch 令牌和 Webhook 地址。
 - `server.trusted_proxies` 是逗号分隔的 IP / CIDR 列表，只决定是否从转发头解析访客地址；该地址只用于访问日志，不参与访问控制。直接连接地址不在列表中时忽略所有转发头。修改该字段需要重启，HTTP 服务在监听时构建解析器。
 - 配置校验错误要能告诉用户改什么；修改字段时必须同步 `config.example.toml`、前端类型、文档和测试。

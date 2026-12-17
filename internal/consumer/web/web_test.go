@@ -679,6 +679,69 @@ func TestOverlayWebSocketRejectsForeignOrigin(t *testing.T) {
 	}
 }
 
+func TestOverlayWebSocketClientLimit(t *testing.T) {
+	consumer := New(config.WebConfig{Enabled: true, WSClientLimit: 1}, testLogger())
+	t.Cleanup(consumer.Stop)
+	server := httptest.NewServer(http.HandlerFunc(consumer.ServeWS))
+	defer server.Close()
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http")
+
+	first, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err != nil {
+		t.Fatalf("dial first overlay websocket: %v", err)
+	}
+	defer first.Close()
+	_ = first.SetReadDeadline(time.Now().Add(3 * time.Second))
+	var snapshot Snapshot
+	if err := first.ReadJSON(&snapshot); err != nil || snapshot.Type != "snapshot" {
+		t.Fatalf("first overlay snapshot: %+v, %v", snapshot, err)
+	}
+
+	rejected, response, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err == nil {
+		_ = rejected.Close()
+		t.Fatal("a second overlay connection must be rejected at the client limit")
+	}
+	if response == nil || response.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("rejected overlay response = %#v, want 503", response)
+	}
+	_ = response.Body.Close()
+	if got := consumer.Status().Clients; got != 1 {
+		t.Fatalf("connected overlay clients = %d, want 1", got)
+	}
+
+	consumer.Apply(config.WebConfig{Enabled: true, WSClientLimit: 2})
+	stillLimited, response, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err == nil {
+		_ = stillLimited.Close()
+		t.Fatal("changing ws_client_limit must not take effect before restart")
+	}
+	if response == nil || response.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("response after live config apply = %#v, want 503", response)
+	}
+	_ = response.Body.Close()
+
+	if err := first.Close(); err != nil {
+		t.Fatalf("close first overlay websocket: %v", err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for consumer.Status().Clients != 0 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := consumer.Status().Clients; got != 0 {
+		t.Fatalf("connected overlay clients after close = %d, want 0", got)
+	}
+	replacement, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err != nil {
+		t.Fatalf("dial overlay after a slot was freed: %v", err)
+	}
+	defer replacement.Close()
+	_ = replacement.SetReadDeadline(time.Now().Add(3 * time.Second))
+	if err := replacement.ReadJSON(&snapshot); err != nil || snapshot.Type != "snapshot" {
+		t.Fatalf("replacement overlay snapshot: %+v, %v", snapshot, err)
+	}
+}
+
 func TestStopClosesActiveOverlayWebSockets(t *testing.T) {
 	const clientCount = 2
 	consumer := New(config.WebConfig{Enabled: true}, testLogger())

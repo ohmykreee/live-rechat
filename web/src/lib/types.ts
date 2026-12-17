@@ -24,6 +24,9 @@ export interface AppConfig {
     tls_cert_file: string;
     tls_key_file: string;
     trusted_proxies: string;
+    // Avatar concurrency and the overlay WebSocket client limit are edited in
+    // config.toml only and need a restart; the console just round-trips them.
+    avatar_concurrency: number;
   };
   storage: { data_dir: string; database_path: string };
   sources: {
@@ -84,6 +87,7 @@ export interface AppConfig {
       enabled: boolean;
       theme: ThemePreference;
       max_messages: number;
+      ws_client_limit: number;
       show_present: boolean;
       present_ttl_seconds: number;
       present_limit: number;

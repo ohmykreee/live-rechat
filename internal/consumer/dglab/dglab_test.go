@@ -3,6 +3,7 @@ package dglab
 import (
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -123,6 +124,18 @@ func waitForDevices(t *testing.T, consumer *Consumer) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	t.Fatal("device snapshot was not stored")
+}
+
+func countDevicesForClient(consumer *Consumer, clientID string) int {
+	consumer.mu.RLock()
+	defer consumer.mu.RUnlock()
+	count := 0
+	for _, record := range consumer.devices {
+		if record.clientID == clientID {
+			count++
+		}
+	}
+	return count
 }
 
 func collectOperations(t *testing.T, conn *websocket.Conn, count int) []deviceOp {
@@ -829,5 +842,153 @@ func TestQueueClearedDropsPendingOperationsButKeepsProtocolFrames(t *testing.T) 
 	}
 	if len(kept) != 2 || kept[0] != "hello" || kept[1] != "new-op" {
 		t.Fatalf("unexpected frames after clear: %v", kept)
+	}
+}
+
+func TestClientHardLimitRejectsExtraApps(t *testing.T) {
+	consumer := New(testConfig(), testLogger())
+	t.Cleanup(func() {
+		consumer.mu.Lock()
+		consumer.clients = map[string]*appClient{}
+		consumer.mu.Unlock()
+		consumer.Stop()
+	})
+	for i := 0; i < clientHardLimit; i++ {
+		if !consumer.addClient(&appClient{id: fmt.Sprintf("app-%02d", i)}) {
+			t.Fatalf("addClient rejected client %d before the hard limit", i)
+		}
+	}
+	if consumer.addClient(&appClient{id: "app-overflow"}) {
+		t.Fatal("addClient accepted a client beyond the hard limit")
+	}
+	if got := consumer.Snapshot().Paired; got != clientHardLimit {
+		t.Fatalf("paired apps = %d, want hard limit %d", got, clientHardLimit)
+	}
+	recorder := httptest.NewRecorder()
+	consumer.ServeWS(recorder, httptest.NewRequest(http.MethodGet, "/dglab?tid="+consumer.TargetID(), nil))
+	if recorder.Code != http.StatusServiceUnavailable {
+		t.Fatalf("ServeWS status at the client hard limit = %d, want 503", recorder.Code)
+	}
+}
+
+func TestClientDeviceHardLimit(t *testing.T) {
+	consumer := New(testConfig(), testLogger())
+	defer consumer.Stop()
+	devices := make([]deviceInfo, clientDeviceHardLimit+8)
+	for i := range devices {
+		devices[i] = deviceInfo{
+			SlotID: fmt.Sprintf("slot-%03d", i), Name: "Device", Type: "COYOTE_030",
+			Props: map[string]any{"intensityA": 1}, SlotState: map[string]any{"hasDevice": true},
+		}
+	}
+	consumer.replaceDevices("app-1", devices)
+	if got := countDevicesForClient(consumer, "app-1"); got != clientDeviceHardLimit {
+		t.Fatalf("stored devices = %d, want hard limit %d", got, clientDeviceHardLimit)
+	}
+	consumer.mu.RLock()
+	_, truncated := consumer.devices[deviceKey("app-1", fmt.Sprintf("slot-%03d", clientDeviceHardLimit))]
+	consumer.mu.RUnlock()
+	if truncated {
+		t.Fatal("a device beyond the per-client hard limit was stored")
+	}
+
+	consumer.patchSlots("app-1", []slotPatch{{SlotID: "slot-000", Props: map[string]any{"intensityA": 77}}})
+	consumer.mu.RLock()
+	record := consumer.devices[deviceKey("app-1", "slot-000")]
+	consumer.mu.RUnlock()
+	if got := intValue(record.info.Props["intensityA"]); got != 77 {
+		t.Fatalf("existing device update was dropped at the hard limit: intensity = %d", got)
+	}
+
+	consumer.patchDevices("app-1", []deviceInfo{
+		devices[0],
+		{SlotID: "slot-extra", Name: "Extra", Type: "COYOTE_030", SlotState: map[string]any{"hasDevice": true}},
+	}, nil)
+	if got := countDevicesForClient(consumer, "app-1"); got != clientDeviceHardLimit {
+		t.Fatalf("patchDevices changed the device count beyond the hard limit: %d", got)
+	}
+	consumer.mu.RLock()
+	_, extraStored := consumer.devices[deviceKey("app-1", "slot-extra")]
+	consumer.mu.RUnlock()
+	if extraStored {
+		t.Fatal("patchDevices stored a device beyond the per-client hard limit")
+	}
+
+	consumer.replaceDevices("app-2", devices[:2])
+	if got := countDevicesForClient(consumer, "app-2"); got != 2 {
+		t.Fatalf("second app stored %d devices, want 2", got)
+	}
+	consumer.patchDevices("app-1", nil, []string{"slot-000"})
+	consumer.patchDevices("app-1", []deviceInfo{{SlotID: "slot-new", Name: "New", Type: "COYOTE_030", SlotState: map[string]any{"hasDevice": true}}}, nil)
+	if got := countDevicesForClient(consumer, "app-1"); got != clientDeviceHardLimit {
+		t.Fatalf("device count after removal and add = %d, want %d", got, clientDeviceHardLimit)
+	}
+	consumer.mu.RLock()
+	_, added := consumer.devices[deviceKey("app-1", "slot-new")]
+	consumer.mu.RUnlock()
+	if !added {
+		t.Fatal("a device slot freed by removal was not reusable")
+	}
+}
+
+func TestDeviceStateMapsRespectHardLimit(t *testing.T) {
+	consumer := New(testConfig(), testLogger())
+	defer consumer.Stop()
+	consumer.replaceDevices("app-1", []deviceInfo{{
+		SlotID: "slot-1", Name: "Device", Type: "COYOTE_030",
+		Props: map[string]any{}, SlotState: map[string]any{"hasDevice": true},
+	}})
+	props := make(map[string]any, deviceStateKeyHardLimit+16)
+	states := make(map[string]any, deviceStateKeyHardLimit+16)
+	for i := 0; i < deviceStateKeyHardLimit+16; i++ {
+		props[fmt.Sprintf("prop-%03d", i)] = i
+		states[fmt.Sprintf("state-%03d", i)] = i
+	}
+	consumer.patchSlots("app-1", []slotPatch{{SlotID: "slot-1", Props: props, SlotState: states}})
+
+	consumer.mu.RLock()
+	record := consumer.devices[deviceKey("app-1", "slot-1")]
+	propCount, stateCount := len(record.info.Props), len(record.info.SlotState)
+	_, connected := record.info.SlotState["hasDevice"]
+	var existingKey string
+	for key := range record.info.Props {
+		existingKey = key
+		break
+	}
+	consumer.mu.RUnlock()
+	if propCount != deviceStateKeyHardLimit || stateCount != deviceStateKeyHardLimit {
+		t.Fatalf("device state map sizes = %d props, %d slot states, want hard limit %d", propCount, stateCount, deviceStateKeyHardLimit)
+	}
+	if !connected {
+		t.Fatal("slot state existing before the limit was lost while capping patches")
+	}
+
+	consumer.patchSlots("app-1", []slotPatch{{
+		SlotID: "slot-1",
+		Props:  map[string]any{existingKey: "updated", "prop-overflow": true},
+	}})
+	consumer.mu.RLock()
+	record = consumer.devices[deviceKey("app-1", "slot-1")]
+	updated := record.info.Props[existingKey]
+	propCount = len(record.info.Props)
+	_, overflow := record.info.Props["prop-overflow"]
+	consumer.mu.RUnlock()
+	if updated != "updated" || propCount != deviceStateKeyHardLimit || overflow {
+		t.Fatalf("patch at the state hard limit: updated=%v, size=%d, overflow=%v", updated, propCount, overflow)
+	}
+
+	big := make(map[string]any, deviceStateKeyHardLimit+10)
+	for i := 0; i < deviceStateKeyHardLimit+10; i++ {
+		big[fmt.Sprintf("snap-%03d", i)] = i
+	}
+	consumer.replaceDevices("app-3", []deviceInfo{{
+		SlotID: "slot-3", Name: "Device", Type: "COYOTE_030",
+		Props: big, SlotState: map[string]any{"hasDevice": true},
+	}})
+	consumer.mu.RLock()
+	snapshotProps := len(consumer.devices[deviceKey("app-3", "slot-3")].info.Props)
+	consumer.mu.RUnlock()
+	if snapshotProps != deviceStateKeyHardLimit {
+		t.Fatalf("snapshot props = %d, want hard limit %d", snapshotProps, deviceStateKeyHardLimit)
 	}
 }

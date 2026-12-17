@@ -38,6 +38,12 @@ func TestDefaultConfigIsValid(t *testing.T) {
 	if len(cfg.Consumers.DGLab.CustomWaveforms) != DGLabCustomWaveformCount {
 		t.Fatalf("dglab custom waveform slots not normalized: %+v", cfg.Consumers.DGLab.CustomWaveforms)
 	}
+	if cfg.Server.AvatarConcurrency != avatarConcurrencyDefault {
+		t.Fatalf("unexpected default avatar concurrency %d", cfg.Server.AvatarConcurrency)
+	}
+	if cfg.Consumers.Web.WSClientLimit != wsClientLimitDefault {
+		t.Fatalf("unexpected default overlay websocket client limit %d", cfg.Consumers.Web.WSClientLimit)
+	}
 }
 
 func TestKuaishouCompanionConfig(t *testing.T) {
@@ -180,6 +186,12 @@ func TestValidation(t *testing.T) {
 		}, "max_messages must not exceed history_size"},
 		{"present ttl too large", func(c *Config) { c.Consumers.Web.PresentTTLSeconds = presenceTTLSecondsMax + 1 }, "present_ttl_seconds"},
 		{"present limit too large", func(c *Config) { c.Consumers.Web.PresentLimit = presentLimitMax + 1 }, "present_limit"},
+		{"avatar concurrency zero", func(c *Config) { c.Server.AvatarConcurrency = 0 }, "avatar_concurrency must be between 1 and"},
+		{"avatar concurrency negative", func(c *Config) { c.Server.AvatarConcurrency = -1 }, "avatar_concurrency must be between 1 and"},
+		{"avatar concurrency too large", func(c *Config) { c.Server.AvatarConcurrency = avatarConcurrencyMax + 1 }, "avatar_concurrency"},
+		{"ws client limit zero", func(c *Config) { c.Consumers.Web.WSClientLimit = 0 }, "ws_client_limit must be between 1 and"},
+		{"ws client limit negative", func(c *Config) { c.Consumers.Web.WSClientLimit = -1 }, "ws_client_limit must be between 1 and"},
+		{"ws client limit too large", func(c *Config) { c.Consumers.Web.WSClientLimit = wsClientLimitMax + 1 }, "ws_client_limit"},
 		{"font size too large", func(c *Config) { c.Consumers.Web.FontSize = fontSizeMax + 1 }, "font_size"},
 		{"filter platform", func(c *Config) { c.Consumers.Web.Filters["douyu"] = map[string]bool{"message": true} }, "unknown platform"},
 		{"filter kind", func(c *Config) { c.Consumers.Web.Filters["bilibili"]["reaction"] = true }, "unknown message kind"},
@@ -221,6 +233,8 @@ func TestNumericSettingBoundsAreAccepted(t *testing.T) {
 	cfg.Consumers.Web.MaxMessages = maxMessagesMax
 	cfg.Consumers.Web.PresentTTLSeconds = presenceTTLSecondsMax
 	cfg.Consumers.Web.PresentLimit = presentLimitMax
+	cfg.Server.AvatarConcurrency = avatarConcurrencyMax
+	cfg.Consumers.Web.WSClientLimit = wsClientLimitMax
 	cfg.Consumers.Web.FontSize = fontSizeMax
 	cfg.Consumers.Web.Highlight.History = webHighlightHistoryMax
 	cfg.Consumers.OSC.Rules = []OSCRule{{ID: "x", Name: "x", Param: "Gift", ValueType: "bool", Value: "true", ResetAfterMS: oscResetAfterMSMax}}
@@ -245,6 +259,12 @@ func TestNumericSettingBoundsAreAccepted(t *testing.T) {
 	}
 	if time.Duration(cfg.Sources.Demo.IntervalSeconds)*time.Second <= 0 {
 		t.Fatal("demo interval overflows time.Duration at its upper bound")
+	}
+	minimum := Default()
+	minimum.Server.AvatarConcurrency = 1
+	minimum.Consumers.Web.WSClientLimit = 1
+	if err := minimum.Validate(); err != nil {
+		t.Fatalf("minimum limits should be accepted: %v", err)
 	}
 }
 

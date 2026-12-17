@@ -392,12 +392,18 @@ func (a *App) UpdateConfigWithSnapshot(next config.Config) (config.Config, []str
 	if next.Server.TrustedProxies != a.cfg.Server.TrustedProxies {
 		restart = append(restart, "server.trusted_proxies")
 	}
+	if next.Server.AvatarConcurrency != a.cfg.Server.AvatarConcurrency {
+		restart = append(restart, "server.avatar_concurrency")
+	}
 	if next.App.LogOutput != a.cfg.App.LogOutput || next.App.LogDir != a.cfg.App.LogDir || next.App.LogMaxMB != a.cfg.App.LogMaxMB {
 		restart = append(restart, "app.log")
 	}
 	if next.Middleware.PersistQueue != a.cfg.Middleware.PersistQueue ||
 		next.Middleware.PersistQueueFsyncMS != a.cfg.Middleware.PersistQueueFsyncMS {
 		restart = append(restart, "middleware.persist_queue")
+	}
+	if next.Consumers.Web.WSClientLimit != a.cfg.Consumers.Web.WSClientLimit {
+		restart = append(restart, "consumers.web.ws_client_limit")
 	}
 	previous := a.cfg
 	a.cfg = next

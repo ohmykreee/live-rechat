@@ -31,6 +31,18 @@ const (
 	webHighlightHistoryDefault = 5
 	webHighlightHistoryMax     = 50
 
+	// avatarConcurrencyDefault covers a few overlay tabs and browser sources.
+	// avatarConcurrencyMax still bounds the transient memory and outbound
+	// sockets of the avatar proxy for a busy local setup.
+	avatarConcurrencyDefault = 8
+	avatarConcurrencyMax     = 64
+
+	// wsClientLimitDefault covers several OBS sources, browser tabs and scene
+	// transitions. wsClientLimitMax keeps the per-connection buffers bounded
+	// without rejecting unusually large local setups.
+	wsClientLimitDefault = 32
+	wsClientLimitMax     = 1024
+
 	webhookTimeoutDefault = 5000
 	webhookTimeoutMin     = 100
 	webhookTimeoutMax     = 60000
@@ -106,6 +118,10 @@ type ServerConfig struct {
 	// TrustedProxies is a comma-separated IP/CIDR list. It only enables reading
 	// forwarded headers for access logging; it never grants or denies access.
 	TrustedProxies string `toml:"trusted_proxies" json:"trusted_proxies"`
+	// AvatarConcurrency caps concurrent outbound avatar fetches. It is read
+	// only from config.toml at startup: there is no console field, environment
+	// variable or startup flag.
+	AvatarConcurrency int `toml:"avatar_concurrency" json:"avatar_concurrency"`
 }
 
 // StorageConfig keeps the data locations exactly as written in the config file.
@@ -209,17 +225,21 @@ type ConsumersConfig struct {
 }
 
 type WebConfig struct {
-	Enabled           bool                       `toml:"enabled" json:"enabled"`
-	Theme             string                     `toml:"theme" json:"theme"` // auto | light | dark
-	MaxMessages       int                        `toml:"max_messages" json:"max_messages"`
-	ShowPresent       bool                       `toml:"show_present" json:"show_present"`
-	PresentTTLSeconds int                        `toml:"present_ttl_seconds" json:"present_ttl_seconds"`
-	PresentLimit      int                        `toml:"present_limit" json:"present_limit"`
-	FontSize          int                        `toml:"font_size" json:"font_size"`
-	Animation         bool                       `toml:"animation" json:"animation"`
-	Compact           bool                       `toml:"compact" json:"compact"`
-	Filters           map[string]map[string]bool `toml:"filters" json:"filters"`
-	Highlight         WebHighlightConfig         `toml:"highlight" json:"highlight"`
+	Enabled           bool   `toml:"enabled" json:"enabled"`
+	Theme             string `toml:"theme" json:"theme"` // auto | light | dark
+	MaxMessages       int    `toml:"max_messages" json:"max_messages"`
+	ShowPresent       bool   `toml:"show_present" json:"show_present"`
+	PresentTTLSeconds int    `toml:"present_ttl_seconds" json:"present_ttl_seconds"`
+	PresentLimit      int    `toml:"present_limit" json:"present_limit"`
+	// WSClientLimit caps connected overlay WebSocket clients. Like
+	// AvatarConcurrency it is config-file-only and requires a restart to take
+	// effect.
+	WSClientLimit int                        `toml:"ws_client_limit" json:"ws_client_limit"`
+	FontSize      int                        `toml:"font_size" json:"font_size"`
+	Animation     bool                       `toml:"animation" json:"animation"`
+	Compact       bool                       `toml:"compact" json:"compact"`
+	Filters       map[string]map[string]bool `toml:"filters" json:"filters"`
+	Highlight     WebHighlightConfig         `toml:"highlight" json:"highlight"`
 	// CSSOverride is a stylesheet extension for the overlay. An empty value
 	// disables the feature.
 	CSSOverride string `toml:"css_override" json:"css_override"`
@@ -449,8 +469,9 @@ func Default() Config {
 		SchemaVersion: 1,
 		App:           AppConfig{Theme: "auto", LogLevel: "info", LogOutput: "file", LogMaxMB: 20},
 		Server: ServerConfig{
-			Host: "127.0.0.1",
-			Port: DefaultPort,
+			Host:              "127.0.0.1",
+			Port:              DefaultPort,
+			AvatarConcurrency: avatarConcurrencyDefault,
 		},
 		Storage: StorageConfig{},
 		Sources: SourcesConfig{
@@ -488,6 +509,7 @@ func Default() Config {
 				ShowPresent:       true,
 				PresentTTLSeconds: 900,
 				PresentLimit:      50,
+				WSClientLimit:     wsClientLimitDefault,
 				FontSize:          18,
 				Animation:         true,
 				Filters:           defaultFilters(),
@@ -1202,6 +1224,9 @@ func (c Config) Validate() error {
 	if _, err := ParseIPRanges(c.Server.TrustedProxies); err != nil {
 		problems = append(problems, "invalid trusted reverse proxy address: "+err.Error())
 	}
+	if c.Server.AvatarConcurrency < 1 || c.Server.AvatarConcurrency > avatarConcurrencyMax {
+		problems = append(problems, fmt.Sprintf("avatar_concurrency must be between 1 and %d", avatarConcurrencyMax))
+	}
 	if c.Middleware.PersistQueueFsyncMS < 0 || c.Middleware.PersistQueueFsyncMS > PersistQueueFsyncMaxMS {
 		problems = append(problems, fmt.Sprintf("persist_queue_fsync_ms must be between 0 and %d", PersistQueueFsyncMaxMS))
 	}
@@ -1222,6 +1247,9 @@ func (c Config) Validate() error {
 	}
 	if c.Consumers.Web.PresentLimit < 1 || c.Consumers.Web.PresentLimit > presentLimitMax {
 		problems = append(problems, fmt.Sprintf("present_limit must be between 1 and %d", presentLimitMax))
+	}
+	if c.Consumers.Web.WSClientLimit < 1 || c.Consumers.Web.WSClientLimit > wsClientLimitMax {
+		problems = append(problems, fmt.Sprintf("ws_client_limit must be between 1 and %d", wsClientLimitMax))
 	}
 	if c.Consumers.Web.FontSize < 1 || c.Consumers.Web.FontSize > fontSizeMax {
 		problems = append(problems, fmt.Sprintf("font_size must be between 1 and %d", fontSizeMax))

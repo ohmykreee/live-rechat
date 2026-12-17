@@ -43,7 +43,7 @@ func New(application *app.App, logger *slog.Logger, assets fs.FS) *Server {
 		app:     application,
 		logger:  logger,
 		proxy:   newProxyResolver(application.Config().Server.TrustedProxies),
-		avatars: newAvatarProxy(),
+		avatars: newAvatarProxy(application.Config().Server.AvatarConcurrency),
 		assets:  assets,
 	}
 	s.handler = s.routes()

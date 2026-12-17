@@ -33,6 +33,9 @@ tls_key_pem = ""
 # 只有来自这些地址的请求会读取转发来源，并在访问日志中记录真实访客地址。
 # 多个 IP 或 IP 段用英文逗号分隔；这只影响日志，不影响访问权限。
 trusted_proxies = ""
+# 同时从外部获取头像的最大请求数（1–64）。达到上限时新请求排队等待可用位置。
+# 只能在配置文件中修改，设置页、环境变量和启动参数都没有这一项；修改后需要重启。
+avatar_concurrency = 8
 
 [storage]
 # 留空时使用 config.toml 同目录下的 data 文件夹和 live-rechat.db。
@@ -128,6 +131,10 @@ enabled = true
 theme = "auto"
 # 弹幕层同时显示的消息上限（1–1000），不能大于 middleware.history_size。
 max_messages = 60
+# 同时连接的弹幕层 WebSocket 客户端上限（1–1024）。达到上限时新连接会被拒绝，
+# 已有连接不受影响。只能在配置文件中修改，设置页、环境变量和启动参数都没有
+# 这一项；修改后需要重启。
+ws_client_limit = 32
 show_present = true
 # 观众最后一次出现后，超过这个秒数就从在场名单移除（1–86400）。
 present_ttl_seconds = 900
