@@ -61,12 +61,12 @@ type undoManager struct {
 	repo       *store.Store
 	window     time.Duration
 	now        func() time.Time
-	invalidate func()
+	invalidate func(store.Change)
 	seq        uint64
 	current    *undoEntry
 }
 
-func newUndoManager(repo *store.Store, window time.Duration, invalidate func()) *undoManager {
+func newUndoManager(repo *store.Store, window time.Duration, invalidate func(store.Change)) *undoManager {
 	if window <= 0 {
 		window = undoWindow
 	}
@@ -132,7 +132,7 @@ func (m *undoManager) importMappings(ctx context.Context, mappings []domain.Mapp
 // An empty change touched no rows and must not replace a valid previous undo.
 func (m *undoManager) commitLocked(change store.Change) *UndoToken {
 	if m.invalidate != nil {
-		m.invalidate()
+		m.invalidate(change)
 	}
 	if change.Empty() {
 		return nil
@@ -199,7 +199,7 @@ func (m *undoManager) undo(ctx context.Context, token string) (UndoResult, error
 	}
 	m.stopCurrentLocked()
 	if m.invalidate != nil {
-		m.invalidate()
+		m.invalidate(entry.change)
 	}
 	return result, nil
 }

@@ -124,7 +124,7 @@ func New(cfg config.Config, rt config.Runtime, logger *slog.Logger) (*App, error
 		startAt: time.Now(), catalogRefresh: map[string]bool{},
 		updateChecker: update.NewChecker(),
 	}
-	a.undo = newUndoManager(repo, undoWindow, a.InvalidateMappings)
+	a.undo = newUndoManager(repo, undoWindow, a.invalidateMappingChange)
 	a.sources = source.NewManager(engine.Emit, source.CatalogHooks{
 		Cached:       a.cachedGiftCatalog,
 		NeedsRefresh: a.takeGiftCatalogRefresh,
@@ -686,7 +686,28 @@ func (a *App) InjectMessage(message domain.Message) {
 	a.engine.Emit(event)
 }
 
-func (a *App) InvalidateMappings() { a.engine.InvalidateMappingCache() }
+func (a *App) invalidateMappingChange(change store.Change) {
+	seen := map[string]struct{}{}
+	ids := make([]string, 0, len(change.Before)+len(change.Created))
+	add := func(mappings []domain.Mapping) {
+		for _, mapping := range mappings {
+			if mapping.ID == "" {
+				continue
+			}
+			if _, ok := seen[mapping.ID]; ok {
+				continue
+			}
+			seen[mapping.ID] = struct{}{}
+			ids = append(ids, mapping.ID)
+		}
+	}
+	add(change.Before)
+	add(change.After)
+	add(change.Created)
+	if len(ids) > 0 {
+		a.engine.InvalidateMappingIDs(ids...)
+	}
+}
 
 // UpdateMapping saves one style and publishes it as the only undoable change.
 func (a *App) UpdateMapping(ctx context.Context, id, name, color, template string) (domain.Mapping, *UndoToken, error) {

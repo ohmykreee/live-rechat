@@ -35,7 +35,7 @@ const mappingsTableSQL = `CREATE TABLE IF NOT EXISTS mappings (
     UNIQUE(platform, kind, source_key)
 );`
 
-const schema = mappingsTableSQL + `
+const schemaV1 = mappingsTableSQL + `
 CREATE INDEX IF NOT EXISTS idx_mappings_platform_kind ON mappings(platform, kind);
 CREATE INDEX IF NOT EXISTS idx_mappings_name ON mappings(name);
 CREATE TABLE IF NOT EXISTS meta (
@@ -58,6 +58,17 @@ CREATE TABLE IF NOT EXISTS gift_catalog_sync (
     item_count INTEGER NOT NULL DEFAULT 0
 );
 `
+
+const mappingUsageSchema = `
+CREATE TABLE IF NOT EXISTS mapping_usage (
+    mapping_id   TEXT PRIMARY KEY,
+    last_used_ms INTEGER NOT NULL,
+    use_count    INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_mapping_usage_hot ON mapping_usage(use_count DESC, last_used_ms DESC, mapping_id);
+`
+
+const schema = schemaV1 + mappingUsageSchema
 
 // Store owns the mapping database.
 type Store struct {
@@ -99,26 +110,53 @@ func Open(path string) (*Store, error) {
 
 // schemaVersion belongs to the database layout alone and starts at 1. The
 // config file keeps its own schema_version with the same starting point; the
-// two numbers are maintained separately and never read each other.
-const schemaVersion = 1
+// two numbers are maintained separately and never read each other. Version 2
+// added mapping_usage for the bounded hot mapping cache.
+const schemaVersion = 2
 
-// ensureSchema creates a missing database and checks an existing one: tables
-// that differ from this build stop the startup instead of being half-used.
+// ensureSchema creates a missing database, migrates the supported previous
+// layouts, and checks an existing one: unknown layouts or versions stop the
+// startup instead of being half-used.
 func ensureSchema(ctx context.Context, db *sql.DB, path string) error {
 	existing, err := tableExists(ctx, db, "mappings")
 	if err != nil {
 		return fmt.Errorf("read database schema: %w", err)
 	}
 	if existing {
-		if err := verifySchemaVersion(ctx, db, path); err != nil {
+		recorded, found, err := recordedSchemaVersion(ctx, db)
+		if err != nil {
 			return err
 		}
-		if err := verifyStructure(ctx, db, path); err != nil {
-			return err
+		if !found {
+			recorded = "1"
+		}
+		switch recorded {
+		case "1":
+			if err := verifyStructure(ctx, db, path, schemaV1); err != nil {
+				return err
+			}
+			if err := migrateSchemaV1ToV2(ctx, db, path); err != nil {
+				return err
+			}
+		case strconv.Itoa(schemaVersion):
+			if err := verifyStructure(ctx, db, path, schema); err != nil {
+				return err
+			}
+		default:
+			if recorded == "" {
+				return fmt.Errorf("database %s has an empty schema version, this build requires %d; delete the file and restart", path, schemaVersion)
+			}
+			return fmt.Errorf("database %s has schema version %s, this build requires %d; delete the file and restart", path, recorded, schemaVersion)
 		}
 	}
 	if _, err := db.ExecContext(ctx, schema); err != nil {
 		return fmt.Errorf("prepare mappings: %w", err)
+	}
+	if err := verifyStructure(ctx, db, path, schema); err != nil {
+		return err
+	}
+	if err := verifyIndexes(ctx, db, path, schema); err != nil {
+		return err
 	}
 	return recordSchemaMeta(ctx, db)
 }
@@ -136,26 +174,53 @@ func tableExists(ctx context.Context, db *sql.DB, name string) (bool, error) {
 	return true, nil
 }
 
-// verifySchemaVersion rejects a database written by another schema version.
-// A file predating the version entry has none and is checked structurally.
-func verifySchemaVersion(ctx context.Context, db *sql.DB, path string) error {
+// recordedSchemaVersion reports whether the file records a version at all.
+// A missing version entry predates schema tracking; an explicitly empty value
+// is a malformed version rather than a missing one.
+func recordedSchemaVersion(ctx context.Context, db *sql.DB) (string, bool, error) {
 	known, err := tableExists(ctx, db, "meta")
 	if err != nil {
-		return fmt.Errorf("read database schema: %w", err)
+		return "", false, fmt.Errorf("read database schema: %w", err)
 	}
 	if !known {
-		return nil
+		return "", false, nil
 	}
 	var recorded string
 	err = db.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'schema_version'`).Scan(&recorded)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil
+		return "", false, nil
 	}
 	if err != nil {
-		return fmt.Errorf("read database schema version: %w", err)
+		return "", false, fmt.Errorf("read database schema version: %w", err)
 	}
-	if recorded != strconv.Itoa(schemaVersion) {
-		return fmt.Errorf("database %s has schema version %s, this build requires %d; delete the file and restart", path, recorded, schemaVersion)
+	return recorded, true, nil
+}
+
+// migrateSchemaV1ToV2 adds the usage table and index in one transaction. The
+// complete resulting schema and the version update share that transaction, so
+// an incompatible pre-existing object cannot leave a half-migrated database.
+func migrateSchemaV1ToV2(ctx context.Context, db *sql.DB, path string) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("migrate database schema: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, schema); err != nil {
+		return fmt.Errorf("migrate database %s to schema %d: %w", path, schemaVersion, err)
+	}
+	if err := verifyStructure(ctx, tx, path, schema); err != nil {
+		return err
+	}
+	if err := verifyIndexes(ctx, tx, path, schema); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO meta (key, value) VALUES ('schema_version', ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, strconv.Itoa(schemaVersion)); err != nil {
+		return fmt.Errorf("update database %s schema version: %w", path, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("migrate database %s to schema %d: %w", path, schemaVersion, err)
 	}
 	return nil
 }
@@ -163,8 +228,8 @@ func verifySchemaVersion(ctx context.Context, db *sql.DB, path string) error {
 // verifyStructure compares every owned table with the DDL this build declares.
 // Differences win over missing tables so the message names the real problem.
 // Extra tables are ignored.
-func verifyStructure(ctx context.Context, db *sql.DB, path string) error {
-	expected := expectedTables()
+func verifyStructure(ctx context.Context, q schemaQueryer, path, ddl string) error {
+	expected := expectedTables(ddl)
 	names := make([]string, 0, len(expected))
 	for name := range expected {
 		names = append(names, name)
@@ -172,9 +237,9 @@ func verifyStructure(ctx context.Context, db *sql.DB, path string) error {
 	sort.Strings(names)
 	present := make(map[string]bool, len(names))
 	for _, name := range names {
-		var ddl string
-		err := db.QueryRowContext(ctx,
-			`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?`, name).Scan(&ddl)
+		var actual string
+		err := q.QueryRowContext(ctx,
+			`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?`, name).Scan(&actual)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}
@@ -182,7 +247,7 @@ func verifyStructure(ctx context.Context, db *sql.DB, path string) error {
 			return fmt.Errorf("read database schema: %w", err)
 		}
 		present[name] = true
-		if normalizeDDL(ddl) != expected[name] {
+		if normalizeDDL(actual) != expected[name] {
 			return fmt.Errorf("database %s table %s does not match this build; delete the file and restart", path, name)
 		}
 	}
@@ -194,16 +259,64 @@ func verifyStructure(ctx context.Context, db *sql.DB, path string) error {
 	return nil
 }
 
-// expectedTables derives the expected CREATE TABLE text from schema, so the
-// check cannot drift from the DDL that creates a new file.
-func expectedTables() map[string]string {
+type schemaQueryer interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+// verifyIndexes checks the named indexes declared by the schema. SQLite
+// accepts a differently shaped index with the same name under IF NOT EXISTS,
+// so the DDL must be compared like table definitions.
+func verifyIndexes(ctx context.Context, q schemaQueryer, path, ddl string) error {
+	expected := expectedIndexes(ddl)
+	names := make([]string, 0, len(expected))
+	for name := range expected {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		var actual sql.NullString
+		err := q.QueryRowContext(ctx,
+			`SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?`, name).Scan(&actual)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("database %s is missing index %s; delete the file and restart", path, name)
+		}
+		if err != nil {
+			return fmt.Errorf("read database schema: %w", err)
+		}
+		if !actual.Valid || normalizeDDL(actual.String) != expected[name] {
+			return fmt.Errorf("database %s index %s does not match this build; delete the file and restart", path, name)
+		}
+	}
+	return nil
+}
+
+// expectedTables derives the expected CREATE TABLE text from the given DDL, so
+// the check cannot drift from the statements that create or migrate a file.
+func expectedTables(ddl string) map[string]string {
 	out := map[string]string{}
-	for _, stmt := range strings.Split(schema, ";") {
+	for _, stmt := range strings.Split(ddl, ";") {
 		stmt = strings.TrimSpace(stmt)
 		if !strings.HasPrefix(strings.ToUpper(stmt), "CREATE TABLE") {
 			continue
 		}
 		if name := ddlTableName(stmt); name != "" {
+			out[name] = normalizeDDL(stmt)
+		}
+	}
+	return out
+}
+
+// expectedIndexes derives the named CREATE INDEX statements from the same DDL
+// used to create or migrate a file.
+func expectedIndexes(ddl string) map[string]string {
+	out := map[string]string{}
+	for _, stmt := range strings.Split(ddl, ";") {
+		stmt = strings.TrimSpace(stmt)
+		upper := strings.ToUpper(stmt)
+		if !strings.HasPrefix(upper, "CREATE INDEX") && !strings.HasPrefix(upper, "CREATE UNIQUE INDEX") {
+			continue
+		}
+		if name := ddlIndexName(stmt); name != "" {
 			out[name] = normalizeDDL(stmt)
 		}
 	}
@@ -217,6 +330,23 @@ func ddlTableName(stmt string) string {
 		return ""
 	}
 	rest := stmt[idx+len("CREATE TABLE"):]
+	if at := strings.Index(strings.ToUpper(rest), "IF NOT EXISTS"); at >= 0 {
+		rest = rest[at+len("IF NOT EXISTS"):]
+	}
+	fields := strings.Fields(rest)
+	if len(fields) == 0 {
+		return ""
+	}
+	return strings.Trim(fields[0], "`\"[]")
+}
+
+func ddlIndexName(stmt string) string {
+	upper := strings.ToUpper(stmt)
+	idx := strings.Index(upper, "INDEX")
+	if idx < 0 {
+		return ""
+	}
+	rest := stmt[idx+len("INDEX"):]
 	if at := strings.Index(strings.ToUpper(rest), "IF NOT EXISTS"); at >= 0 {
 		rest = rest[at+len("IF NOT EXISTS"):]
 	}
@@ -656,6 +786,10 @@ func (s *Store) ImportMappingsWithChange(ctx context.Context, items []domain.Map
 		if !errors.Is(err, sql.ErrNoRows) {
 			return 0, 0, Change{}, fmt.Errorf("import mapping: %w", err)
 		}
+		// A reused id must not inherit usage left behind by an absent mapping.
+		if _, err := tx.ExecContext(ctx, "DELETE FROM mapping_usage WHERE mapping_id = ?", item.ID); err != nil {
+			return 0, 0, Change{}, fmt.Errorf("clear imported mapping usage: %w", err)
+		}
 		createdAt := item.CreatedAt
 		if createdAt.IsZero() {
 			createdAt = now
@@ -773,6 +907,12 @@ func (s *Store) DeleteMappingWithChange(ctx context.Context, id string) (Change,
 	if err != nil {
 		return Change{}, err
 	}
+	var usage []MappingUsage
+	if removed, ok, err := readMappingUsageTx(ctx, tx, id); err != nil {
+		return Change{}, err
+	} else if ok {
+		usage = append(usage, removed)
+	}
 	result, err := tx.ExecContext(ctx, "DELETE FROM mappings WHERE id = ?", id)
 	if err != nil {
 		return Change{}, fmt.Errorf("delete mapping: %w", err)
@@ -780,12 +920,17 @@ func (s *Store) DeleteMappingWithChange(ctx context.Context, id string) (Change,
 	if affected, _ := result.RowsAffected(); affected == 0 {
 		return Change{}, errors.New("mapping not found")
 	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM mapping_usage WHERE mapping_id = ?", id); err != nil {
+		return Change{}, fmt.Errorf("delete mapping usage: %w", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return Change{}, fmt.Errorf("delete mapping: %w", err)
 	}
 	builder := newChangeBuilder(ChangeDelete)
 	builder.recordBefore(before)
-	return builder.build(), nil
+	change := builder.build()
+	change.Usage = usage
+	return change, nil
 }
 
 // DeleteMappings removes every listed style in one transaction.
@@ -806,6 +951,7 @@ func (s *Store) DeleteMappingsWithChange(ctx context.Context, ids []string) (int
 	}
 	defer func() { _ = tx.Rollback() }()
 	builder := newChangeBuilder(ChangeDelete)
+	var usage []MappingUsage
 	for _, id := range ids {
 		id = strings.TrimSpace(id)
 		if id == "" {
@@ -818,6 +964,11 @@ func (s *Store) DeleteMappingsWithChange(ctx context.Context, ids []string) (int
 		if err != nil {
 			return 0, Change{}, err
 		}
+		if removed, ok, err := readMappingUsageTx(ctx, tx, id); err != nil {
+			return 0, Change{}, err
+		} else if ok {
+			usage = append(usage, removed)
+		}
 		result, err := tx.ExecContext(ctx, "DELETE FROM mappings WHERE id = ?", id)
 		if err != nil {
 			return 0, Change{}, fmt.Errorf("delete mapping: %w", err)
@@ -825,12 +976,17 @@ func (s *Store) DeleteMappingsWithChange(ctx context.Context, ids []string) (int
 		if affected, _ := result.RowsAffected(); affected == 0 {
 			return 0, Change{}, errors.New("mapping not found, it may have been deleted")
 		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM mapping_usage WHERE mapping_id = ?", id); err != nil {
+			return 0, Change{}, fmt.Errorf("delete mapping usage: %w", err)
+		}
 		builder.recordBefore(before)
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, Change{}, fmt.Errorf("delete mappings: %w", err)
 	}
-	return len(ids), builder.build(), nil
+	change := builder.build()
+	change.Usage = usage
+	return len(ids), change, nil
 }
 
 func normalizeMappingName(value string) (string, error) {

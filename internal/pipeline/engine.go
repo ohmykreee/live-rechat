@@ -65,12 +65,7 @@ type Engine struct {
 	historySize int
 	language    string
 
-	cacheMu      sync.Mutex
-	mappingCache map[string]domain.Mapping
-	// cacheGeneration is bumped whenever the mapping cache is invalidated. A
-	// lookup that missed the cache only stores its fetched mapping when the
-	// generation is still the one it saw on the miss.
-	cacheGeneration uint64
+	mappingCache *mappingCache
 
 	sinksMu sync.RWMutex
 	sinks   map[string]Sink
@@ -115,7 +110,7 @@ func NewEngine(repo *store.Store, language string, historySize int, window time.
 		window:         window,
 		historySize:    historySize,
 		language:       language,
-		mappingCache:   map[string]domain.Mapping{},
+		mappingCache:   newMappingCache(mappingCacheCapacity),
 		sinks:          map[string]Sink{},
 		queue:          make([]queueEntry, 0, historySize),
 		kindCounts:     map[string]uint64{},
@@ -131,6 +126,7 @@ func (e *Engine) Start(ctx context.Context) {
 	}
 	e.started = true
 	e.ctx, e.cancel = context.WithCancel(ctx)
+	e.preloadMappingCache()
 	e.wg.Add(1)
 	go e.loop()
 	if e.queueLog != nil {
@@ -149,6 +145,7 @@ func (e *Engine) Stop() {
 		cancel()
 		e.wg.Wait()
 	}
+	e.flushMappingUsage()
 	log := e.queueLog
 	if log == nil {
 		return
@@ -207,12 +204,16 @@ func (e *Engine) loop() {
 	tick := 5 * time.Millisecond
 	flushTicker := time.NewTicker(tick)
 	defer flushTicker.Stop()
+	usageTicker := time.NewTicker(mappingUsageFlushInterval)
+	defer usageTicker.Stop()
 	pending := make([]inbound, 0, 128)
 	for {
 		select {
 		case <-e.ctx.Done():
 			e.flush(pending, true)
 			return
+		case <-usageTicker.C:
+			e.flushMappingUsage()
 		case in := <-e.input:
 			pending = append(pending, in)
 			if len(pending) >= 512 {

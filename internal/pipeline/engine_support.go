@@ -12,6 +12,8 @@ import (
 	"github.com/ohmykreee/live-rechat/internal/store"
 )
 
+const mappingUsageFlushInterval = time.Minute
+
 func (e *Engine) resolveMapping(event domain.Event) (*domain.Mapping, bool) {
 	if !event.Kind.RequiresMapping() {
 		return nil, false
@@ -21,14 +23,12 @@ func (e *Engine) resolveMapping(event domain.Event) (*domain.Mapping, bool) {
 		sourceID = "chat"
 	}
 	key := mappingCacheKey(event.Platform, event.Kind, sourceID)
-	e.cacheMu.Lock()
-	if cached, ok := e.mappingCache[key]; ok {
-		e.cacheMu.Unlock()
+	cached, generation, ok := e.mappingCache.lookup(key)
+	if ok {
+		e.mappingCache.recordUse(cached.ID, time.Now().UnixMilli())
 		copy := cached
 		return &copy, true
 	}
-	generation := e.cacheGeneration
-	e.cacheMu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	mapping, _, err := e.store.EnsureMapping(ctx, store.MappingInput{
@@ -45,13 +45,10 @@ func (e *Engine) resolveMapping(event domain.Event) (*domain.Mapping, bool) {
 		e.logger.Error("mapping upsert failed", "platform", event.Platform, "kind", event.Kind, "source", sourceID, "error", err)
 		return nil, false
 	}
-	e.cacheMu.Lock()
+	e.mappingCache.recordUse(mapping.ID, time.Now().UnixMilli())
 	// An invalidation may have run while the database query was in flight; in
-	// that case this result predates it and must not be cached.
-	if e.cacheGeneration == generation {
-		e.mappingCache[key] = mapping
-	}
-	e.cacheMu.Unlock()
+	// that case this result predates it and is not admitted to the cache.
+	e.mappingCache.admit(key, mapping, generation)
 	copy := mapping
 	return &copy, true
 }
@@ -231,16 +228,61 @@ func (e *Engine) SeedGiftCatalog(ctx context.Context, platform string, items []d
 			created++
 		}
 	}
-	e.InvalidateMappingCache()
 	e.logger.Info("gift catalog applied", "platform", platform, "count", len(items), "created", created)
 	return firstErr
 }
 
 func (e *Engine) InvalidateMappingCache() {
-	e.cacheMu.Lock()
-	e.mappingCache = map[string]domain.Mapping{}
-	e.cacheGeneration++
-	e.cacheMu.Unlock()
+	e.mappingCache.invalidateAll()
+}
+
+// InvalidateMappingIDs removes only the changed mappings from the hot cache.
+// Other entries stay resident so an edit does not force a burst of database
+// reads for the whole live working set.
+func (e *Engine) InvalidateMappingIDs(ids ...string) {
+	e.mappingCache.invalidateIDs(ids)
+}
+
+func (e *Engine) preloadMappingCache() {
+	if e.store == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	mappings, err := e.store.HotMappings(ctx, e.mappingCache.capacityLimit())
+	if err != nil {
+		e.logger.Warn("mapping cache preload failed", "error", err)
+		return
+	}
+	if added := e.mappingCache.preload(mappings); added > 0 {
+		e.logger.Debug("mapping cache preloaded", "entries", added)
+	}
+}
+
+func (e *Engine) flushMappingUsage() {
+	if e.store == nil {
+		return
+	}
+	batch := e.mappingCache.takeUsage()
+	if len(batch) == 0 {
+		return
+	}
+	entries := make([]store.MappingUsage, 0, len(batch))
+	for mappingID, usage := range batch {
+		entries = append(entries, store.MappingUsage{
+			MappingID:  mappingID,
+			LastUsedMS: usage.LastUsedMS,
+			UseCount:   usage.UseCount,
+		})
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := e.store.RecordMappingUsage(ctx, entries); err != nil {
+		e.mappingCache.restoreUsage(batch)
+		e.logger.Warn("mapping usage flush failed", "error", err)
+		return
+	}
+	e.mappingCache.confirmUsage(batch)
 }
 
 // SetConfig updates ordering, queue size and the language used for new

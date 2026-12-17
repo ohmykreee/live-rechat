@@ -28,6 +28,9 @@ type Change struct {
 	Before  []domain.Mapping
 	After   []domain.Mapping
 	Created []domain.Mapping
+	// Usage contains the usage rows removed with a deletion so undo can
+	// restore them together with their mappings.
+	Usage []MappingUsage
 }
 
 // Empty reports whether the write touched no mapping rows.
@@ -87,6 +90,11 @@ func (s *Store) Revert(ctx context.Context, change Change) error {
 	case ChangeDelete:
 		for _, mapping := range change.Before {
 			if err := insertMapping(ctx, tx, mapping); err != nil {
+				return err
+			}
+		}
+		for _, usage := range change.Usage {
+			if err := insertMappingUsage(ctx, tx, usage); err != nil {
 				return err
 			}
 		}
@@ -151,6 +159,9 @@ func deleteExactMapping(ctx context.Context, tx *sql.Tx, mapping domain.Mapping)
 	affected, _ := result.RowsAffected()
 	if affected != 1 {
 		return fmt.Errorf("%w: mapping %s changed after the import", ErrUndoConflict, mapping.ID)
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM mapping_usage WHERE mapping_id = ?", mapping.ID); err != nil {
+		return fmt.Errorf("remove imported mapping usage: %w", err)
 	}
 	return nil
 }
