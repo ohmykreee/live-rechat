@@ -1,0 +1,20 @@
+Linux 6.12.118+deb13-amd64 x86_64 GNU/Linux
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+VERSION_ID="13"
+Architecture:                            x86_64
+CPU(s):                                  2
+Model name:                              AMD Ryzen 7 7840HS w/ Radeon 780M Graphics
+Thread(s) per core:                      1
+Core(s) per socket:                      2
+Socket(s):                               1
+BogoMIPS:                                7585.74
+Virtualization:                          AMD-V
+Hypervisor vendor:                       KVM
+Virtualization type:                     full
+MEM
+MemTotal:        4015928 kB
+SwapTotal:        998396 kB
+ROOTFS
+/dev/sda1      ext4  50303512 17886804  29828960  38% /
+LOAD
+ 19:07:35 up 22 days, 36 min,  1 user,  load average: 0.65, 1.49, 1.39
