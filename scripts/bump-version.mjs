@@ -10,8 +10,8 @@
  *   scripts/build.sh
  *   scripts/build.ps1
  *
- * README.md and every Markdown file under docs/dev are scanned for references
- * to the current version and updated.
+ * README.md, docs/README.en.md and every Markdown file under docs/dev are
+ * scanned for references to the current version and updated.
  *
  * Usage:
  *   node scripts/bump-version.mjs
@@ -48,7 +48,7 @@ const DEFINITIONS = [
 ];
 
 // Documents that quote the version and are updated with it.
-const FIXED_DOCUMENTS = ['README.md'];
+const FIXED_DOCUMENTS = ['README.md', 'docs/README.en.md'];
 const DEV_DOCS_DIR = path.join('docs', 'dev');
 
 let prompt = null;
@@ -57,7 +57,7 @@ function usage() {
   console.log(`Usage: node scripts/bump-version.mjs [options]
 
 Bump the application version in every default a build reads, and update the
-version references in README.md and docs/dev/*.md.
+version references in README.md, docs/README.en.md and docs/dev/*.md.
 
 Options:
   --set <version>  skip the prompt (1.2.3, v1.2.3, patch, minor, or major)
