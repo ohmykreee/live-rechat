@@ -98,7 +98,7 @@ Requires Go 1.26 or later, Node.js 26.14.0 and pnpm 12.8.1.
 .\scripts\build.ps1
 ```
 
-On Linux / macOS run `bash scripts/build.sh`. The result is in `dist/`; every build resets `dist/config.toml` and `dist/data`. Pushing a commit with a version tag builds a release whose version comes from the tag (for example `v1.0.10`); without a tag the build is a nightly shown as `nightly v1.0.10`. See [Build, test and release](https://github.com/ohmykreee/live-rechat/blob/main/docs/dev/build-test.md).
+On Linux / macOS run `bash scripts/build.sh`. The result is in `dist/`; every build resets `dist/config.toml` and `dist/data`. Pushing a commit with a version tag builds a release whose version comes from the tag (for example `v1.1.0`); without a tag the build is a nightly shown as `nightly v1.1.0`. See [Build, test and release](https://github.com/ohmykreee/live-rechat/blob/main/docs/dev/build-test.md).
 
 ### Run with Docker
 
@@ -112,7 +112,7 @@ docker run -d --name live-rechat \
   ghcr.io/ohmykreee/live-rechat:latest
 ```
 
-Open `http://127.0.0.1:8420`. Replace `latest` with a version tag (for example `v1.0.10`) to pin the version.
+Open `http://127.0.0.1:8420`. Replace `latest` with a version tag (for example `v1.1.0`) to pin the version.
 
 The image runs as a non-root user and keeps settings in `/config` and the database in `/data`; mount both volumes, because a container without `/config` loses its settings when recreated. To upgrade, run `docker rm -f live-rechat` first, then pull the new image and start it with the same command — both volumes keep your settings and database. The image listens on `0.0.0.0` and logs to standard output by default; override either with environment variables or extra arguments, for example `-e LIVE_RECHAT_PORT=9000`. The first start creates a default configuration in the `/config` volume (1.0.2 and earlier kept `config.toml` in `/data`; move that file to the `/config` volume before upgrading, or a new default configuration is created).
 
