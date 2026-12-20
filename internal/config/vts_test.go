@@ -105,6 +105,9 @@ func TestVTSConfigValidationLimits(t *testing.T) {
 		{name: "invalid platform", mutate: func(v *VTSConfig) { v.Rules[0].Platforms = []string{"invalid"} }, message: "invalid platform"},
 		{name: "invalid kind", mutate: func(v *VTSConfig) { v.Rules[0].Kind = "unknown" }, message: "invalid message kind"},
 		{name: "missing kind", mutate: func(v *VTSConfig) { v.Rules[0].Kind = "" }, message: "invalid message kind"},
+		{name: "rule name too long", mutate: func(v *VTSConfig) {
+			v.Rules[0].Name = strings.Repeat("n", RuleNameMaxRunes+1)
+		}, message: "name must be at most 100 characters"},
 		{name: "invalid regex", mutate: func(v *VTSConfig) { v.Rules[0].ContentRegex = "(" }, message: "invalid regular expression"},
 		{name: "message without regex", mutate: func(v *VTSConfig) { v.Rules[0].Kind = "message"; v.Rules[0].ContentRegex = "" }, message: "chat messages require a regular expression"},
 	}
@@ -120,17 +123,17 @@ func TestVTSConfigValidationLimits(t *testing.T) {
 	}
 }
 
-func TestVTSConfigHasNoRuleCountOrNameLimit(t *testing.T) {
+func TestVTSConfigHasNoRuleCountLimit(t *testing.T) {
 	cfg := validVTSBase()
 	cfg.Consumers.VTS.Rules = make([]VTSRule, 250)
 	for i := range cfg.Consumers.VTS.Rules {
 		cfg.Consumers.VTS.Rules[i] = VTSRule{
-			ID: "rule", Name: strings.Repeat("n", 300), Enabled: true, Platforms: []string{"bilibili"}, Kind: "gift",
+			ID: "rule", Name: "rule", Enabled: true, Platforms: []string{"bilibili"}, Kind: "gift",
 			Action: "hotkey", HotkeyID: "hk-1",
 		}
 	}
 	if err := cfg.Validate(); err != nil {
-		t.Fatalf("VTS rules should follow the other consumers without count or name limits: %v", err)
+		t.Fatalf("VTS rules should follow the other consumers without a rule count limit: %v", err)
 	}
 }
 

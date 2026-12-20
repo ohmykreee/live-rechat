@@ -15,7 +15,7 @@
   import Unplug from '@lucide/svelte/icons/unplug';
   import { api } from '$lib/api';
   import { t } from '$lib/i18n';
-  import { contentRegexApplies, defaultRuleKind } from '$lib/match-rule';
+  import { contentRegexApplies, defaultRuleKind, fitRuleName } from '$lib/match-rule';
   import type { MatchRuleFields } from '$lib/match-rule';
   import { takeRuleForUndo, takeVTSParameterForUndo } from '$lib/rule-undo';
   import type {
@@ -229,7 +229,7 @@
     const copy: VTSRule = {
       ...rule,
       id: nextVTSRuleID(),
-      name: t('consumers.vts.ruleCopyName', { name: vtsRuleName(rule) }),
+      name: fitRuleName(t('consumers.vts.ruleCopyName', { name: vtsRuleName(rule) })),
       platforms: [...rule.platforms],
       kind: defaultRuleKind(rule.kind),
       reset_after_ms: rule.reset_after_ms ?? 0,

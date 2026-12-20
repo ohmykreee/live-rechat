@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { t } from '$lib/i18n';
+  import { ruleNameTooLong } from '$lib/match-rule';
   import {
     Dialog,
     DialogContent,
@@ -51,6 +52,8 @@
     onDelete,
     children
   }: Props = $props();
+
+  const nameError = $derived(ruleNameTooLong(name) ? t('validation.nameLong') : '');
 </script>
 
 <Dialog bind:open>
@@ -72,7 +75,15 @@
       <div class="grid gap-4 sm:grid-cols-2">
         <div class="space-y-2 sm:col-span-2">
           <Label for={nameId}>{nameLabel}</Label>
-          <Input id={nameId} bind:value={name} placeholder={namePlaceholder} />
+          <Input
+            id={nameId}
+            bind:value={name}
+            placeholder={namePlaceholder}
+            aria-invalid={nameError !== ''}
+          />
+          {#if nameError}
+            <p class="text-xs text-destructive">{nameError}</p>
+          {/if}
         </div>
       </div>
 
@@ -86,7 +97,7 @@
         </Button>
       {/if}
       <Button variant="outline" size="sm" onclick={onCancel}>{t('common.cancel')}</Button>
-      <Button size="sm" disabled={saveDisabled} onclick={onSave}>{t('common.save')}</Button>
+      <Button size="sm" disabled={saveDisabled || nameError !== ''} onclick={onSave}>{t('common.save')}</Button>
     </DialogFooter>
   </DialogContent>
 </Dialog>

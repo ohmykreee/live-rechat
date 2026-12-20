@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/BurntSushi/toml"
 
@@ -1146,5 +1147,96 @@ func TestOSCParamNameAcceptsNonASCII(t *testing.T) {
 	cfg.Consumers.OSC.Rules[0].Param = "测试 开关"
 	if err := cfg.Validate(); err == nil {
 		t.Fatal("a parameter name with a space should be rejected")
+	}
+}
+
+func TestRuleNameLengthLimitAppliesToEveryRuleType(t *testing.T) {
+	tests := []struct {
+		name  string
+		owner string
+		set   func(*Config, string)
+	}{
+		{
+			name: "highlight", owner: "highlight",
+			set: func(c *Config, name string) {
+				c.Consumers.Web.Highlight.Rules = []WebHighlightRule{{
+					ID: "x", Name: name, Enabled: true, Platforms: []string{"bilibili"}, Kind: "gift",
+				}}
+			},
+		},
+		{
+			name: "OSC", owner: "OSC rule",
+			set: func(c *Config, name string) {
+				c.Consumers.OSC.Rules = []OSCRule{{
+					ID: "x", Name: name, Enabled: true, Platforms: []string{"bilibili"}, Kind: "gift",
+					Param: "GiftTrigger", ValueType: "bool", Value: "true",
+				}}
+			},
+		},
+		{
+			name: "VTube Studio", owner: "VTube Studio rule",
+			set: func(c *Config, name string) {
+				c.Consumers.VTS.Rules = []VTSRule{{
+					ID: "x", Name: name, Enabled: true, Platforms: []string{"bilibili"}, Kind: "gift",
+					Action: "hotkey", HotkeyID: "wave",
+				}}
+			},
+		},
+		{
+			name: "webhook", owner: "webhook rule",
+			set: func(c *Config, name string) {
+				c.Consumers.Webhook.Rules = []WebhookRule{{
+					ID: "x", Name: name, Enabled: true, Platforms: []string{"bilibili"}, Kind: "gift",
+					URL: "https://example.com/hook",
+				}}
+			},
+		},
+		{
+			name: "DG-LAB", owner: "dglab rule",
+			set: func(c *Config, name string) {
+				c.Consumers.DGLab.Rules = []DGLabRule{{
+					ID: "x", Name: name, Enabled: true, Platforms: []string{"bilibili"}, Kind: "gift",
+					Channel: "A", Intensity: 10, DurationMS: 1000, Waveform: "breathe",
+				}}
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			for _, name := range []string{
+				strings.Repeat("🎁", RuleNameMaxRunes),
+				"  " + strings.Repeat("名", RuleNameMaxRunes-1) + "  ",
+			} {
+				cfg := Default()
+				test.set(&cfg, name)
+				if err := cfg.Validate(); err != nil {
+					t.Fatalf("a %d-character rule name was rejected: %v", utf8.RuneCountInString(strings.TrimSpace(name)), err)
+				}
+			}
+			cfg := Default()
+			test.set(&cfg, strings.Repeat("名", RuleNameMaxRunes+1))
+			err := cfg.Validate()
+			if err == nil || !strings.Contains(err.Error(), test.owner) ||
+				!strings.Contains(err.Error(), "name must be at most 100 characters") {
+				t.Fatalf("overlong %s rule name returned %v", test.owner, err)
+			}
+		})
+	}
+}
+
+func TestRuleNameLengthLimitRejectsConfigFile(t *testing.T) {
+	path := isolatedConfigPath(t)
+	cfg := Default()
+	cfg.Consumers.OSC.Rules = []OSCRule{{
+		ID: "x", Name: strings.Repeat("n", RuleNameMaxRunes+1), Enabled: true, Kind: "gift",
+		Param: "GiftTrigger", ValueType: "bool", Value: "true",
+	}}
+	if err := Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Load(Overrides{ConfigPath: path}); err == nil ||
+		!strings.Contains(err.Error(), "OSC rule") ||
+		!strings.Contains(err.Error(), "name must be at most 100 characters") {
+		t.Fatalf("config file with an overlong rule name returned %v", err)
 	}
 }

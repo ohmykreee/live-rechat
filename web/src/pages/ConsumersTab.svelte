@@ -32,7 +32,7 @@
   import { DGLAB_BUILTIN_WAVEFORMS, type DGLabBuiltinWaveform } from '$lib/dglab-waveforms';
   import { projectURL } from '$lib/project';
   import type { MatchRuleFields, MatchRuleForm } from '$lib/match-rule';
-  import { contentRegexApplies, defaultRuleKind } from '$lib/match-rule';
+  import { contentRegexApplies, defaultRuleKind, fitRuleName } from '$lib/match-rule';
   import type { AppConfig, DGLabDevice, DGLabPairing, DGLabRule, ImportedSettings, Kind, Mapping, Notify, OSCRule, Platform, RuleScope, StateResponse, WebHighlightRule, WebhookRule } from '$lib/types';
   import { KINDS, PLATFORMS } from '$lib/types';
   import { takeRuleForUndo } from '$lib/rule-undo';
@@ -209,7 +209,7 @@
     const copy: OSCRule = {
       ...rule,
       id: nextRuleID(),
-      name: t('consumers.osc.ruleCopyName', { name: rule.name || rule.param }),
+      name: fitRuleName(t('consumers.osc.ruleCopyName', { name: rule.name || rule.param })),
       platforms: [...rule.platforms],
       kind: defaultRuleKind(rule.kind),
       content_regex: rule.content_regex ?? ''
@@ -485,7 +485,7 @@
     const copy: WebHighlightRule = {
       ...rule,
       id: nextHighlightID(),
-      name: t('consumers.web.highlightRuleCopyName', { name: highlightRuleName(rule) }),
+      name: fitRuleName(t('consumers.web.highlightRuleCopyName', { name: highlightRuleName(rule) })),
       platforms: [...rule.platforms],
       kind: defaultRuleKind(rule.kind),
       content_regex: rule.content_regex ?? ''
@@ -588,7 +588,7 @@
     const copy: DGLabRule = {
       ...rule,
       id: nextDGLabID(),
-      name: t('consumers.dglab.ruleCopyName', { name: dglabRuleName(rule) }),
+      name: fitRuleName(t('consumers.dglab.ruleCopyName', { name: dglabRuleName(rule) })),
       platforms: [...rule.platforms],
       kind: defaultRuleKind(rule.kind),
       device_slots: dglabEditableDeviceSlots(rule.device_slots),
@@ -940,7 +940,7 @@
     const copy: WebhookRule = {
       ...rule,
       id: nextWebhookID(),
-      name: t('consumers.webhook.ruleCopyName', { name: webhookRuleName(rule) }),
+      name: fitRuleName(t('consumers.webhook.ruleCopyName', { name: webhookRuleName(rule) })),
       platforms: [...rule.platforms],
       kind: defaultRuleKind(rule.kind),
       content_regex: rule.content_regex ?? ''

@@ -263,6 +263,18 @@ async function main() {
       fail('saving an OSC rule with an invalid parameter name should be disabled.');
     }
     await ruleDialog.getByLabel('参数名称').fill('GiftTrigger');
+    const ruleNameInput = ruleDialog.getByLabel('规则名称');
+    await ruleNameInput.fill('规'.repeat(101));
+    await ruleDialog.getByText('名称最多 100 个字符', { exact: true }).waitFor();
+    if ((await ruleNameInput.getAttribute('aria-invalid')) !== 'true' ||
+        !(await ruleDialog.getByRole('button', { name: '保存', exact: true }).isDisabled())) {
+      fail('an overlong rule name should be marked invalid and prevent saving.');
+    }
+    await ruleNameInput.fill('规'.repeat(100));
+    if (await ruleDialog.getByRole('button', { name: '保存', exact: true }).isDisabled()) {
+      fail('a 100-character rule name should be accepted.');
+    }
+    await ruleNameInput.fill('礼物触发');
     await ruleDialog.getByRole('button', { name: '保存', exact: true }).click();
     await ruleDialog.waitFor({ state: 'hidden' });
 

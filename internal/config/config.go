@@ -28,6 +28,10 @@ const (
 	DefaultConfigName = "config.toml"
 	DefaultPort       = 8420
 
+	// RuleNameMaxRunes bounds names in every rule list so diagnostics and the
+	// console stay readable without limiting how many rules may be defined.
+	RuleNameMaxRunes = 100
+
 	webHighlightHistoryDefault = 5
 	webHighlightHistoryMax     = 50
 
@@ -57,8 +61,9 @@ const (
 	DGLabDurationMinMS       = 100
 	DGLabDurationMaxMS       = 60000
 
-	// VTube Studio caps custom parameters at 100 per plugin. Rule count and
-	// name length stay unrestricted like the other consumer rule lists.
+	// VTube Studio caps custom parameters at 100 per plugin. Rule count stays
+	// unrestricted like the other consumer rule lists; rule names share the
+	// configuration-wide length limit.
 	VTSDefaultPort         = 8001
 	VTSMaxParameters       = 100
 	VTSExplanationMaxRunes = 255
@@ -1208,6 +1213,10 @@ func Save(path string, cfg Config) error {
 	return nil
 }
 
+func validRuleName(name string) bool {
+	return utf8.RuneCountInString(strings.TrimSpace(name)) <= RuleNameMaxRunes
+}
+
 // validOSCParamName accepts ASCII identifiers and printable non-ASCII
 // characters. VRChat escapes the latter into \uXXXX sequences when it builds
 // the OSC address, so a Chinese parameter name is usable but still one token.
@@ -1520,6 +1529,9 @@ func (c Config) Validate() error {
 		if label == "" {
 			label = fmt.Sprintf("rule %d", i+1)
 		}
+		if !validRuleName(rule.Name) {
+			problems = append(problems, fmt.Sprintf("highlight \"%s\" name must be at most %d characters", label, RuleNameMaxRunes))
+		}
 		if len(rule.Platforms) == 0 {
 			problems = append(problems, fmt.Sprintf("highlight \"%s\" must select at least one platform", label))
 		}
@@ -1575,6 +1587,9 @@ func (c Config) Validate() error {
 		label := strings.TrimSpace(rule.Name)
 		if label == "" {
 			label = fmt.Sprintf("rule %d", i+1)
+		}
+		if !validRuleName(rule.Name) {
+			problems = append(problems, fmt.Sprintf("OSC rule \"%s\" name must be at most %d characters", label, RuleNameMaxRunes))
 		}
 		param := strings.TrimSpace(rule.Param)
 		if param == "" {
@@ -1638,6 +1653,9 @@ func (c Config) Validate() error {
 		if label == "" {
 			label = fmt.Sprintf("rule %d", i+1)
 		}
+		if !validRuleName(rule.Name) {
+			problems = append(problems, fmt.Sprintf("webhook rule \"%s\" name must be at most %d characters", label, RuleNameMaxRunes))
+		}
 		if err := validateWebhookURL(rule.URL); err != nil {
 			problems = append(problems, fmt.Sprintf("webhook rule \"%s\" %s", label, err.Error()))
 		}
@@ -1694,6 +1712,9 @@ func (c Config) Validate() error {
 		label := strings.TrimSpace(rule.Name)
 		if label == "" {
 			label = fmt.Sprintf("rule %d", i+1)
+		}
+		if !validRuleName(rule.Name) {
+			problems = append(problems, fmt.Sprintf("dglab rule \"%s\" name must be at most %d characters", label, RuleNameMaxRunes))
 		}
 		if rule.Channel != "A" && rule.Channel != "B" {
 			problems = append(problems, fmt.Sprintf("dglab rule \"%s\" channel must be A or B", label))
@@ -1804,6 +1825,9 @@ func validateVTS(vts VTSConfig) []string {
 		label := strings.TrimSpace(rule.Name)
 		if label == "" {
 			label = fmt.Sprintf("rule %d", i+1)
+		}
+		if !validRuleName(rule.Name) {
+			problems = append(problems, fmt.Sprintf("VTube Studio rule \"%s\" name must be at most %d characters", label, RuleNameMaxRunes))
 		}
 		switch rule.Action {
 		case "hotkey":

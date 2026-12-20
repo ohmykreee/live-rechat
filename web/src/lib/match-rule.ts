@@ -16,6 +16,7 @@ export type MatchRuleForm = MatchRuleFields & { mapping_name: string };
 export type MatchRuleError = 'platform' | 'kind' | 'regexRequired' | 'regexInvalid' | 'amountNegative' | 'amountFlow';
 
 export const RULE_RESET_AFTER_MAX_MS = 3_600_000;
+export const RULE_NAME_MAX_LENGTH = 100;
 
 export function validRuleKind(kind: string | undefined): kind is Kind {
   return KINDS.includes(kind as Kind);
@@ -23,6 +24,14 @@ export function validRuleKind(kind: string | undefined): kind is Kind {
 
 export function defaultRuleKind(kind: string | undefined): Kind {
   return validRuleKind(kind) ? kind : 'gift';
+}
+
+export function ruleNameTooLong(name: string): boolean {
+  return [...name.trim()].length > RULE_NAME_MAX_LENGTH;
+}
+
+export function fitRuleName(name: string): string {
+  return [...name.trim()].slice(0, RULE_NAME_MAX_LENGTH).join('');
 }
 
 export function contentRegexApplies(kind: string): boolean {
