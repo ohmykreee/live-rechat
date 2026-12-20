@@ -17,7 +17,7 @@ describe('rule dialogs', () => {
     const { page } = app;
     await page.getByRole('tab', { name: '显示与互动' }).click();
     await page.getByRole('tab', { name: 'VRChat 互动' }).click();
-    await page.getByText('触发规则', { exact: true }).waitFor();
+    await page.getByRole('tabpanel', { name: /VRChat 互动/ }).getByText('触发规则', { exact: true }).waitFor();
     await page.getByRole('button', { name: '添加规则' }).click();
     const ruleDialog = page.getByRole('dialog');
     await ruleDialog.waitFor();
@@ -96,7 +96,7 @@ describe('rule dialogs', () => {
   test('validates Webhook rules', async () => {
     const { page } = app;
     await page.getByRole('tab', { name: 'Webhook 推送' }).click();
-    await page.getByText('推送规则', { exact: true }).waitFor();
+    await page.getByRole('tabpanel', { name: /Webhook 推送/ }).getByText('触发规则', { exact: true }).waitFor();
     await page.getByRole('button', { name: '添加规则' }).click();
     const webhookDialog = page.getByRole('dialog');
     await webhookDialog.waitFor();

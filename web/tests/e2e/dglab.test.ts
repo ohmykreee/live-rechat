@@ -26,6 +26,8 @@ describe('Coyote control status bar', () => {
     await page.route('**/api/state', (route) => route.fulfill({ json: state }));
     await page.goto(`${baseURL}/?tab=output`, { waitUntil: 'networkidle' });
     await page.getByRole('tab', { name: '郊狼控制' }).click();
+    const dglabPanel = page.getByRole('tabpanel', { name: /郊狼控制/ });
+    await dglabPanel.getByText('触发规则', { exact: true }).waitFor();
     await page.getByText('已连接 1 个应用', { exact: true }).first().waitFor();
     await page.getByText('已触发 4 次', { exact: true }).waitFor();
     const missedStatus = page.getByText('已跳过 2 次', { exact: true });

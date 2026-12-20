@@ -37,6 +37,7 @@ describe('VTS interaction panel', () => {
       fail('the VTS page should keep the custom parameters section.');
     }
     const vtsPanel = page.getByRole('tabpanel', { name: /VTS 互动/ });
+    await vtsPanel.getByText('触发规则', { exact: true }).waitFor();
     const vtsTarget = vtsPanel.getByText('127.0.0.1:8001', { exact: true });
     await vtsTarget.waitFor();
     if (await vtsTarget.evaluate((element) => element.classList.contains('font-mono'))) {
