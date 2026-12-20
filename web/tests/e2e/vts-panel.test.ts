@@ -169,4 +169,57 @@ describe('VTS interaction panel', () => {
     }
     await app.screenshot(page, 'config-vts.png', { fullPage: true });
   });
+
+  test('virtualizes large hotkey and parameter option lists', async () => {
+    const page = await app.newPage();
+    const state = (await (await fetch(`${app.baseURL}/api/state`)).json()) as StateResponse;
+    state.vts.enabled = true;
+    state.vts.verified = true;
+    state.vts.connected = true;
+    state.vts.connection = 'connected';
+    state.vts.hotkeys = Array.from({ length: 1000 }, (_, index) => ({
+      hotkey_id: `hk-${String(index).padStart(3, '0')}`,
+      name: `Hotkey ${index}`,
+      type: 'TriggerAnimation',
+      description: ''
+    }));
+    state.vts.parameters = Array.from({ length: 1000 }, (_, index) => ({
+      name: `Param${String(index).padStart(4, '0')}`,
+      added_by: '',
+      value: 0,
+      min: 0,
+      max: 1,
+      default_value: 0,
+      custom: false
+    }));
+    await page.route('**/api/state', (route) => route.fulfill({ json: state }));
+    await page.route('**/api/consumers/vts/refresh', (route) => route.fulfill({ json: { ok: true } }));
+    await page.goto(`${app.baseURL}/?tab=output`, { waitUntil: 'networkidle' });
+    await page.getByRole('tab', { name: 'VTS 互动' }).click();
+    await page.getByRole('button', { name: '添加规则', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.waitFor();
+
+    await dialog.locator('#vts-rule-hotkey').click();
+    await page.getByLabel('搜索热键名称、类型或 ID').waitFor();
+    await page.getByRole('option').first().waitFor();
+    const hotkeyRows = await page.getByRole('option').count();
+    if (hotkeyRows >= 100 || (await page.getByRole('option', { name: /Hotkey 999/ }).count()) !== 0) {
+      fail(`hotkey dropdown mounted ${hotkeyRows} rows instead of virtualizing the list.`);
+    }
+    await page.getByLabel('搜索热键名称、类型或 ID').fill('hk-999');
+    await page.getByRole('option', { name: 'Hotkey 999 · TriggerAnimation', exact: true }).click();
+
+    await dialog.getByRole('button', { name: '注入参数', exact: true }).click();
+    await dialog.locator('#vts-rule-parameter').click();
+    await page.getByLabel('搜索参数名称或创建者').waitFor();
+    await page.getByRole('option').first().waitFor();
+    const parameterRows = await page.getByRole('option').count();
+    if (parameterRows >= 100 || (await page.getByRole('option', { name: 'Param0999', exact: true }).count()) !== 0) {
+      fail(`parameter dropdown mounted ${parameterRows} rows instead of virtualizing the list.`);
+    }
+    await page.getByLabel('搜索参数名称或创建者').fill('Param0999');
+    await page.getByRole('option', { name: 'Param0999', exact: true }).click();
+    await page.close();
+  });
 });
