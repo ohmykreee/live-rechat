@@ -81,6 +81,7 @@ export const messages = {
   "status.retrying": "等待重连",
   "status.error": "连接失败",
   "status.stopped": "已停止",
+  "status.warning": "存在异常",
   "status.lastEvent": "最近消息 {time}",
   "status.lastError": "最近错误",
   "method.bilibili.web": "直连直播间",

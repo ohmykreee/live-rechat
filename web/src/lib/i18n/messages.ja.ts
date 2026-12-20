@@ -83,6 +83,7 @@ export const messages = {
   "status.retrying": "再接続を待機中",
   "status.error": "接続に失敗",
   "status.stopped": "停止済み",
+  "status.warning": "異常あり",
   "status.lastEvent": "最新メッセージ {time}",
   "status.lastError": "最新のエラー",
   "method.bilibili.web": "配信ルームに直接接続",

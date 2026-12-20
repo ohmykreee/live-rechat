@@ -83,6 +83,7 @@ export const messages = {
   "status.retrying": "等待重新連線",
   "status.error": "連線失敗",
   "status.stopped": "已停止",
+  "status.warning": "存在異常",
   "status.lastEvent": "最近訊息 {time}",
   "status.lastError": "最近錯誤",
   "method.bilibili.web": "直連直播間",

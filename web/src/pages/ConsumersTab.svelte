@@ -22,6 +22,7 @@
   import Webhook from '@lucide/svelte/icons/webhook';
   import Zap from '@lucide/svelte/icons/zap';
   import { api } from '$lib/api';
+  import { consumerWarning } from '$lib/consumer-status';
   import { t } from '$lib/i18n';
   import {
     DGLAB_PULSE_MAX_BYTES,
@@ -136,6 +137,11 @@
   const webhookRules = $derived(config.consumers.webhook.rules);
   const oscStatus = $derived(liveState?.osc);
   const dglabStatus = $derived(liveState?.dglab);
+  const webWarning = $derived(consumerWarning(liveState, 'web'));
+  const oscWarning = $derived(consumerWarning(liveState, 'osc'));
+  const vtsWarning = $derived(consumerWarning(liveState, 'vts'));
+  const dglabWarning = $derived(consumerWarning(liveState, 'dglab'));
+  const webhookWarning = $derived(consumerWarning(liveState, 'webhook'));
   const dglabDevices = $derived(dglabStatus?.devices ?? []);
   const dglabUnsupportedSlots = $derived(
     new Set(dglabDevices.filter((device) => !device.supported).map((device) => device.slot_id))
@@ -1264,6 +1270,19 @@
   </Button>
 {/snippet}
 
+{#snippet consumerDot(enabled: boolean, warning: boolean)}
+  {@const label = !enabled ? t('status.disabled') : warning ? t('status.warning') : t('common.enabled')}
+  <span
+    class={cn(
+      'size-2 rounded-full',
+      !enabled ? 'bg-muted-foreground/40' : warning ? 'bg-destructive' : 'bg-[var(--success)]'
+    )}
+    role="img"
+    aria-label={label}
+    title={label}
+  ></span>
+{/snippet}
+
 <div class="space-y-5">
   <Tabs bind:value={sectionTab} class="gap-4">
     <TabsScroller variant="line">
@@ -1271,27 +1290,27 @@
         <TabsTrigger value="web" class="flex-none gap-2 px-3">
           <MessagesSquare class="size-3.5" />
           {t('consumers.web.title')}
-          <span class={cn('size-2 rounded-full', liveState?.web.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={liveState?.web.enabled ? t('common.enabled') : t('status.disabled')} title={liveState?.web.enabled ? t('common.enabled') : t('status.disabled')}></span>
+          {@render consumerDot(liveState?.web.enabled ?? false, webWarning)}
         </TabsTrigger>
         <TabsTrigger value="vrchat" class="flex-none gap-2 px-3">
           <Gamepad2 class="size-3.5" />
           {t('consumers.osc.title')}
-          <span class={cn('size-2 rounded-full', liveState?.osc.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={liveState?.osc.enabled ? t('common.enabled') : t('status.disabled')} title={liveState?.osc.enabled ? t('common.enabled') : t('status.disabled')}></span>
+          {@render consumerDot(liveState?.osc.enabled ?? false, oscWarning)}
         </TabsTrigger>
         <TabsTrigger value="vts" class="flex-none gap-2 px-3">
           <FaceSlightlySmilingPlus class="size-3.5" />
           {t('consumers.vts.title')}
-          <span class={cn('size-2 rounded-full', liveState?.vts.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={liveState?.vts.enabled ? t('common.enabled') : t('status.disabled')} title={liveState?.vts.enabled ? t('common.enabled') : t('status.disabled')}></span>
+          {@render consumerDot(liveState?.vts.enabled ?? false, vtsWarning)}
         </TabsTrigger>
         <TabsTrigger value="dglab" class="flex-none gap-2 px-3">
           <Zap class="size-3.5" />
           {t('consumers.dglab.title')}
-          <span class={cn('size-2 rounded-full', liveState?.dglab.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={liveState?.dglab.enabled ? t('common.enabled') : t('status.disabled')} title={liveState?.dglab.enabled ? t('common.enabled') : t('status.disabled')}></span>
+          {@render consumerDot(liveState?.dglab.enabled ?? false, dglabWarning)}
         </TabsTrigger>
         <TabsTrigger value="webhook" class="flex-none gap-2 px-3">
           <Webhook class="size-3.5" />
           {t('consumers.webhook.title')}
-          <span class={cn('size-2 rounded-full', liveState?.webhook.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={liveState?.webhook.enabled ? t('common.enabled') : t('status.disabled')} title={liveState?.webhook.enabled ? t('common.enabled') : t('status.disabled')}></span>
+          {@render consumerDot(liveState?.webhook.enabled ?? false, webhookWarning)}
         </TabsTrigger>
       </TabsList>
     </TabsScroller>

@@ -83,6 +83,7 @@ export const messages = {
   "status.retrying": "Waiting to reconnect",
   "status.error": "Connection failed",
   "status.stopped": "Stopped",
+  "status.warning": "Warning",
   "status.lastEvent": "Latest message {time}",
   "status.lastError": "Latest error",
   "method.bilibili.web": "Direct room connection",

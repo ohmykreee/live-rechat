@@ -20,6 +20,7 @@
   import Webhook from '@lucide/svelte/icons/webhook';
   import Zap from '@lucide/svelte/icons/zap';
   import { api } from '$lib/api';
+  import { consumerWarning } from '$lib/consumer-status';
   import { t } from '$lib/i18n';
   import { ensureSponsors, loadSponsors, sponsorState, type Sponsor } from '$lib/sponsor-list.svelte';
   import type { AppConfig, Kind, SourceStatus, StateResponse } from '$lib/types';
@@ -87,6 +88,11 @@
   const vtsEnabled = $derived(liveState?.vts.enabled ?? config.consumers.vts.enabled);
   const dglabEnabled = $derived(liveState?.dglab.enabled ?? config.consumers.dglab.enabled);
   const webhookEnabled = $derived(liveState?.webhook.enabled ?? config.consumers.webhook.enabled);
+  const webWarning = $derived(consumerWarning(liveState, 'web'));
+  const oscWarning = $derived(consumerWarning(liveState, 'osc'));
+  const vtsWarning = $derived(consumerWarning(liveState, 'vts'));
+  const dglabWarning = $derived(consumerWarning(liveState, 'dglab'));
+  const webhookWarning = $derived(consumerWarning(liveState, 'webhook'));
   const sponsorCount = $derived(
     sponsorState.sponsors
       ? sponsorState.sponsors.diamond.length + sponsorState.sponsors.platinum.length + sponsorState.sponsors.gold.length
@@ -139,6 +145,16 @@
 
 {#snippet statusPill(label: string, variant: 'secondary' | 'outline' | 'destructive', success: boolean)}
   <Badge {variant} class={success ? 'text-[var(--success)]' : ''}>{label}</Badge>
+{/snippet}
+
+{#snippet consumerPill(enabled: boolean, warning: boolean)}
+  {#if !enabled}
+    <Badge variant="outline">{t('status.disabled')}</Badge>
+  {:else if warning}
+    <Badge variant="destructive">{t('status.warning')}</Badge>
+  {:else}
+    <Badge variant="secondary" class="text-[var(--success)]">{t('common.enabled')}</Badge>
+  {/if}
 {/snippet}
 
 {#snippet sponsorCard(sponsor: Sponsor)}
@@ -251,35 +267,35 @@
                 <MessagesSquare class="size-3.5 shrink-0" />
                 <span class="truncate text-sm">{t('consumers.web.title')}</span>
               </div>
-              {@render statusPill(webEnabled ? t('common.enabled') : t('status.disabled'), webEnabled ? 'secondary' : 'outline', webEnabled)}
+              {@render consumerPill(webEnabled, webWarning)}
             </li>
             <li class="flex items-center justify-between gap-2">
               <div class="flex min-w-0 items-center gap-2">
                 <Gamepad2 class="size-3.5 shrink-0" />
                 <span class="truncate text-sm">{t('consumers.osc.title')}</span>
               </div>
-              {@render statusPill(oscEnabled ? t('common.enabled') : t('status.disabled'), oscEnabled ? 'secondary' : 'outline', oscEnabled)}
+              {@render consumerPill(oscEnabled, oscWarning)}
             </li>
             <li class="flex items-center justify-between gap-2">
               <div class="flex min-w-0 items-center gap-2">
                 <FaceSlightlySmilingPlus class="size-3.5 shrink-0" />
                 <span class="truncate text-sm">{t('consumers.vts.title')}</span>
               </div>
-              {@render statusPill(vtsEnabled ? t('common.enabled') : t('status.disabled'), vtsEnabled ? 'secondary' : 'outline', vtsEnabled)}
+              {@render consumerPill(vtsEnabled, vtsWarning)}
             </li>
             <li class="flex items-center justify-between gap-2">
               <div class="flex min-w-0 items-center gap-2">
                 <Zap class="size-3.5 shrink-0" />
                 <span class="truncate text-sm">{t('consumers.dglab.title')}</span>
               </div>
-              {@render statusPill(dglabEnabled ? t('common.enabled') : t('status.disabled'), dglabEnabled ? 'secondary' : 'outline', dglabEnabled)}
+              {@render consumerPill(dglabEnabled, dglabWarning)}
             </li>
             <li class="flex items-center justify-between gap-2">
               <div class="flex min-w-0 items-center gap-2">
                 <Webhook class="size-3.5 shrink-0" />
                 <span class="truncate text-sm">{t('consumers.webhook.title')}</span>
               </div>
-              {@render statusPill(webhookEnabled ? t('common.enabled') : t('status.disabled'), webhookEnabled ? 'secondary' : 'outline', webhookEnabled)}
+              {@render consumerPill(webhookEnabled, webhookWarning)}
             </li>
           </ul>
         </section>
