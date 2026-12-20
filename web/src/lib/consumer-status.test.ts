@@ -24,6 +24,8 @@ function state(
       enabled: true,
       target: "127.0.0.1:9000",
       rules: 0,
+      parameters: [],
+      parameter_types: {},
       sent: 0,
       ...overrides.osc,
     },

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Mapping, OSCRule } from "$lib/types";
+  import type { Mapping, OSCRule, OSCRuleValueType } from "$lib/types";
   import { t } from "$lib/i18n";
   import { Input } from "$lib/components/ui/input";
   import { wholeNumberText } from "$lib/utils";
@@ -18,12 +18,15 @@
     SelectValue,
   } from "$lib/components/ui/select";
   import MatchRuleFields from "$lib/components/MatchRuleFields.svelte";
+  import OSCParameterInput from "$lib/components/OSCParameterInput.svelte";
   import RuleDialog from "$lib/components/RuleDialog.svelte";
 
   type Props = {
     open?: boolean;
     rule: OSCRule;
     mappings: Mapping[];
+    parameters: string[];
+    parameterTypes: Record<string, OSCRuleValueType>;
     editing: boolean;
     onSave: () => void;
     onCancel: () => void;
@@ -34,6 +37,8 @@
     open = $bindable(false),
     rule,
     mappings,
+    parameters,
+    parameterTypes,
     editing,
     onSave,
     onCancel,
@@ -84,6 +89,13 @@
     rule.value = type === "bool" ? "true" : type === "int" ? "1" : "1.0";
     rule.reset_value = type === "bool" ? "false" : "0";
   }
+
+  function selectParameter(parameter: string): void {
+    const valueType = parameterTypes[parameter];
+    if (valueType && valueType !== rule.value_type) {
+      changeType(valueType);
+    }
+  }
 </script>
 
 <RuleDialog
@@ -116,12 +128,14 @@
   <div class="grid gap-4 sm:grid-cols-2">
     <div class="space-y-2">
       <Label for="rule-param">{t("consumers.osc.param")}</Label>
-      <Input
+      <OSCParameterInput
         id="rule-param"
         bind:value={rule.param}
+        {parameters}
+        dialogOpen={open}
+        onSelect={selectParameter}
         placeholder={t("consumers.osc.paramPlaceholder")}
-        class="font-mono"
-        aria-invalid={paramError !== ""}
+        invalid={paramError !== ""}
       />
       {#if paramError}
         <p class="text-xs text-destructive">{paramError}</p>

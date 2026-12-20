@@ -70,6 +70,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /api/sources/{id}/restart", s.handleRestartSource)
 	mux.HandleFunc("POST /api/sources/kuaishou/companion/open", s.handleOpenKuaishouCompanion)
 	mux.HandleFunc("POST /api/consumers/osc/test", s.handleOSCTest)
+	mux.HandleFunc("POST /api/consumers/osc/parameters", s.handleOSCParameters)
 	mux.HandleFunc("POST /api/consumers/vts/connect", s.handleVTSConnect)
 	mux.HandleFunc("POST /api/consumers/vts/forget", s.handleVTSForget)
 	mux.HandleFunc("POST /api/consumers/vts/refresh", s.handleVTSRefresh)

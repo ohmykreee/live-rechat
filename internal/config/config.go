@@ -1217,10 +1217,10 @@ func validRuleName(name string) bool {
 	return utf8.RuneCountInString(strings.TrimSpace(name)) <= RuleNameMaxRunes
 }
 
-// validOSCParamName accepts ASCII identifiers and printable non-ASCII
+// ValidOSCParamName accepts ASCII identifiers and printable non-ASCII
 // characters. VRChat escapes the latter into \uXXXX sequences when it builds
 // the OSC address, so a Chinese parameter name is usable but still one token.
-func validOSCParamName(name string) bool {
+func ValidOSCParamName(name string) bool {
 	if name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > 64 {
 		return false
 	}
@@ -1594,7 +1594,7 @@ func (c Config) Validate() error {
 		param := strings.TrimSpace(rule.Param)
 		if param == "" {
 			problems = append(problems, fmt.Sprintf("OSC rule \"%s\" is missing a parameter name", label))
-		} else if !validOSCParamName(param) {
+		} else if !ValidOSCParamName(param) {
 			problems = append(problems, fmt.Sprintf("OSC rule \"%s\" parameter name may only contain letters, digits, underscores, dots and non-ASCII characters", label))
 		}
 		if rule.ValueType != "bool" && rule.ValueType != "int" && rule.ValueType != "float" {

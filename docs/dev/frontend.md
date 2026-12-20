@@ -25,7 +25,7 @@
 | `web/src/pages/MiddlewareTab.svelte` | 消息样式列表与消息处理设置 |
 | `web/src/pages/ConsumersTab.svelte` | 显示与互动分栏容器、消费者状态圆点和共享样式列表读取 |
 | `web/src/pages/WebConsumerPanel.svelte` | 网页弹幕的主题、数量、在场、筛选、链接参数、醒目规则与 CSS 覆写 |
-| `web/src/pages/OscConsumerPanel.svelte` | VRChat 互动的状态、OSC 目标与触发规则 |
+| `web/src/pages/OscConsumerPanel.svelte` | VRChat 互动的状态、OSC 目标与触发规则；打开规则弹窗时读取后端参数列表 |
 | `web/src/pages/VTSConsumerPanel.svelte` | VTS 实例验证与连接、自定义参数与规则列表；热键和输入参数只在规则下拉框中搜索选择 |
 | `web/src/pages/DGLabConsumerPanel.svelte` | 郊狼控制的配对、设备、波形与控制规则 |
 | `web/src/pages/WebhookConsumerPanel.svelte` | Webhook 推送的状态、超时与推送规则 |
@@ -40,6 +40,7 @@
 | `web/src/lib/match-rule.ts` | 五处规则共用的匹配字段校验 |
 | `web/src/lib/rule-summary.ts` | 规则列表摘要的平台、类型、金额与样式名称显示，以及稳定前缀 ID 生成 |
 | `web/src/lib/name-sort.ts` | 赞助名单等名称的首字母排序（拉丁字母、拼音、假名混排） |
+| `web/src/lib/osc-parameters.ts` | VRChat 参数名搜索：UTF-8 与 `\uXXXX` 转义互转、模糊匹配排序与展示上限 |
 | `web/src/lib/components/BannerStack.svelte` | 页面级横幅容器：按错误、警告排序，统一图标、正文和下载链接 |
 | `web/src/lib/components/LanguageSelect.svelte` | 语言单选胶囊，固定显示各语言自己的名称；每行 4 个，语言变多时换行 |
 | `web/src/lib/components/TabsScroller.svelte` | 标签条的横向滚动容器：固定外壳加内层滚动、压在留白上的细滚动条 |
@@ -105,7 +106,7 @@
 
 ### 规则编辑
 
-VRChat 互动、VTS 互动、郊狼控制、Webhook 推送和网页醒目区共用 `web/src/lib/match-rule.ts` 的匹配字段校验。五个规则弹窗共用 `RuleDialog.svelte`（启用开关、名称、底部按钮）和 `MatchRuleFields.svelte`（平台、消息类型、样式、内容正则、金额范围），字段顺序和文案只维护一份；共用字段的文案使用 `rule.*` 键，消费层自己的文案才放在对应前缀下。规则必须选择一个消息类型，没有“全部类型”选项；新建规则默认选择 `gift`，编辑、复制或导入缺少类型或带有未知类型的异常规则时也回退到 `gift`，后端同样拒绝空类型和未知类型。VRChat、VTS 和郊狼规则在匹配字段后加分割线，因为下面还有参数或动作设置；VTS 规则在分割线之后选择触发热键或注入参数，再从可搜索的 `VTSAssetSelect.svelte` 下拉框中选择当前可用的热键或输入参数。VRChat 与 VTS 共用 `rule.resetAfter*`、`rule.resetValue*` 文案：两者都可以设置自动恢复时长，VRChat 的触发值类型决定恢复值格式，VTS 只有注入参数动作显示数值恢复值，时长为 0 时恢复值输入禁用；VTS 热键动作的恢复是再次触发同一个热键，只显示恢复时长，并使用 `consumers.vts.hotkeyResetHint` 说明，保存热键规则时会保留恢复时长并清空恢复值。郊狼规则在分割线之后放设备、通道、波形、临时强度和持续时间，Webhook 在分割线之后放推送地址和推送说明，网页醒目区没有额外字段。样式下拉统一使用 `MappingSelect.svelte`，数据按每页 500 条从 `GET /api/mappings` 读取全部样式（含全部消息类型，不含 `demo`）：页面加载、样式撤销和每次打开规则弹窗时都会重新读取，弹窗先显示已有列表，请求返回后原地更新；搜索在完整列表内过滤。下拉用 `@tanstack/svelte-virtual` 做虚拟滚动，只挂载视口附近的行，固定行高 32px；滚动容器是 bits-ui 的 `[data-select-viewport]`，要等弹层完成布局、视口高度受约束后再绑定，否则首帧会按整张列表高度测量并挂载全部行。换搜索词或重新打开时都从第一行开始，不会跳到已选样式附近。VTS 的热键和参数下拉复用相同的虚拟滚动方式和视口绑定流程；选项仍来自状态中当前已加载的完整列表（后端各自最多保留 1000 条），搜索在前端完整选项上过滤。删除确认框统一使用 `RuleDeleteDialog.svelte`，框内摘要直接复用列表卡片的信息片段（名称、状态、类型、匹配条件与规则参数）；样式删除确认框同样复用列表行的名称、标记、颜色、平台、类型和消息模板。删除和撤销的列表操作集中在 `rule-undo.ts`。
+VRChat 互动、VTS 互动、郊狼控制、Webhook 推送和网页醒目区共用 `web/src/lib/match-rule.ts` 的匹配字段校验。五个规则弹窗共用 `RuleDialog.svelte`（启用开关、名称、底部按钮）和 `MatchRuleFields.svelte`（平台、消息类型、样式、内容正则、金额范围），字段顺序和文案只维护一份；共用字段的文案使用 `rule.*` 键，消费层自己的文案才放在对应前缀下。规则必须选择一个消息类型，没有“全部类型”选项；新建规则默认选择 `gift`，编辑、复制或导入缺少类型或带有未知类型的异常规则时也回退到 `gift`，后端同样拒绝空类型和未知类型。VRChat、VTS 和郊狼规则在匹配字段后加分割线，因为下面还有参数或动作设置；VTS 规则在分割线之后选择触发热键或注入参数，再从可搜索的 `VTSAssetSelect.svelte` 下拉框中选择当前可用的热键或输入参数。VRChat 规则的参数名称输入框由 `OSCParameterInput.svelte` 提供建议：每次打开规则弹窗时 `OscConsumerPanel.svelte` 调用 `POST /api/consumers/osc/parameters` 并清空旧列表，请求失败静默处理、不弹提示；收到非空列表后，聚焦或点击输入框会在下方弹出与输入框相距 4px 的绝对定位悬浮面板（不占据文档流，覆盖后续字段），空输入显示“键入开始搜索”，输入后由 `web/src/lib/osc-parameters.ts` 在前端匹配并排序（忽略大小写，兼容 UTF-8 与 `\uXXXX` 转义），最多渲染 50 条并提示是否截断；选择结果直接写入参数名，没有匹配或列表为空时仍可保存手动输入，且列表为空时不渲染任何搜索 UI。规则编辑器同时取得后端 `parameter_types` 映射；选择搜索结果时，若该参数类型与当前 `value_type` 不同，会像手动切换类型一样更新参数类型，并把触发值和恢复值重置为该类型的默认值，类型相同或没有类型信息时保持不变。VRChat 与 VTS 共用 `rule.resetAfter*`、`rule.resetValue*` 文案：两者都可以设置自动恢复时长，VRChat 的触发值类型决定恢复值格式，VTS 只有注入参数动作显示数值恢复值，时长为 0 时恢复值输入禁用；VTS 热键动作的恢复是再次触发同一个热键，只显示恢复时长，并使用 `consumers.vts.hotkeyResetHint` 说明，保存热键规则时会保留恢复时长并清空恢复值。郊狼规则在分割线之后放设备、通道、波形、临时强度和持续时间，Webhook 在分割线之后放推送地址和推送说明，网页醒目区没有额外字段。样式下拉统一使用 `MappingSelect.svelte`，数据按每页 500 条从 `GET /api/mappings` 读取全部样式（含全部消息类型，不含 `demo`）：页面加载、样式撤销和每次打开规则弹窗时都会重新读取，弹窗先显示已有列表，请求返回后原地更新；搜索在完整列表内过滤。下拉用 `@tanstack/svelte-virtual` 做虚拟滚动，只挂载视口附近的行，固定行高 32px；滚动容器是 bits-ui 的 `[data-select-viewport]`，要等弹层完成布局、视口高度受约束后再绑定，否则首帧会按整张列表高度测量并挂载全部行。换搜索词或重新打开时都从第一行开始，不会跳到已选样式附近。VTS 的热键和参数下拉复用相同的虚拟滚动方式和视口绑定流程；选项仍来自状态中当前已加载的完整列表（后端各自最多保留 1000 条），搜索在前端完整选项上过滤。删除确认框统一使用 `RuleDeleteDialog.svelte`，框内摘要直接复用列表卡片的信息片段（名称、状态、类型、匹配条件与规则参数）；样式删除确认框同样复用列表行的名称、标记、颜色、平台、类型和消息模板。删除和撤销的列表操作集中在 `rule-undo.ts`。
 
 五个规则列表都支持拖动排序，顺序即匹配优先级；从上到下匹配，OSC、VTS、郊狼与 Webhook 命中第一条后停止。每张卡片抓握点下方显示从 1 开始的序号，点击后改为输入框，失焦或回车按输入的位置重排；小数先截断整数部分，小于 1 落到最前，超过列表长度落到最后，无法解析的输入不改变顺序。样式下拉按显示名称选择，同名样式只出现一次，规则会同时命中这些同名样式。旧规则只有 `mapping_id` 时仍按 ID 匹配，不会自动改写为名称。拖动使用 Svelte `animate:flip` 与 `transition:fade`，悬停位置显示虚线占位；拖到列表外释放时按位置落到第一条或最后一条。
 

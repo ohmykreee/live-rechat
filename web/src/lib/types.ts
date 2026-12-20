@@ -478,6 +478,9 @@ export interface OSCStatus {
   enabled: boolean;
   target: string;
   rules: number;
+  parameters: string[];
+  parameter_types: Record<string, OSCRuleValueType>;
+  parameters_updated_at?: string;
   sent: number;
   last_sent_at?: string;
   last_error?: string;

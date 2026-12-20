@@ -293,7 +293,7 @@ Access logs record the request method, path, status, duration, direct connection
 - Login uses a separate temporary window and does not read your everyday browser's profile or extensions; the window is closed and that attempt's temporary profile is removed when login ends or fails. When the path is empty, the default browser, Chrome and Edge are tried in order; Firefox and browsers derived from it cannot read login information automatically.
 - The trusted reverse proxy only affects the visitor address in logs; it does not restrict connections or provide access control.
 - The Coyote pairing ID is generated in memory only and is never written to the configuration or logs; the page generates the QR code, and the program itself does not contact any DG-LAB service.
-- The program collects no telemetry. It contacts a platform when you connect to it and when it fetches the gift list; it contacts GitHub Releases to check for a new version; the official identity code is sent to the signing service you enter; VTS interaction only connects to the VTube Studio address you enter; and Webhook sends only matching messages to the rule addresses.
+- The program collects no telemetry. It contacts a platform when you connect to it and when it fetches the gift list; it contacts GitHub Releases to check for a new version; the official identity code is sent to the signing service you enter; VRChat interaction sends OSC to the target address you enter and reads the VRChat parameter list from its OSCQuery service on the local network when you open the rule editor; VTS interaction only connects to the VTube Studio address you enter; and Webhook sends only matching messages to the rule addresses.
 
 ## Known limitations
 

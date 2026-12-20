@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { flip } from "svelte/animate";
   import { fade } from "svelte/transition";
   import Copy from "@lucide/svelte/icons/copy";
@@ -29,6 +30,7 @@
     Mapping,
     Notify,
     OSCRule,
+    OSCRuleValueType,
     StateResponse,
   } from "$lib/types";
   import { PLATFORMS } from "$lib/types";
@@ -82,6 +84,9 @@
   let orderDraft = $state("");
   let oscRulesEl = $state<HTMLDivElement | undefined>(undefined);
   let dragGhost: HTMLImageElement | undefined;
+  let oscParameters = $state<string[]>([]);
+  let oscParameterTypes = $state<Record<string, OSCRuleValueType>>({});
+  let oscParameterRequest = 0;
 
   const rules = $derived(config.consumers.osc.rules);
   const oscStatus = $derived(liveState?.osc);
@@ -331,6 +336,30 @@
       testingRule = "";
     }
   }
+
+  async function loadOSCParameters(): Promise<void> {
+    const request = ++oscParameterRequest;
+    try {
+      const response = await api.oscParameters();
+      if (request !== oscParameterRequest) return;
+      oscParameters = response.parameters ?? [];
+      oscParameterTypes = response.parameter_types ?? {};
+    } catch {
+      if (request === oscParameterRequest) {
+        oscParameters = [];
+        oscParameterTypes = {};
+      }
+    }
+  }
+
+  $effect(() => {
+    if (!ruleOpen) return;
+    untrack(() => {
+      oscParameters = [];
+      oscParameterTypes = {};
+      void loadOSCParameters();
+    });
+  });
 </script>
 
 {#snippet ruleDropPlaceholder()}
@@ -661,6 +690,8 @@
   bind:open={ruleOpen}
   rule={draft}
   {mappings}
+  parameters={oscParameters}
+  parameterTypes={oscParameterTypes}
   editing={editingRule}
   onSave={saveRule}
   onCancel={() => (ruleOpen = false)}

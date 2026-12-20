@@ -525,6 +525,11 @@ export const messages = {
   "consumers.osc.param": "パラメーター名",
   "consumers.osc.paramHint": "完全なアドレスは自動で補完されます。",
   "consumers.osc.paramPlaceholder": "例：GiftTrigger",
+  "consumers.osc.paramSearchEmpty":
+    "一致するパラメーターはありません。入力した名前のまま保存できます。",
+  "consumers.osc.paramSearchHint": "入力して検索を開始",
+  "consumers.osc.paramSearchLimit": "最初の {limit} 件のみ表示しています。",
+  "consumers.osc.paramSearchResults": "パラメーターの検索結果",
   "consumers.osc.valueType": "パラメーターの種類",
   "consumers.osc.valueTypeBool": "オン・オフ（bool）",
   "consumers.osc.valueTypeInt": "整数（int）",

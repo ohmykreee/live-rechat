@@ -18,6 +18,17 @@ OSC 地址为 `<address_prefix><param>`，默认前缀 `/avatar/parameters/`。
 
 地址里的非 ASCII 字符按 VRChat 的写法转成 `\uXXXX` 字面量，BMP 之外的字符按 UTF-16 代理对拆成两段（`😀` → `\ud83d\ude00`）。VRChat 只匹配转义后的文本，直接发 UTF-8 原文不会命中，所以 `测试开关` 实际发送的地址是 `/avatar/parameters/\u6d4b\u8bd5\u5f00\u5173`。这是 VRChat 的实现行为，官方文档没有承诺，升级 VRChat 后需要重新验证。
 
+## 参数列表
+
+规则编辑器每次打开都会调用 `POST /api/consumers/osc/parameters`，由后端按自己已保存的配置决定是否向 VRChat 的 OSCQuery HTTP 服务请求当前角色的参数列表。前端不会自行决定请求条件。
+
+- 只有已保存的 VRChat 互动开启且地址前缀规范化后为 `/avatar/parameters/` 时才请求 VRChat。禁用功能、改成其它前缀、更换目标地址或端口都会清空内存中的列表并丢弃迟到的响应；规范化与规则编译一致（补上开头的 `/` 和结尾的 `/`）。
+- VRChat 每次启动会为 OSCQuery HTTP 服务选择一个随机 TCP 端口，并通过 mDNS 的 `_oscjson._tcp.local.` 服务广播。`internal/consumer/osc/discovery.go` 在 OSC 消费层内部完成发现，不提供给其它模块：先尝试配置主机的 OSC 目标端口下一个端口（默认 `9000` 对应 `9001`）和 `9001` 作为兼容直连，都失败后向 `224.0.0.251:5353` 查询 PTR 记录（最多等待 800ms），只采纳实例名包含 `VRChat` 的广告，读取 SRV 端口及目标 A/AAAA 地址，再依次用配置主机和广告地址尝试该端口。请求路径为 `/avatar/parameters`，只读取节点下的直接叶子参数，不跟随嵌套命名空间。
+- 获取是 best effort：未运行、mDNS 无响应、超时、非 200、响应超过 4 MiB、JSON 非法或缺少参数节点都返回空数组。接口仍返回成功，不写入 `last_error`，不产生 info / warn 日志；失败只记 debug。
+- 参数列表不写入配置，只在内存中保留最近一次获取结果，最多 1000 条。名称去除首尾空白，只接受与规则配置相同的合法参数名；VRChat 地址里的 `\uXXXX` 转义会解码为 UTF-8 名称（含代理对），重复项按解码后的名称去重，最终按忽略大小写的名称排序。节点的 `TYPE` 按 `T` / `F` → `bool`、`i` → `int`、`f` → `float` 映射为规则类型；缺失或其它类型不写入类型表，但参数名仍保留。获取失败会清空旧列表和类型表。
+- `POST /api/consumers/osc/parameters` 始终返回 `{ok, parameters, parameter_types}`，`parameters` 始终是名称数组，`parameter_types` 始终是对象，只包含已知类型的参数。`GET /api/state` 的 `osc.parameters` / `osc.parameter_types` 和诊断接口的 `osc_consumer` 中同名字段是同一份内存数据，`parameters_updated_at` 是最近一次成功获取的时间，列表清空后省略。
+- 前端只有拿到非空列表后才显示参数名搜索建议。点击或聚焦参数名称输入框后在下方弹出绝对定位的悬浮面板，与输入框相距 4px 且不占据文档流，会覆盖后续字段：输入为空时显示“键入开始搜索”，输入后在前端做忽略大小写的模糊匹配（前缀、子串优先，其次按顺序的子序列），同时尝试原始 UTF-8 名称和 `\uXXXX` 转义形式；按相关度和名称长度排序，最多渲染 50 条，并提示是否还有更多结果。没有匹配时提示仍可保存当前输入，不阻止保存。列表为空时不显示面板、提示或任何搜索行为。选择搜索结果时，如果后端提供了该参数的类型且与当前 `value_type` 不同，会像手动切换类型一样更新参数类型，并把触发值和恢复值重置为该类型的默认值；类型相同或没有类型信息时保持当前选择。
+
 ## 规则匹配
 
 每条规则可选择：
@@ -57,4 +68,4 @@ node scripts/osc-mock.mjs --listen 127.0.0.1:9000
 
 ## 测试
 
-`internal/consumer/osc/osc_test.go` 使用本机 UDP 接收器验证 bool 触发与恢复、手动测试、int / float 值、金额范围和平台过滤、metadata 金额回退、非法规则和非 ASCII 参数名的转义。解码器在包内测试文件中，Node 模拟器在 `scripts/osc-mock.mjs` 中自带独立解码器。
+`internal/consumer/osc/osc_test.go` 使用本机 UDP 接收器验证 bool 触发与恢复、手动测试、int / float 值、金额范围和平台过滤、metadata 金额回退、非法规则和非 ASCII 参数名的转义；`internal/consumer/osc/parameters_test.go` 使用本机 HTTP 模拟 OSCQuery 验证参数列表解析、类型映射、转义解码、1000 条上限、保存配置门槛、失败时静默返回空、mDNS 发现端口的回退和迟到响应；`internal/consumer/osc/discovery_test.go` 覆盖 mDNS 的 PTR/SRV/A/AAAA 记录解析、服务过滤、排序和取消。`internal/server/osc_parameters_test.go` 覆盖参数列表接口与带类型的 `parameters` / `parameter_types` 状态字段；`web/src/lib/osc-parameters.test.ts` 覆盖前端模糊搜索与展示上限，`web/tests/e2e/osc-parameters.test.ts` 覆盖选择结果后自动更新参数类型。解码器在包内测试文件中，Node 模拟器在 `scripts/osc-mock.mjs` 中自带独立解码器。

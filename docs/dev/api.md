@@ -30,6 +30,7 @@
 | POST | `/api/sources/{id}/restart` | 重启一个输入层（`bilibili`、`kuaishou`、`acfun`、`youtube`、`twitch`、`demo`） |
 | POST | `/api/sources/kuaishou/companion/open` | 启动已安装的快手直播伴侣；已运行时直接返回 |
 | POST | `/api/consumers/osc/test` | 按已保存规则发送一次 OSC 测试 |
+| POST | `/api/consumers/osc/parameters` | 尝试读取 VRChat 当前角色的参数列表；失败或条件不满足时返回空数组 |
 | POST | `/api/consumers/vts/connect` | 验证并连接 VTube Studio；已有验证时重新连接 |
 | POST | `/api/consumers/vts/forget` | 忘记 VTube Studio 验证并断开连接 |
 | POST | `/api/consumers/vts/refresh` | 重新读取当前模型的热键和输入参数 |
@@ -84,6 +85,11 @@
 `POST /api/consumers/dglab/test` 接受 `{rule_id}`，同步返回是否已下发。功能未开启、配置未保存、没有已连接设备或规则不存在时返回 400 和可操作的英文原因。
 
 `POST /api/consumers/dglab/waveform/preview` 接受 `{text}` 或 `{waveform}`：`text` 用与规则编译相同的 `internal/dglabwave` 解析器，`waveform` 用内置预设的实际帧；两者返回 `{speed, sections, rest_ms, duration_ms, rendered_ms, frames, truncated, samples}`。`samples` 是 25 ms 样本，包含 `time_ms`、`amplitude`、`period_ms`、`section`；`section` 为 0 表示休息段，`rendered_ms` 最多 60000。自定义 `.pulse` 的 `rendered_ms` 是实际文件长度（含休息段）；内置预设短于 2 秒时会重复到至少 2 秒，`duration_ms` 仍表示预设周期。解析失败返回 400 和 `dglab_waveform_invalid`，`message` 指出具体小节或字段；未知内置波形返回 `dglab_waveform_unknown`。该接口不要求郊狼控制已开启。
+
+### VRChat 互动
+
+- `GET /api/state` 的 `osc` 与诊断接口的 `osc_consumer` 使用同一个状态结构：`enabled`、`target`、`rules`、`parameters`、`parameter_types`、`parameters_updated_at`、`sent`、`last_sent_at` 和 `last_error`。`parameters` 始终是字符串数组，只在内存中保存，最多 1000 条；没有成功获取过或已清空时为空数组。`parameter_types` 是名称到 `bool` / `int` / `float` 的对象，只包含 OSCQuery 返回了已知 `TYPE` 的参数，始终是对象。
+- `POST /api/consumers/osc/parameters` 不需要请求体，始终返回 200 `{ok: true, parameters, parameter_types}`。只有已保存配置中的 VRChat 互动开启且规范化地址前缀为 `/avatar/parameters/` 时才会向 VRChat 的 OSCQuery 请求参数；未开启、其它前缀、VRChat 未运行、超时或响应无效时返回空数组和空对象。失败不设置 `last_error`，也不产生 info / warn 日志。列表解析、类型映射、上限和前端搜索语义见 [`osc.md`](osc.md)。
 
 ### VTube Studio 互动
 

@@ -33,6 +33,9 @@ type Consumer struct {
 	resetTimers map[string]*time.Timer
 	resetEpoch  uint64
 	target      string
+	// parameterSeq invalidates in-flight parameter-list fetches whenever the
+	// target, prefix, enabled state, or a newer fetch supersedes them.
+	parameterSeq uint64
 }
 
 type compiledRule struct {
@@ -44,19 +47,27 @@ type compiledRule struct {
 }
 
 type Status struct {
-	Enabled    bool      `json:"enabled"`
-	Target     string    `json:"target"`
-	Rules      int       `json:"rules"`
-	Sent       uint64    `json:"sent"`
-	LastSentAt time.Time `json:"last_sent_at,omitempty"`
-	LastError  string    `json:"last_error,omitempty"`
+	Enabled             bool              `json:"enabled"`
+	Target              string            `json:"target"`
+	Rules               int               `json:"rules"`
+	Parameters          []string          `json:"parameters"`
+	ParameterTypes      map[string]string `json:"parameter_types"`
+	ParametersUpdatedAt time.Time         `json:"parameters_updated_at,omitempty"`
+	Sent                uint64            `json:"sent"`
+	LastSentAt          time.Time         `json:"last_sent_at,omitempty"`
+	LastError           string            `json:"last_error,omitempty"`
 }
 
 func New(cfg config.OSCConfig, logger *slog.Logger) *Consumer {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	c := &Consumer{logger: logger, cfg: cfg, ruleGens: map[string]uint64{}, resetTimers: map[string]*time.Timer{}}
+	c := &Consumer{
+		logger: logger, cfg: cfg,
+		status:      Status{Parameters: []string{}, ParameterTypes: map[string]string{}},
+		ruleGens:    map[string]uint64{},
+		resetTimers: map[string]*time.Timer{},
+	}
 	c.Apply(cfg)
 	return c
 }
@@ -74,6 +85,7 @@ func (c *Consumer) Apply(cfg config.OSCConfig) error {
 	// below fails. Compile errors return before this point and leave the
 	// active rules and their timers untouched.
 	c.cancelResetTimersLocked()
+	old := c.cfg
 	oldTarget := net.JoinHostPort(c.cfg.Host, strconv.Itoa(c.cfg.Port))
 	needsDial := cfg.Enabled && (c.conn == nil || oldTarget != target)
 	if c.conn != nil && (!cfg.Enabled || oldTarget != target) {
@@ -89,6 +101,7 @@ func (c *Consumer) Apply(cfg config.OSCConfig) error {
 			c.enabled = false
 			c.target = target
 			c.resetEpoch++
+			c.reconcileParameterCacheLocked(old)
 			return errors.New("cannot connect to the osc target, check the address and port")
 		}
 		c.conn = conn
@@ -102,6 +115,7 @@ func (c *Consumer) Apply(cfg config.OSCConfig) error {
 	c.status.Enabled = cfg.Enabled
 	c.status.Target = target
 	c.status.Rules = len(rules)
+	c.reconcileParameterCacheLocked(old)
 	return nil
 }
 
@@ -111,6 +125,8 @@ func (c *Consumer) Stop() {
 	c.cancelResetTimersLocked()
 	c.enabled = false
 	c.resetEpoch++
+	c.parameterSeq++
+	c.clearParametersLocked()
 	if c.conn != nil {
 		_ = c.conn.Close()
 		c.conn = nil
@@ -143,7 +159,13 @@ func (c *Consumer) Consume(message domain.Message) {
 func (c *Consumer) Snapshot() Status {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return c.status
+	status := c.status
+	status.Parameters = append([]string{}, c.status.Parameters...)
+	status.ParameterTypes = make(map[string]string, len(c.status.ParameterTypes))
+	for name, valueType := range c.status.ParameterTypes {
+		status.ParameterTypes[name] = valueType
+	}
+	return status
 }
 
 // Test sends one configured rule value without needing a live event. It
@@ -263,16 +285,7 @@ func (c *Consumer) recordError(err error) {
 
 func compileRules(cfg config.OSCConfig) ([]compiledRule, error) {
 	var out []compiledRule
-	prefix := strings.TrimSpace(cfg.AddressPrefix)
-	if prefix == "" {
-		prefix = "/avatar/parameters/"
-	}
-	if !strings.HasPrefix(prefix, "/") {
-		prefix = "/" + prefix
-	}
-	if !strings.HasSuffix(prefix, "/") {
-		prefix += "/"
-	}
+	prefix := normalizedAddressPrefix(cfg.AddressPrefix)
 	for _, rule := range cfg.Rules {
 		if strings.TrimSpace(rule.Param) == "" {
 			return nil, fmt.Errorf("osc rule \"%s\" is missing a parameter name", rule.Name)

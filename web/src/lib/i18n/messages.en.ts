@@ -520,6 +520,11 @@ export const messages = {
   "consumers.osc.param": "Parameter name",
   "consumers.osc.paramHint": "The full address is filled in automatically.",
   "consumers.osc.paramPlaceholder": "For example: GiftTrigger",
+  "consumers.osc.paramSearchEmpty":
+    "No matching parameters. You can still save the current input.",
+  "consumers.osc.paramSearchHint": "Type to start searching",
+  "consumers.osc.paramSearchLimit": "Showing the first {limit} results.",
+  "consumers.osc.paramSearchResults": "Parameter search results",
   "consumers.osc.valueType": "Parameter type",
   "consumers.osc.valueTypeBool": "Switch (bool)",
   "consumers.osc.valueTypeInt": "Integer (int)",

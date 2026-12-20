@@ -15,6 +15,7 @@ import type {
   MappingStatsResponse,
   MappingUpdateResponse,
   OSCRule,
+  OSCRuleValueType,
   QueueClearResponse,
   StateResponse,
   UndoResult,
@@ -148,6 +149,15 @@ export const api = {
     request<{ ok: boolean }>("/api/consumers/osc/test", {
       method: "POST",
       body: JSON.stringify({ rule_id: rule.id }),
+    }),
+  oscParameters: () =>
+    request<{
+      ok: boolean;
+      parameters: string[];
+      parameter_types: Record<string, OSCRuleValueType>;
+    }>("/api/consumers/osc/parameters", {
+      method: "POST",
+      body: JSON.stringify({}),
     }),
   connectVTS: () =>
     request<{ ok: boolean; verified: boolean; config: AppConfig }>(

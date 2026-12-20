@@ -369,6 +369,26 @@ func (s *Server) handleOSCTest(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "sent": 1})
 }
 
+// handleOSCParameters refreshes VRChat's avatar parameter list for the rule
+// editor. The consumer decides from the saved configuration whether the list
+// applies; an unavailable OSCQuery service still returns an empty list.
+func (s *Server) handleOSCParameters(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	list := s.app.OSC().RefreshParameterList(ctx)
+	if list.Names == nil {
+		list.Names = []string{}
+	}
+	if list.ValueTypes == nil {
+		list.ValueTypes = map[string]string{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":              true,
+		"parameters":      list.Names,
+		"parameter_types": list.ValueTypes,
+	})
+}
+
 func (s *Server) handleVTSConnect(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
 	defer cancel()
