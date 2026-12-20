@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Regenerates the PNG/ICO app icon assets and the README icon from assets/icon.svg.
+// Regenerates the PNG/ICO app icon assets, the VTube Studio plugin icon and the
+// README icon from assets/icon.svg.
 // Requires the Playwright Chromium installed for the web workspace.
 import { readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -25,6 +26,7 @@ for (const size of sizes) {
   pngs.set(size, shot);
   if (size === 256) await writeFile(path.join(root, 'assets', 'icon.png'), shot);
 }
+await writeFile(path.join(root, 'assets', 'vts-plugin-icon.png'), pngs.get(128));
 
 // README icon: rounded white tile with the artwork inset so it keeps a margin.
 // Playwright screenshots only cover PNG/JPEG, so the WebP is encoded through the
@@ -64,5 +66,5 @@ await writeFile(
   Buffer.concat([header, ...entries, ...sizes.map((size) => pngs.get(size))])
 );
 console.log(
-  `Generated assets/icon.png, assets/app.ico (${sizes.join(', ')} px) and assets/icon-readme.webp`
+  `Generated assets/icon.png, assets/app.ico (${sizes.join(', ')} px), assets/vts-plugin-icon.png (128 px) and assets/icon-readme.webp`
 );

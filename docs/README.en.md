@@ -19,7 +19,7 @@
 
 ---
 
-ReChat is for **aggregating and redistributing live interactions across platforms**: it gathers messages from Bilibili, Kuaishou, AcFun, YouTube and Twitch, then delivers them to OBS, VRChat, a Coyote device, or your own service.
+ReChat is for **aggregating and redistributing live interactions across platforms**: it gathers messages from Bilibili, Kuaishou, AcFun, YouTube and Twitch, then delivers them to OBS, VRChat, VTube Studio, a Coyote device, or your own service.
 
 The program runs on your computer, and its settings stay there too. After you double-click to start it, open the console at the address shown in the window.
 
@@ -29,21 +29,21 @@ ReChat first receives live interactions from different platforms, unifies their 
 
 | Aggregation | Unified processing | Redistribution |
 |---|---|---|
-| Bilibili, Kuaishou, AcFun, YouTube, Twitch | Message types, names, colors, templates and rules | Web overlay, VRChat, Coyote, Webhook |
+| Bilibili, Kuaishou, AcFun, YouTube, Twitch | Message types, names, colors, templates and rules | Web overlay, VRChat, VTube Studio, Coyote, Webhook |
 
-It can aggregate comments, gifts, likes, memberships, entries and presence information; what you actually get depends on the platform and the connection method. The four redistribution methods are independent and can be enabled at the same time.
+It can aggregate comments, gifts, likes, memberships, entries and presence information; what you actually get depends on the platform and the connection method. The five redistribution methods are independent and can be enabled at the same time.
 
 ### Unified message styles and rules
 
 - Comments, paid pins, gift donations, light interactions, memberships and identity, entries and presence each have their own style. Names can be duplicated; when a rule matches by name, all styles with that name match.
 - The style list supports per-row selection and a one-click select-all for the current search and filters. Selected styles can be renamed, recolored, or deleted together; deletion asks for confirmation first.
-- Message styles and each of the four rule lists can be exported separately as JSON and imported from a file exported in the same place. Importing never deletes existing items: styles are updated by ID or added, and rules are added to the current page and take effect after you save. A version or update-channel mismatch is shown before importing.
+- Message styles and each of the five rule lists can be exported separately as JSON and imported from a file exported in the same place. Importing never deletes existing items: styles are updated by ID or added, and rules are added to the current page and take effect after you save. A version or update-channel mismatch is shown before importing.
 - The program fetches the gift list as needed and fills in names and colors automatically. Gifts with the same name but different IDs are kept separately; when a limited-time gift is delisted, its style is not deleted and its ID is not changed.
 - Edits only affect messages received afterwards. History is cleared on restart; styles are kept.
 
-Rules for all four outputs share the same amount handling: Bilibili gold seeds, Kuaishou Kuaibi coins and AcFun AC coins are converted to yuan, paid pins use their original price, and YouTube Super Chat uses the currency amount returned by the platform; Twitch Bits are not converted to money. Enter 0 for no limit.
+Rules for all five outputs share the same amount handling: Bilibili gold seeds, Kuaishou Kuaibi coins and AcFun AC coins are converted to yuan, paid pins use their original price, and YouTube Super Chat uses the currency amount returned by the platform; Twitch Bits are not converted to money. Enter 0 for no limit.
 
-### Four ways to redistribute
+### Five ways to redistribute
 
 **Web overlay: put it in OBS or on a web page**
 
@@ -60,6 +60,14 @@ Rules for all four outputs share the same amount handling: Bilibili gold seeds, 
 - Filter messages by platform, message type, style, amount, and a regular expression the comment text must match.
 - Trigger values can be on/off, integers or decimals, with an optional delay in milliseconds before the value reverts. Rules can be reordered by dragging or by clicking the index number; matching stops at the first hit.
 - After saving, you can send a test to confirm that VRChat receives it.
+
+**VTube Studio interaction: let live messages trigger VTube Studio hotkeys or parameters**
+
+- First allow plugin API access in VTube Studio. Open "Show and interact → VTS interaction"; the default target is `127.0.0.1:8001`. Change the address or port if needed, enable the feature, save, and click "Verify and connect". The first verification asks you to approve the plugin in a VTube Studio prompt, which shows this application's icon.
+- Only one VTube Studio instance can be verified and connected at a time. To connect another instance, click "Forget verification" first, then change the address and verify again. Verification is stored only in the local configuration.
+- In the rule editor you can search and choose from the current model's hotkeys or input parameters; opening the rule editor refreshes them automatically, they also refresh after a model change, and you can click "Refresh hotkeys and parameters" in the rules area. You can also add up to 100 custom parameters: names use 4–32 ASCII letters or digits, values range from -1000000 to 1000000, and descriptions are at most 255 characters. After you save, the program sends the parameters to VTube Studio to be created or updated. Removing an entry does not delete a parameter already created in VTube Studio.
+- Each rule either triggers a hotkey or injects one value into an input parameter. Both actions can set an auto reset delay in milliseconds, like VRChat interaction; new rules default to 1000 ms. When the delay elapses, a hotkey rule triggers the same hotkey again, while a parameter rule injects a separate reset value (0 by default). A delay of 0 means no reset. Rules are evaluated from top to bottom and stop at the first match.
+- VTube Studio keeps an injected value for about one second and then returns the parameter to its other input source unless another value is injected. Timed recovery injects the reset value again or triggers the same hotkey again after the chosen delay. You can send a test after saving, and tests follow the auto reset setting too. Hotkeys and parameters come from the active connection, so you may need to choose again when disconnected or after a model change.
 
 **Coyote control: let live messages control a Coyote device**
 
@@ -194,9 +202,9 @@ There is no switch for this on the Settings page. Either option enables it:
 - Add `persist_queue = true` under `[middleware]` in `config.toml`, save and restart.
 - Start with `--persist-queue`, or set `LIVE_RECHAT_PERSIST_QUEUE=true`. Precedence is the same as for other settings: command line > environment > configuration file.
 
-Each log keeps only its own queue: the middleware queue follows "Messages to keep", the overlay history follows its display filter and message limit, highlights follow the highlight history limit, and the webhook log keeps only unfinished deliveries; none grows without bound. `persist_queue_fsync_ms` caps how long a record may stay unflushed, 1000 ms by default; a larger value writes less often but can lose more on a crash, and 0 leaves the schedule to the operating system. A normal exit flushes the logs and keeps pending deliveries; a crash loses at most about one second of records. Restored messages are only displayed and never trigger VRChat interactions or webhook pushes again. Restored pending webhook deliveries are sent again; receivers can deduplicate with the message ID and rule ID.
+Each log keeps only its own queue: the middleware queue follows "Messages to keep", the overlay history follows its display filter and message limit, highlights follow the highlight history limit, and the webhook log keeps only unfinished deliveries; none grows without bound. `persist_queue_fsync_ms` caps how long a record may stay unflushed, 1000 ms by default; a larger value writes less often but can lose more on a crash, and 0 leaves the schedule to the operating system. A normal exit flushes the logs and keeps pending deliveries; a crash loses at most about one second of records. Restored messages are only displayed and never trigger VRChat interactions, VTS interactions, Coyote control or webhook pushes again. Restored pending webhook deliveries are sent again; receivers can deduplicate with the message ID and rule ID.
 
-The "Clear all message queues" button under "Message styles → Message handling" clears both the memory and the disk copy right away, empties the overlay, drops pending webhook pushes and Coyote operations, and clears the online list and platform viewer counts at the top. Requests already in flight are not interrupted. It asks for no confirmation, and new messages keep arriving.
+The "Clear all message queues" button under "Message styles → Message handling" clears both the memory and the disk copy right away, empties the overlay, drops pending webhook pushes, VTS triggers and Coyote operations, and clears the online list and platform viewer counts at the top. Requests already in flight are not interrupted, and scheduled recoveries still run on time. It asks for no confirmation, and new messages keep arriving.
 
 ### Let LAN devices connect
 
@@ -279,11 +287,11 @@ Access logs record the request method, path, status, duration, direct connection
 ## Connection and privacy
 
 - By default it listens only on this machine and requires no login. After you change it to `0.0.0.0`, devices on the LAN can open the console and overlay, still without a login.
-- Login information, the HTTPS certificate and private key, and Webhook addresses (which may contain tokens) are stored in the local configuration; certificate files given by startup options or environment variables are not copied into the configuration. Do not use the program on a shared or untrusted computer, and keep the configuration and certificate files safe.
+- Login information, the HTTPS certificate and private key, the VTube Studio verification token and Webhook addresses (which may contain tokens) are stored in the local configuration; certificate files given by startup options or environment variables are not copied into the configuration. Do not use the program on a shared or untrusted computer, and keep the configuration and certificate files safe.
 - Login uses a separate temporary window and does not read your everyday browser's profile or extensions; the window is closed and that attempt's temporary profile is removed when login ends or fails. When the path is empty, the default browser, Chrome and Edge are tried in order; Firefox and browsers derived from it cannot read login information automatically.
 - The trusted reverse proxy only affects the visitor address in logs; it does not restrict connections or provide access control.
 - The Coyote pairing ID is generated in memory only and is never written to the configuration or logs; the page generates the QR code, and the program itself does not contact any DG-LAB service.
-- The program collects no telemetry. It contacts a platform when you connect to it and when it fetches the gift list; it contacts GitHub Releases to check for a new version; the official identity code is sent to the signing service you enter; and Webhook sends only matching messages to the rule addresses.
+- The program collects no telemetry. It contacts a platform when you connect to it and when it fetches the gift list; it contacts GitHub Releases to check for a new version; the official identity code is sent to the signing service you enter; VTS interaction only connects to the VTube Studio address you enter; and Webhook sends only matching messages to the rule addresses.
 
 ## Known limitations
 
@@ -297,6 +305,7 @@ Access logs record the request method, path, status, duration, direct connection
 - Style undo is available only for 5 seconds after the most recent style write. After the program exits or crashes, saved writes remain, but they can no longer be undone.
 - The overlay page still opens after the web overlay is turned off, but it has no new messages; custom CSS changes appearance only, and content such as tags, scripts or `@import` is rejected.
 - Webhook failures are not retried; new messages are skipped when the receiver responds slowly or too many are pending.
+- VTube Studio interaction verifies and connects to one instance at a time; to switch instances, forget the verification and authorize again in VTube Studio. Hotkeys and parameters come from the current model, so choices made in older rules may be unavailable after a model change. Custom parameters are limited to 100; an injected value returns to its other input source after about one second without another injection, and timed recovery injects the reset value or triggers the same hotkey only once more rather than keeping the parameter occupied.
 - Coyote control works over the LAN only: the phone and computer must be on the same network, the console cannot listen only on this machine, and remote control through the official relay is not supported. The pairing link changes when the program restarts, so scan again afterwards.
 - Rules only raise the intensity temporarily. The app resets the temporary intensity to zero when the duration ends, while the base intensity you set in the app is kept.
 - Custom waveforms are re-rendered from the intensity envelope and frequency settings in the `.pulse` file, with fixed, section-wide, within-element and between-element gradients supported. Different app versions may render them differently; the hardware is authoritative. Each file may be at most 128 KB; the waveform cycle may be up to 1 hour, but a rule runs for at most 60 seconds, so later parts are not played.
@@ -328,6 +337,8 @@ To update, quit the program and replace the executable with the new version, kee
 | HTTPS cannot be enabled | Make sure the certificate and private key are both PEM, unencrypted and match each other, and provide both; when using files, check the paths and read permissions |
 | The overlay is blank in OBS | Make sure the web overlay is enabled, that the address uses the current protocol (HTTP or HTTPS), and that the browser source can reach it |
 | The phone cannot scan or reach the Coyote pairing | Make sure the listen address is `0.0.0.0`, the phone and computer are on the same network, and the phone can open the console address; click "Refresh addresses" and scan again |
+| VTube Studio verification fails or cannot connect | Make sure VTube Studio is running, plugin API access is allowed, and the instance address and port are correct; if saved verification was revoked, click "Forget verification" and authorize again |
+| VTube Studio hotkeys or parameters are unavailable | Make sure VTS interaction is connected and the model is loaded, then click "Refresh hotkeys and parameters"; custom parameters are created again when you save or reconnect |
 | Webhook receives no pushes | Send a test first and check the address, port, receiving process and firewall; the receiver must return 2xx within the timeout |
 
 When reporting a problem, include the system diagnostics from the Settings page and the relevant log excerpt; do not submit full login information, certificate private keys or Webhook addresses that contain tokens.

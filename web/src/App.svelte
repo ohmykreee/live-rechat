@@ -24,6 +24,7 @@
   import { applyLocalUndo } from '$lib/rule-undo';
   import type { AppConfig, ImportedSettings, LocalUndo, NotifyOptions, RuntimeInfo, StateResponse, ToastKind, UndoToken, UpdateStatus } from '$lib/types';
   import { cn } from '$lib/utils';
+  import { VTS_MAX_PARAMETERS } from '$lib/vts';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import { Tabs, TabsContent, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
@@ -146,14 +147,20 @@
   }
 
   async function undoToast(toast: Toast): Promise<void> {
-    // Rule edits are local config drafts. Their undo is local too, and every
-    // such toast keeps its own action, so several edits can be undone in turn.
+    // Rule and VTS parameter edits are local config drafts. Their undo is local
+    // too, and every such toast keeps its own action, so several edits can be
+    // undone in turn.
     if (toast.localUndo) {
       const action = toast.localUndo;
       dismiss(toast.id);
       try {
         if (!config) throw new Error(t('app.loadFailedHint'));
-        applyLocalUndo(config, action);
+        if (!applyLocalUndo(config, action)) {
+          notify('error', t('toast.undoFailed', {
+            message: t('consumers.vts.parametersLimitReached', { limit: VTS_MAX_PARAMETERS })
+          }));
+          return;
+        }
         notify('success', t('toast.undoneLocal'));
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -256,6 +263,45 @@
     config = outcome.config;
     if (outcome.saved !== false) original = JSON.stringify(outcome.config);
     restartRequired = outcome.restartRequired;
+    void pollState();
+  }
+
+  function isConfigRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+  }
+
+  function applyServerChanges(
+    target: Record<string, unknown>,
+    before: Record<string, unknown>,
+    next: Record<string, unknown>
+  ): void {
+    for (const key of Object.keys(next)) {
+      if (JSON.stringify(before[key]) === JSON.stringify(next[key])) continue;
+      const targetValue = target[key];
+      if (isConfigRecord(before[key]) && isConfigRecord(next[key]) && isConfigRecord(targetValue)) {
+        applyServerChanges(targetValue, before[key], next[key]);
+      } else {
+        target[key] = structuredClone(next[key]);
+      }
+    }
+  }
+
+  function applySyncedConfig(next: AppConfig): void {
+    // Verification persists credentials while a request may be waiting for
+    // approval. Apply only what changed on the server and keep local drafts
+    // created after the request started.
+    if (!config || !original) {
+      config = next;
+      original = JSON.stringify(next);
+    } else {
+      const before = JSON.parse(original) as AppConfig;
+      applyServerChanges(
+        config as unknown as Record<string, unknown>,
+        before as unknown as Record<string, unknown>,
+        next as unknown as Record<string, unknown>
+      );
+      original = JSON.stringify(next);
+    }
     void pollState();
   }
 
@@ -424,7 +470,7 @@
           <MiddlewareTab {config} {liveState} {dirty} {notify} {mappingsRevision} onImported={applyImportedSettings} />
         </TabsContent>
         <TabsContent value="output">
-          <ConsumersTab {config} {liveState} {notify} {dirty} {mappingsRevision} onImported={applyImportedSettings} onRefreshState={pollState} />
+          <ConsumersTab {config} {liveState} {notify} {dirty} {mappingsRevision} onImported={applyImportedSettings} onRefreshState={pollState} onConfigSynced={applySyncedConfig} />
         </TabsContent>
         <TabsContent value="settings">
           <SettingsTab {config} {runtime} {liveState} {notify} onUpdateChecked={applyUpdate} />

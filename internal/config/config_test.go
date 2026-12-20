@@ -107,6 +107,9 @@ func TestValidation(t *testing.T) {
 			c.Consumers.OSC.Enabled = true
 			c.Consumers.OSC.Rules = []OSCRule{{ID: "x", Name: "x", Kind: "paid_top", ContentRegex: "(", Param: "SC", ValueType: "bool", Value: "true"}}
 		}, "invalid regular expression"},
+		{"osc missing kind", func(c *Config) {
+			c.Consumers.OSC.Rules = []OSCRule{{ID: "x", Name: "x", Param: "Gift", ValueType: "bool", Value: "true"}}
+		}, `OSC rule "x" has an invalid message kind`},
 		{"highlight history", func(c *Config) { c.Consumers.Web.Highlight.History = 0 }, "highlight history"},
 		{"highlight platform", func(c *Config) {
 			c.Consumers.Web.Highlight.Rules = []WebHighlightRule{{ID: "x", Name: "x", Kind: "gift"}}
@@ -136,6 +139,9 @@ func TestValidation(t *testing.T) {
 		{"webhook invalid regex", func(c *Config) {
 			c.Consumers.Webhook.Rules = []WebhookRule{{ID: "x", Name: "x", Kind: "paid_top", ContentRegex: "(", URL: "https://example.com/hook"}}
 		}, "invalid regular expression"},
+		{"webhook missing kind", func(c *Config) {
+			c.Consumers.Webhook.Rules = []WebhookRule{{ID: "x", Name: "x", URL: "https://example.com/hook"}}
+		}, `webhook rule "x" has an invalid message kind`},
 		{"webhook platform", func(c *Config) {
 			c.Consumers.Webhook.Rules = []WebhookRule{{ID: "x", Name: "x", Kind: "gift", Platforms: []string{"douyu"}, URL: "https://example.com/hook"}}
 		}, "invalid platform"},
@@ -164,6 +170,9 @@ func TestValidation(t *testing.T) {
 		{"dglab empty action", func(c *Config) {
 			c.Consumers.DGLab.Rules = []DGLabRule{{ID: "x", Name: "x", Kind: "gift", Channel: "A", DurationMS: 1000}}
 		}, "must set a waveform or an intensity"},
+		{"dglab missing kind", func(c *Config) {
+			c.Consumers.DGLab.Rules = []DGLabRule{{ID: "x", Name: "x", Channel: "A", Intensity: 10, DurationMS: 1000, Waveform: "breathe"}}
+		}, `dglab rule "x" has an invalid message kind`},
 		{"dglab message regex", func(c *Config) {
 			c.Consumers.DGLab.Rules = []DGLabRule{{ID: "x", Name: "x", Kind: "message", Channel: "A", Intensity: 10, DurationMS: 1000, Waveform: "breathe"}}
 		}, "chat messages require a regular expression"},
@@ -206,7 +215,7 @@ func TestValidation(t *testing.T) {
 		}, "finite number"},
 		{"demo interval too large", func(c *Config) { c.Sources.Demo.IntervalSeconds = demoIntervalSecondsMax + 1 }, "demo interval"},
 		{"osc reset timeout too large", func(c *Config) {
-			c.Consumers.OSC.Rules = []OSCRule{{ID: "x", Name: "x", Param: "Gift", ValueType: "bool", Value: "true", ResetAfterMS: oscResetAfterMSMax + 1}}
+			c.Consumers.OSC.Rules = []OSCRule{{ID: "x", Name: "x", Param: "Gift", ValueType: "bool", Value: "true", ResetAfterMS: resetAfterMSMax + 1}}
 		}, "reset timeout"},
 		{"osc port while disabled", func(c *Config) { c.Consumers.OSC.Enabled = false; c.Consumers.OSC.Port = 70000 }, "OSC port"},
 		{"osc host empty", func(c *Config) { c.Consumers.OSC.Enabled = true; c.Consumers.OSC.Host = "  " }, "OSC host"},
@@ -237,7 +246,7 @@ func TestNumericSettingBoundsAreAccepted(t *testing.T) {
 	cfg.Consumers.Web.WSClientLimit = wsClientLimitMax
 	cfg.Consumers.Web.FontSize = fontSizeMax
 	cfg.Consumers.Web.Highlight.History = webHighlightHistoryMax
-	cfg.Consumers.OSC.Rules = []OSCRule{{ID: "x", Name: "x", Param: "Gift", ValueType: "bool", Value: "true", ResetAfterMS: oscResetAfterMSMax}}
+	cfg.Consumers.OSC.Rules = []OSCRule{{ID: "x", Name: "x", Kind: "gift", Param: "Gift", ValueType: "bool", Value: "true", ResetAfterMS: resetAfterMSMax}}
 	cfg.Consumers.Webhook.TimeoutMS = webhookTimeoutMax
 	cfg.Browser.LoginTimeoutMS = loginTimeoutMSMax
 	if err := cfg.Validate(); err != nil {
@@ -1127,7 +1136,7 @@ func TestOSCParamNameAcceptsNonASCII(t *testing.T) {
 	cfg := Default()
 	cfg.Consumers.OSC.Enabled = true
 	cfg.Consumers.OSC.Rules = []OSCRule{{
-		ID: "x", Name: "x", Param: "测试开关", ValueType: "bool", Value: "true",
+		ID: "x", Name: "x", Kind: "gift", Param: "测试开关", ValueType: "bool", Value: "true",
 	}}
 	normalize(&cfg)
 	if err := cfg.Validate(); err != nil {

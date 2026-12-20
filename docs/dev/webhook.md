@@ -2,7 +2,7 @@
 
 [← AGENTS.md](../../AGENTS.md)
 
-`internal/consumer/webhook` 是消费层之一：消息命中规则时，把完整 `domain.Message` 以 JSON POST 到远端 HTTP 地址。它和网页弹幕、VRChat OSC、郊狼控制相互独立，可以单独开关；推送失败或远端变慢不会阻塞中间层和其他消费层。
+`internal/consumer/webhook` 是消费层之一：消息命中规则时，把完整 `domain.Message` 以 JSON POST 到远端 HTTP 地址。它和网页弹幕、VRChat OSC、VTS、郊狼控制相互独立，可以单独开关；推送失败或远端变慢不会阻塞中间层和其他消费层。
 
 ## 配置
 
@@ -26,7 +26,7 @@ max_amount = 0
 url = "https://example.com/live-rechat"
 ```
 
-- `platforms` 为空表示不限平台；`kind` 为空表示不限消息类型。配置页要求至少选择一个平台和一个类型。
+- `platforms` 为空表示不限平台；`kind` 必填且必须是受支持的消息类型，为空或未知类型都会被配置校验拒绝。配置页要求至少选择一个平台和一个类型。
 - `url` 必须是以 `http://` 或 `https://` 开头的完整地址，否则保存和热更新都会拒绝。
 - 规则匹配字段复用 `internal/matcher`，与 VRChat OSC、网页醒目区语义一致：平台、类型、`mapping_name`（同名样式一起命中，旧规则的 `mapping_id` 仅作兼容，不会自动回填名称）、内容正则、金额范围。
 - 规则按数组顺序匹配，命中第一条后停止；同一条消息只会推送一次。金额优先取消息顶层金额，缺失时取 `metadata.amount`。

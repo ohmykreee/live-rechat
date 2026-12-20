@@ -13,7 +13,7 @@
 | 方法 | 路径 | 处理 |
 |---|---|---|
 | GET | `/api/health` | 返回 `{ok, time}`，不需要认证 |
-| GET | `/api/state` | 源状态、处理统计、网页 / OSC / 郊狼 / Webhook 状态、版本检查、路径与覆盖项 |
+| GET | `/api/state` | 源状态、处理统计、网页 / OSC / VTS / 郊狼 / Webhook 状态、版本检查、路径与覆盖项 |
 | GET | `/api/config` | `{config, runtime}`；包含登录信息、证书私钥等敏感字段 |
 | PUT | `/api/config` | 应用并保存整份配置 |
 | GET | `/api/diagnostics` | 诊断信息；配置为脱敏副本；含头像缓存条数与上限 |
@@ -30,6 +30,10 @@
 | POST | `/api/sources/{id}/restart` | 重启一个输入层（`bilibili`、`kuaishou`、`acfun`、`youtube`、`twitch`、`demo`） |
 | POST | `/api/sources/kuaishou/companion/open` | 启动已安装的快手直播伴侣；已运行时直接返回 |
 | POST | `/api/consumers/osc/test` | 按已保存规则发送一次 OSC 测试 |
+| POST | `/api/consumers/vts/connect` | 验证并连接 VTube Studio；已有验证时重新连接 |
+| POST | `/api/consumers/vts/forget` | 忘记 VTube Studio 验证并断开连接 |
+| POST | `/api/consumers/vts/refresh` | 重新读取当前模型的热键和输入参数 |
+| POST | `/api/consumers/vts/test` | 按已保存规则触发一次 VTS 热键或注入参数 |
 | GET | `/api/consumers/dglab/pairing` | 郊狼配对 ID 与可用局域网地址 |
 | POST | `/api/consumers/dglab/refresh` | 强制探测应用连接并请求最新设备列表 |
 | POST | `/api/consumers/dglab/test` | 按已保存规则触发一次郊狼操作 |
@@ -52,7 +56,7 @@
 
 `POST /api/mappings/import` 接受 `{mappings: [...]}`，用于导入界面导出的样式列表。每项按 `id` 匹配后更新名称、颜色和消息模板；ID 不存在时按 `(platform, kind, source_key)` 匹配，仍不存在则用文件里的 ID 新建。已有样式不会被删除；更新已有记录时保留其 ID、内置/自动标记和创建时间。整个列表在一个事务里完成，成功返回 `{ok, created, updated, undo}`。
 
-`POST /api/queue/clear` 不需要请求体，成功返回 `{ok, cleared}`，`cleared` 是中间层队列里被移除的条数。中间层同时清空磁盘队列并通知消费层清空各自的队列：网页消费层清空历史（含醒目区）、在场名单和平台在线信息，并向已连接的弹幕层推送空的 `presence` 帧；Webhook 丢弃尚未开始发送的队列消息；郊狼丢弃尚未写给应用的设备操作帧。正在发送的请求和已下发的设备任务不会被撤回，协议帧和应用连接保持不变。保留条数设置和之后收到的消息不变。清空不会写数据库，也不会重新触发 OSC 或 Webhook。
+`POST /api/queue/clear` 不需要请求体，成功返回 `{ok, cleared}`，`cleared` 是中间层队列里被移除的条数。中间层同时清空磁盘队列并通知消费层清空各自的队列：网页消费层清空历史（含醒目区）、在场名单和平台在线信息，并向已连接的弹幕层推送空的 `presence` 帧；Webhook 丢弃尚未开始发送的队列消息；VTS 丢弃尚未发出的动作，连接保持不变；郊狼丢弃尚未写给应用的设备操作帧。正在发送的请求、已下发的设备任务和已经安排的定时恢复（OSC 与 VTS）不会被撤回，协议帧和应用连接保持不变。保留条数设置和之后收到的消息不变。清空不会写数据库，也不会重新触发消费层。
 
 `PATCH /api/mappings/{id}` 成功返回 `{ok, mapping, undo}`；`DELETE /api/mappings/{id}` 返回 `{ok, undo}`。`undo` 为 `{token, expires_in_ms}`，token 只对全局最近一次样式写入有效；空导入没有实际写入时 `undo` 为 `null`。写入本身已经提交，撤销窗口从提交后开始计算；程序重启或崩溃后旧 token 不再可用，但写入的数据保留。
 
@@ -80,6 +84,15 @@
 `POST /api/consumers/dglab/test` 接受 `{rule_id}`，同步返回是否已下发。功能未开启、配置未保存、没有已连接设备或规则不存在时返回 400 和可操作的英文原因。
 
 `POST /api/consumers/dglab/waveform/preview` 接受 `{text}` 或 `{waveform}`：`text` 用与规则编译相同的 `internal/dglabwave` 解析器，`waveform` 用内置预设的实际帧；两者返回 `{speed, sections, rest_ms, duration_ms, rendered_ms, frames, truncated, samples}`。`samples` 是 25 ms 样本，包含 `time_ms`、`amplitude`、`period_ms`、`section`；`section` 为 0 表示休息段，`rendered_ms` 最多 60000。自定义 `.pulse` 的 `rendered_ms` 是实际文件长度（含休息段）；内置预设短于 2 秒时会重复到至少 2 秒，`duration_ms` 仍表示预设周期。解析失败返回 400 和 `dglab_waveform_invalid`，`message` 指出具体小节或字段；未知内置波形返回 `dglab_waveform_unknown`。该接口不要求郊狼控制已开启。
+
+### VTube Studio 互动
+
+- `GET /api/state` 的 `vts` 与诊断接口的 `vts_consumer` 使用同一个状态结构：`enabled`、`verified`、`connected`、`connection`（`disabled` / `unverified` / `connecting` / `connected` / `retrying`）、`target`、`rules`、`hotkeys`、`parameters`、模型信息、`vtube_studio_version`、`sent` / `missed` / `dropped` / `failed` / `queued`、更新时间和 `last_error`。`hotkeys` 每项包含 `hotkey_id`、`name`、`type`、`description`、`file?`；`parameters` 每项包含 `name`、`added_by`、`value`、`min`、`max`、`default_value`、`custom`。列表始终是数组，断开连接时变空。
+- `POST /api/consumers/vts/connect` 不需要请求体，返回 `{ok, verified, config}`。功能未开启时返回 400 `vts_connect_failed`。未保存验证时，接口同步等待用户在 VTube Studio 中允许插件弹窗（最多 120 秒），验证通过后把令牌和目标地址保存到配置并开始连接；这段等待期间其它配置保存会等待，避免目标地址被并发修改。已有验证时立即请求重新连接，不重新申请令牌，也不弹出授权窗口。
+- `POST /api/consumers/vts/forget` 不需要请求体，返回 `{ok, config}`；清除验证令牌、关闭当前连接并释放实例地址，之后才能连接另一个实例。
+- `PUT /api/config` 在已有验证令牌且新配置仍保留令牌时，如果修改了 `consumers.vts.host` 或 `consumers.vts.port`，返回 400 和提示先忘记验证的错误。令牌只保存在本机配置，诊断副本把 `authentication_token` 替换为 `configured`，日志和状态不返回令牌。
+- `POST /api/consumers/vts/refresh` 让当前连接重新读取当前模型的热键和输入参数；未开启或未连接时返回 400 `vts_refresh_failed` 及可操作原因。
+- `POST /api/consumers/vts/test` 接受 `{rule_id}`，同步按已保存规则触发一次热键或参数注入；功能未开启、未保存、未连接、规则不存在或 VTube Studio 返回错误时返回 400 `vts_test_failed`。协议、参数上限与规则语义见 [`vts.md`](vts.md)。
 
 ### 静态资源与安全头
 
@@ -150,11 +163,11 @@
 ### 语义
 
 - 消息按中间层顺序推送；网页消费层的 `max_messages` 只保留最近的消息，不提供分页或历史回放。重新连接时只依赖快照，不重放已断开期间的消息。
-- 快照里的消息可能来自网页消费层自己的可见历史日志（开启 `middleware.persist_queue` 时）：日志只保存消息引用，启动时由网页消费层解析中间层已恢复的消息并重新应用过滤与上限；恢复不会重新推送给 OSC、郊狼或 Webhook。醒目消息来自独立的完整消息日志，不受可见历史的 `max_messages` 裁剪影响。
+- 快照里的消息可能来自网页消费层自己的可见历史日志（开启 `middleware.persist_queue` 时）：日志只保存消息引用，启动时由网页消费层解析中间层已恢复的消息并重新应用过滤与上限；恢复不会重新推送给 OSC、VTS、郊狼或 Webhook。醒目消息来自独立的完整消息日志，不受可见历史的 `max_messages` 裁剪影响。
 - 醒目消息由网页消费层按 `consumers.web.highlight.rules` 匹配，和 OSC 规则使用同一套字段；匹配不经过 `consumers.web.filters`，命中后进入右侧列表，左侧弹幕流仍按过滤条件决定是否显示。
 - 网页消费层关闭时仍可连接并收到 `config`（`enabled: false`），但不推送新消息和在场变化；弹幕层显示关闭提示。
 - 网页消费层停止时关闭所有已连接的弹幕层 WebSocket 并等待连接读写循环退出；停止后的新连接在升级前返回 503。
-- 过滤条件只决定左侧弹幕流显示哪些消息，不影响醒目区、OSC 和 Webhook。
+- 过滤条件只决定左侧弹幕流显示哪些消息，不影响醒目区、OSC、VTS、郊狼和 Webhook。
 - `presence` 中的平台统计按哔哩哔哩、快手、AcFun 顺序排列；在场人员按最近出现时间倒序，相同时间按名称排序，受 `present_limit` 限制。`present_limit` 只限制显示快照，不是内部保留上限：网页消费层最多保留 100,000 个未过期人员条目，达到上限时先清理过期项，再按最近出现时间批量淘汰 10,000 个最旧条目。快照只维护前 `present_limit` 项并排序，不复制、排序全部内部记录。`present` 是跨平台合并后的人员列表。在场名单的保留、过期、清空和人数统计由网页消费层负责，中间层只转发在场数据。
 - 服务端不做消息压缩和分片扩展；新增帧仍应保持单条 JSON，避免依赖浏览器的特殊能力。
 

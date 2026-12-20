@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,6 +36,7 @@ func (s *Server) handleState(w http.ResponseWriter, _ *http.Request) {
 		"engine":          s.app.EngineStats(),
 		"web":             s.app.WebConsumer().Status(),
 		"osc":             s.app.OSC().Snapshot(),
+		"vts":             s.app.VTS().Snapshot(),
 		"dglab":           s.app.DGLab().Snapshot(),
 		"webhook":         s.app.Webhook().Snapshot(),
 		"update":          s.app.UpdateStatus(),
@@ -362,6 +364,57 @@ func (s *Server) handleOSCTest(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.app.OSC().Test(body.RuleID); err != nil {
 		writeError(w, http.StatusBadRequest, "osc_test_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "sent": 1})
+}
+
+func (s *Server) handleVTSConnect(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
+	defer cancel()
+	cfg, err := s.app.ConnectVTS(ctx)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "vts_connect_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "verified": true, "config": cfg})
+}
+
+func (s *Server) handleVTSForget(w http.ResponseWriter, _ *http.Request) {
+	cfg, err := s.app.ForgetVTSVerification()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "vts_forget_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "config": cfg})
+}
+
+func (s *Server) handleVTSRefresh(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	if err := s.app.VTS().Refresh(ctx); err != nil {
+		writeError(w, http.StatusBadRequest, "vts_refresh_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) handleVTSTest(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		RuleID string `json:"rule_id"`
+	}
+	if err := readJSON(w, r, &body, 16<<10); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_json", "invalid test request body")
+		return
+	}
+	if strings.TrimSpace(body.RuleID) == "" {
+		writeError(w, http.StatusBadRequest, "missing_rule", "select a rule to test")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	if err := s.app.VTS().Test(ctx, body.RuleID); err != nil {
+		writeError(w, http.StatusBadRequest, "vts_test_failed", err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "sent": 1})

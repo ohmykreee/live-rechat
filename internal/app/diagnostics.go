@@ -9,6 +9,7 @@ import (
 	"github.com/ohmykreee/live-rechat/internal/config"
 	"github.com/ohmykreee/live-rechat/internal/consumer/dglab"
 	"github.com/ohmykreee/live-rechat/internal/consumer/osc"
+	"github.com/ohmykreee/live-rechat/internal/consumer/vts"
 	webconsumer "github.com/ohmykreee/live-rechat/internal/consumer/web"
 	"github.com/ohmykreee/live-rechat/internal/consumer/webhook"
 	"github.com/ohmykreee/live-rechat/internal/pipeline"
@@ -40,6 +41,7 @@ type Diagnostics struct {
 	Engine          pipeline.Stats     `json:"engine"`
 	WebConsumer     webconsumer.Status `json:"web_consumer"`
 	OSCConsumer     osc.Status         `json:"osc_consumer"`
+	VTSConsumer     vts.Status         `json:"vts_consumer"`
 	DGLabConsumer   dglab.Status       `json:"dglab_consumer"`
 	WebhookConsumer webhook.Status     `json:"webhook_consumer"`
 	MappingCounts   map[string]int     `json:"mapping_counts"`
@@ -77,7 +79,7 @@ func (a *App) Diagnostics() Diagnostics {
 		Host: cfg.Server.Host, Port: cfg.Server.Port, LogLevel: cfg.App.LogLevel,
 		Config:  cfg.Redacted(),
 		Sources: sources, Engine: a.engine.Stats(), WebConsumer: a.web.Status(), OSCConsumer: a.osc.Snapshot(),
-		DGLabConsumer: a.dglab.Snapshot(), WebhookConsumer: a.webhook.Snapshot(),
+		VTSConsumer: a.vts.Snapshot(), DGLabConsumer: a.dglab.Snapshot(), WebhookConsumer: a.webhook.Snapshot(),
 		MappingCounts: counts, MappingTotal: total, DatabaseBytes: size,
 		Goroutines: runtime.NumGoroutine(), MemoryAlloc: mem.Alloc, SourceCount: active,
 	}

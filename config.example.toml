@@ -227,6 +227,44 @@ max_amount = 0
 reset_after_ms = 1000
 reset_value = "false"
 
+[consumers.vts]
+# 在 VTube Studio 中开启插件 API 后，控制台一次只验证并连接一个实例。
+# 连接其他实例前需要先在设置页“忘记验证”；认证令牌只属于当前地址和端口。
+enabled = false
+host = "127.0.0.1"
+# VTube Studio 插件 API 的端口（1–65535），默认 8001。
+port = 8001
+# 在页面点击“验证并连接”后自动写入，不需要手动填写。
+authentication_token = ""
+# 自定义追踪参数，最多 100 个（VTube Studio 对单个插件的上限）。
+# 每项需要 name、explanation、min、max、default_value；名称为 4–32 位英文字母或数字。
+parameters = []
+# 示例规则：收到礼物时，把一个默认输入参数注入为 0.5。
+# 在设置页中“显示与互动 → VTS 互动”可以搜索并选择热键或可用参数。
+[[consumers.vts.rules]]
+id = "vts-gift"
+name = "礼物触发 VTS"
+enabled = false
+platforms = ["bilibili", "kuaishou"]
+kind = "gift"
+mapping_id = ""
+mapping_name = ""
+content_regex = ""
+min_amount = 0
+max_amount = 0
+# hotkey：触发指定热键；parameter：向指定参数注入数值。
+action = "parameter"
+# action 为 hotkey 时填写 hotkeyID，可在规则编辑页搜索已获取的热键。
+hotkey_id = ""
+# action 为 parameter 时填写参数名；数值范围 -1000000–1000000。
+parameter_name = "FaceAngleX"
+value = 0.5
+# 成功执行动作后过多少毫秒再恢复（0–3600000）；0 表示不恢复。
+# hotkey 会再次触发同一个热键；parameter 会再注入一次 reset_value。
+reset_after_ms = 1000
+# 仅 action 为 parameter 时使用的恢复值（-1000000–1000000）；reset_after_ms 为 0 时不会发送。
+reset_value = 0
+
 [consumers.dglab]
 # 配对 DG-LAB 4 应用后，命中的消息会临时提高郊狼通道强度并播放所选波形。
 # 控制端与网页控制台共用同一个端口，路径固定为 /dglab；手机需要能访问本机地址。

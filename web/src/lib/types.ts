@@ -105,6 +105,7 @@ export interface AppConfig {
       address_prefix: string;
       rules: OSCRule[];
     };
+    vts: VTSConfig;
     dglab: DGLabConfig;
     webhook: WebhookConfig;
   };
@@ -150,6 +151,86 @@ export interface OSCRule {
   max_amount: number;
   reset_after_ms: number;
   reset_value: string;
+}
+
+export type VTSRuleAction = 'hotkey' | 'parameter';
+
+export interface VTSParameter {
+  name: string;
+  explanation: string;
+  min: number;
+  max: number;
+  default_value: number;
+}
+
+export interface VTSConfig {
+  enabled: boolean;
+  host: string;
+  port: number;
+  authentication_token: string;
+  parameters: VTSParameter[];
+  rules: VTSRule[];
+}
+
+export interface VTSRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  platforms: string[];
+  kind: string;
+  content_regex: string;
+  mapping_id: string;
+  mapping_name: string;
+  min_amount: number;
+  max_amount: number;
+  action: VTSRuleAction;
+  hotkey_id: string;
+  parameter_name: string;
+  value: number;
+  reset_after_ms: number;
+  reset_value: number;
+}
+
+export interface VTSHotkey {
+  hotkey_id: string;
+  name: string;
+  type: string;
+  description: string;
+  file?: string;
+}
+
+export interface VTSParameterInfo {
+  name: string;
+  added_by: string;
+  value: number;
+  min: number;
+  max: number;
+  default_value: number;
+  custom: boolean;
+}
+
+export interface VTSStatus {
+  enabled: boolean;
+  verified: boolean;
+  connected: boolean;
+  connection: 'disabled' | 'unverified' | 'connecting' | 'connected' | 'retrying';
+  target: string;
+  rules: number;
+  hotkeys: VTSHotkey[];
+  parameters: VTSParameterInfo[];
+  model_loaded: boolean;
+  model_name: string;
+  model_id: string;
+  vtube_studio_version: string;
+  sent: number;
+  missed: number;
+  dropped: number;
+  failed: number;
+  queued: number;
+  last_sent_at?: string;
+  hotkeys_updated_at?: string;
+  parameters_updated_at?: string;
+  last_error?: string;
 }
 
 export type DGLabChannel = 'A' | 'B';
@@ -263,11 +344,18 @@ export interface WebhookRule {
   url: string;
 }
 
-export type RuleScope = 'osc' | 'highlight' | 'dglab' | 'webhook';
-export type WebRule = OSCRule | WebHighlightRule | WebhookRule;
+export type RuleScope = 'osc' | 'vts' | 'highlight' | 'dglab' | 'webhook';
+export type WebRule = OSCRule | VTSRule | WebHighlightRule | WebhookRule;
 export type LocalUndo =
   | { kind: 'restore-rule'; scope: RuleScope; index: number; previousId: string; nextId: string; rule: WebRule }
-  | { kind: 'remove-rules'; scope: RuleScope; ids: string[] };
+  | { kind: 'remove-rules'; scope: RuleScope; ids: string[] }
+  | {
+      kind: 'restore-vts-parameter';
+      index: number;
+      previousName: string;
+      nextName: string;
+      parameter: VTSParameter;
+    };
 
 export interface RuntimeInfo {
   config_path: string;
@@ -425,6 +513,7 @@ export interface StateResponse {
   engine: EngineStats;
   web: WebStatus;
   osc: OSCStatus;
+  vts: VTSStatus;
   dglab: DGLabStatus;
   webhook: WebhookStatus;
   update?: UpdateStatus | null;
@@ -506,7 +595,7 @@ export interface MappingImportResponse {
   undo: UndoToken | null;
 }
 
-export type TransferScope = 'styles' | 'rule:highlight' | 'rule:osc' | 'rule:dglab' | 'rule:webhook';
+export type TransferScope = 'styles' | 'rule:highlight' | 'rule:osc' | 'rule:vts' | 'rule:dglab' | 'rule:webhook';
 
 export interface TransferData {
   format: string;
@@ -556,6 +645,7 @@ export interface Diagnostics {
   engine: EngineStats;
   web_consumer: WebStatus;
   osc_consumer: OSCStatus;
+  vts_consumer: VTSStatus;
   dglab_consumer: DGLabStatus;
   webhook_consumer: WebhookStatus;
   mapping_counts: Record<string, number>;

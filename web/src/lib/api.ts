@@ -19,6 +19,7 @@ import type {
   StateResponse,
   UndoResult,
   UpdateStatus,
+  VTSRule,
   WebhookRule
 } from './types';
 import { t } from './i18n';
@@ -129,6 +130,26 @@ export const api = {
     }),
   testOSC: (rule: OSCRule) =>
     request<{ ok: boolean }>('/api/consumers/osc/test', {
+      method: 'POST',
+      body: JSON.stringify({ rule_id: rule.id })
+    }),
+  connectVTS: () =>
+    request<{ ok: boolean; verified: boolean; config: AppConfig }>('/api/consumers/vts/connect', {
+      method: 'POST',
+      body: JSON.stringify({})
+    }),
+  forgetVTS: () =>
+    request<{ ok: boolean; config: AppConfig }>('/api/consumers/vts/forget', {
+      method: 'POST',
+      body: JSON.stringify({})
+    }),
+  refreshVTS: () =>
+    request<{ ok: boolean }>('/api/consumers/vts/refresh', {
+      method: 'POST',
+      body: JSON.stringify({})
+    }),
+  testVTS: (rule: VTSRule) =>
+    request<{ ok: boolean; sent: number }>('/api/consumers/vts/test', {
       method: 'POST',
       body: JSON.stringify({ rule_id: rule.id })
     }),

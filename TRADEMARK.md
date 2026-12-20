@@ -12,7 +12,7 @@
 
 （1）名称 `live-rechat` 和 `ReChat`，以及仅改变大小写、连字符或空格形成的变体；
 
-（2）[`assets/`](assets/) 目录中的 `icon.svg`、`icon.png`、`app.ico`、`icon-readme.webp`，以及 [`web/public/favicon.svg`](web/public/favicon.svg) 和由前述图标衍生的图形；
+（2）[`assets/`](assets/) 目录中的 `icon.svg`、`icon.png`、`app.ico`、`icon-readme.webp`、`vts-plugin-icon.png`，以及 [`web/public/favicon.svg`](web/public/favicon.svg) 和由前述图标衍生的图形；
 
 （3）上述名称与图标在控制台、弹幕层、README、发布物及宣传材料中形成的整体视觉形象。
 
@@ -106,7 +106,7 @@ This policy defines the ownership, permitted scope and conditions of use of the 
 
 (1) the names `live-rechat` and `ReChat`, including variants that differ only in case, hyphens or spacing;
 
-(2) `icon.svg`, `icon.png`, `app.ico` and `icon-readme.webp` in [`assets/`](assets/), [`web/public/favicon.svg`](web/public/favicon.svg), and graphics derived from any of them;
+(2) `icon.svg`, `icon.png`, `app.ico`, `icon-readme.webp` and `vts-plugin-icon.png` in [`assets/`](assets/), [`web/public/favicon.svg`](web/public/favicon.svg), and graphics derived from any of them;
 
 (3) the overall visual identity formed by those names and icons in the console, the overlay, the README, release artifacts and promotional materials.
 

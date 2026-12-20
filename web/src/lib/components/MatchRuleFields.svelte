@@ -3,7 +3,7 @@
   import type { MatchRuleForm } from '$lib/match-rule';
   import { KINDS, PLATFORMS } from '$lib/types';
   import { t } from '$lib/i18n';
-  import { contentRegexApplies, selectableMappings } from '$lib/match-rule';
+  import { contentRegexApplies, selectableMappings, validRuleKind } from '$lib/match-rule';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
   import { Label } from '$lib/components/ui/label';
@@ -22,7 +22,7 @@
     availableMappings.length === 0 ? t('rule.mappingEmpty') : t('rule.mappingHint')
   );
   const platformInvalid = $derived(rule.platforms.length === 0);
-  const kindInvalid = $derived(!rule.kind);
+  const kindInvalid = $derived(!validRuleKind(rule.kind));
   const regexError = $derived.by(() => {
     if (!contentRegexApplies(rule.kind)) return '';
     if (rule.kind === 'message' && !rule.content_regex.trim()) return t('rule.regexRequired');

@@ -57,6 +57,14 @@ const (
 	DGLabDurationMinMS       = 100
 	DGLabDurationMaxMS       = 60000
 
+	// VTube Studio caps custom parameters at 100 per plugin. Rule count and
+	// name length stay unrestricted like the other consumer rule lists.
+	VTSDefaultPort         = 8001
+	VTSMaxParameters       = 100
+	VTSExplanationMaxRunes = 255
+	VTSHotkeyIDMaxBytes    = 256
+	VTSValueLimit          = 1000000
+
 	// PersistQueueFsyncDefaultMS caps how long a queued entry may stay in the
 	// operating system cache before it is flushed to disk.
 	PersistQueueFsyncDefaultMS = 1000
@@ -72,7 +80,7 @@ const (
 	presentLimitMax        = 1000
 	fontSizeMax            = 64
 	demoIntervalSecondsMax = 3600
-	oscResetAfterMSMax     = 3600000
+	resetAfterMSMax        = 3600000
 	loginTimeoutMSMax      = 3600000
 )
 
@@ -220,6 +228,7 @@ type MiddlewareConfig struct {
 type ConsumersConfig struct {
 	Web     WebConfig     `toml:"web" json:"web"`
 	OSC     OSCConfig     `toml:"osc" json:"osc"`
+	VTS     VTSConfig     `toml:"vts" json:"vts"`
 	DGLab   DGLabConfig   `toml:"dglab" json:"dglab"`
 	Webhook WebhookConfig `toml:"webhook" json:"webhook"`
 }
@@ -291,6 +300,48 @@ type OSCRule struct {
 	MaxAmount    float64  `toml:"max_amount" json:"max_amount"`
 	ResetAfterMS int      `toml:"reset_after_ms" json:"reset_after_ms"`
 	ResetValue   string   `toml:"reset_value" json:"reset_value"`
+}
+
+// VTSConfig controls one verified VTube Studio instance. The authentication
+// token is scoped to the saved host and port; changing the instance requires
+// forgetting the current verification first.
+type VTSConfig struct {
+	Enabled             bool           `toml:"enabled" json:"enabled"`
+	Host                string         `toml:"host" json:"host"`
+	Port                int            `toml:"port" json:"port"`
+	AuthenticationToken string         `toml:"authentication_token" json:"authentication_token"`
+	Parameters          []VTSParameter `toml:"parameters" json:"parameters"`
+	Rules               []VTSRule      `toml:"rules" json:"rules"`
+}
+
+// VTSParameter is a custom tracking parameter created by this plugin.
+type VTSParameter struct {
+	Name         string  `toml:"name" json:"name"`
+	Explanation  string  `toml:"explanation" json:"explanation"`
+	Min          float64 `toml:"min" json:"min"`
+	Max          float64 `toml:"max" json:"max"`
+	DefaultValue float64 `toml:"default_value" json:"default_value"`
+}
+
+// VTSRule matches a mapped message and either triggers a hotkey or injects a
+// parameter value. The first matching rule owns the message.
+type VTSRule struct {
+	ID            string   `toml:"id" json:"id"`
+	Name          string   `toml:"name" json:"name"`
+	Enabled       bool     `toml:"enabled" json:"enabled"`
+	Platforms     []string `toml:"platforms,omitempty" json:"platforms"`
+	Kind          string   `toml:"kind,omitempty" json:"kind"`
+	ContentRegex  string   `toml:"content_regex,omitempty" json:"content_regex"`
+	MappingID     string   `toml:"mapping_id" json:"mapping_id"`
+	MappingName   string   `toml:"mapping_name,omitempty" json:"mapping_name"`
+	MinAmount     float64  `toml:"min_amount" json:"min_amount"`
+	MaxAmount     float64  `toml:"max_amount" json:"max_amount"`
+	Action        string   `toml:"action" json:"action"` // hotkey | parameter
+	HotkeyID      string   `toml:"hotkey_id,omitempty" json:"hotkey_id"`
+	ParameterName string   `toml:"parameter_name,omitempty" json:"parameter_name"`
+	Value         float64  `toml:"value,omitempty" json:"value"`
+	ResetAfterMS  int      `toml:"reset_after_ms" json:"reset_after_ms"`
+	ResetValue    float64  `toml:"reset_value" json:"reset_value"`
 }
 
 // WebhookConfig pushes matched messages as JSON to remote HTTP endpoints.
@@ -524,6 +575,12 @@ func Default() Config {
 				AddressPrefix: "/avatar/parameters/",
 				Rules:         []OSCRule{},
 			},
+			VTS: VTSConfig{
+				Host:       "127.0.0.1",
+				Port:       VTSDefaultPort,
+				Parameters: []VTSParameter{},
+				Rules:      []VTSRule{},
+			},
 			DGLab: DGLabConfig{
 				MaxIntensity:    DGLabMaxIntensityDefault,
 				CustomWaveforms: make([]string, DGLabCustomWaveformCount),
@@ -681,6 +738,11 @@ func cloneConfig(cfg Config) Config {
 	out.Consumers.OSC.Rules = slices.Clone(cfg.Consumers.OSC.Rules)
 	for i := range out.Consumers.OSC.Rules {
 		out.Consumers.OSC.Rules[i].Platforms = slices.Clone(cfg.Consumers.OSC.Rules[i].Platforms)
+	}
+	out.Consumers.VTS.Parameters = slices.Clone(cfg.Consumers.VTS.Parameters)
+	out.Consumers.VTS.Rules = slices.Clone(cfg.Consumers.VTS.Rules)
+	for i := range out.Consumers.VTS.Rules {
+		out.Consumers.VTS.Rules[i].Platforms = slices.Clone(cfg.Consumers.VTS.Rules[i].Platforms)
 	}
 	out.Consumers.Webhook.Rules = slices.Clone(cfg.Consumers.Webhook.Rules)
 	for i := range out.Consumers.Webhook.Rules {
@@ -1055,6 +1117,38 @@ func normalize(cfg *Config) {
 			rule.Param = "LiveEvent"
 		}
 	}
+	vts := &cfg.Consumers.VTS
+	vts.Host = strings.Trim(strings.TrimSpace(vts.Host), "[]")
+	if vts.Host == "" {
+		vts.Host = "127.0.0.1"
+	}
+	vts.AuthenticationToken = strings.TrimSpace(vts.AuthenticationToken)
+	if vts.Parameters == nil {
+		vts.Parameters = []VTSParameter{}
+	}
+	for i := range vts.Parameters {
+		parameter := &vts.Parameters[i]
+		parameter.Name = strings.TrimSpace(parameter.Name)
+		parameter.Explanation = strings.TrimSpace(parameter.Explanation)
+	}
+	if vts.Rules == nil {
+		vts.Rules = []VTSRule{}
+	}
+	for i := range vts.Rules {
+		rule := &vts.Rules[i]
+		if rule.ID == "" {
+			rule.ID = fmt.Sprintf("vts-%d", i+1)
+		}
+		rule.Platforms = normalizePlatforms(rule.Platforms)
+		rule.Kind = strings.TrimSpace(rule.Kind)
+		rule.MappingName = strings.TrimSpace(rule.MappingName)
+		rule.Action = strings.ToLower(strings.TrimSpace(rule.Action))
+		if rule.Action == "" {
+			rule.Action = "hotkey"
+		}
+		rule.HotkeyID = strings.TrimSpace(rule.HotkeyID)
+		rule.ParameterName = strings.TrimSpace(rule.ParameterName)
+	}
 	if cfg.Consumers.Webhook.Rules == nil {
 		cfg.Consumers.Webhook.Rules = []WebhookRule{}
 	}
@@ -1165,6 +1259,53 @@ func validRuleValue(valueType, raw string) bool {
 	default:
 		return false
 	}
+}
+
+// validVTSParameterName follows the VTube Studio public API: 4-32 ASCII
+// alphanumeric characters, with no spaces or punctuation.
+func validVTSParameterName(name string) bool {
+	if len(name) < 4 || len(name) > 32 {
+		return false
+	}
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func validVTSHost(host string) bool {
+	host = strings.TrimSpace(strings.Trim(host, "[]"))
+	if host == "" || len(host) > 253 {
+		return false
+	}
+	if host == "localhost" || net.ParseIP(host) != nil {
+		return true
+	}
+	for _, label := range strings.Split(host, ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for i := 0; i < len(label); i++ {
+			c := label[i]
+			if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' {
+				continue
+			}
+			return false
+		}
+	}
+	return true
+}
+
+func validVTSHotkeyID(id string) bool {
+	return id != "" && len(id) <= VTSHotkeyIDMaxBytes && utf8.ValidString(id) && strings.IndexFunc(id, unicode.IsControl) < 0
+}
+
+func validVTSValue(value float64) bool {
+	return !math.IsNaN(value) && !math.IsInf(value, 0) && value >= -VTSValueLimit && value <= VTSValueLimit
 }
 
 // finiteAmounts reports whether every amount is a regular number. TOML accepts
@@ -1460,8 +1601,8 @@ func (c Config) Validate() error {
 		if rule.MaxAmount > 0 && rule.MinAmount > rule.MaxAmount {
 			problems = append(problems, fmt.Sprintf("OSC rule \"%s\" minimum amount must not exceed maximum amount", label))
 		}
-		if rule.ResetAfterMS < 0 || rule.ResetAfterMS > oscResetAfterMSMax {
-			problems = append(problems, fmt.Sprintf("OSC rule \"%s\" reset timeout must be between 0 and %d ms", label, oscResetAfterMSMax))
+		if rule.ResetAfterMS < 0 || rule.ResetAfterMS > resetAfterMSMax {
+			problems = append(problems, fmt.Sprintf("OSC rule \"%s\" reset timeout must be between 0 and %d ms", label, resetAfterMSMax))
 		}
 		for _, platform := range rule.Platforms {
 			valid := false
@@ -1476,7 +1617,7 @@ func (c Config) Validate() error {
 				break
 			}
 		}
-		if rule.Kind != "" && !domain.Kind(rule.Kind).Valid() {
+		if !domain.Kind(rule.Kind).Valid() {
 			problems = append(problems, fmt.Sprintf("OSC rule \"%s\" has an invalid message kind", label))
 		}
 		if strings.TrimSpace(rule.ContentRegex) != "" {
@@ -1487,6 +1628,7 @@ func (c Config) Validate() error {
 			problems = append(problems, fmt.Sprintf("OSC rule \"%s\" chat messages require a regular expression", label))
 		}
 	}
+	problems = append(problems, validateVTS(c.Consumers.VTS)...)
 	webhook := c.Consumers.Webhook
 	if webhook.TimeoutMS < webhookTimeoutMin || webhook.TimeoutMS > webhookTimeoutMax {
 		problems = append(problems, fmt.Sprintf("webhook timeout must be between %d and %d ms", webhookTimeoutMin, webhookTimeoutMax))
@@ -1521,7 +1663,7 @@ func (c Config) Validate() error {
 				break
 			}
 		}
-		if rule.Kind != "" && !domain.Kind(rule.Kind).Valid() {
+		if !domain.Kind(rule.Kind).Valid() {
 			problems = append(problems, fmt.Sprintf("webhook rule \"%s\" has an invalid message kind", label))
 		}
 		if strings.TrimSpace(rule.ContentRegex) != "" {
@@ -1594,7 +1736,7 @@ func (c Config) Validate() error {
 				break
 			}
 		}
-		if rule.Kind != "" && !domain.Kind(rule.Kind).Valid() {
+		if !domain.Kind(rule.Kind).Valid() {
 			problems = append(problems, fmt.Sprintf("dglab rule \"%s\" has an invalid message kind", label))
 		}
 		if strings.TrimSpace(rule.ContentRegex) != "" {
@@ -1610,6 +1752,112 @@ func (c Config) Validate() error {
 		return errors.New(strings.Join(problems, "; "))
 	}
 	return nil
+}
+
+func validateVTS(vts VTSConfig) []string {
+	var problems []string
+	if !validVTSHost(vts.Host) {
+		problems = append(problems, "VTube Studio host must be localhost, an IP address or a hostname without a scheme or path")
+	}
+	if vts.Port < 1 || vts.Port > 65535 {
+		problems = append(problems, "VTube Studio port must be between 1 and 65535")
+	}
+	if vts.AuthenticationToken != "" {
+		valid := len(vts.AuthenticationToken) <= 64
+		for i := 0; valid && i < len(vts.AuthenticationToken); i++ {
+			valid = vts.AuthenticationToken[i] >= 0x21 && vts.AuthenticationToken[i] <= 0x7e
+		}
+		if !valid {
+			problems = append(problems, "VTube Studio authentication token is invalid, forget the verification and connect again")
+		}
+	}
+	if len(vts.Parameters) > VTSMaxParameters {
+		problems = append(problems, fmt.Sprintf("VTube Studio accepts at most %d custom parameters per plugin", VTSMaxParameters))
+	}
+	seenParameters := make(map[string]bool, len(vts.Parameters))
+	for index, parameter := range vts.Parameters {
+		label := parameter.Name
+		if label == "" {
+			label = fmt.Sprintf("parameter %d", index+1)
+		}
+		if !validVTSParameterName(parameter.Name) {
+			problems = append(problems, fmt.Sprintf("VTube Studio parameter \"%s\" name must be 4-32 ASCII letters or digits", label))
+		} else if seenParameters[strings.ToLower(parameter.Name)] {
+			problems = append(problems, fmt.Sprintf("VTube Studio parameter \"%s\" is defined more than once", label))
+		}
+		seenParameters[strings.ToLower(parameter.Name)] = true
+		if utf8.RuneCountInString(parameter.Explanation) > VTSExplanationMaxRunes {
+			problems = append(problems, fmt.Sprintf("VTube Studio parameter \"%s\" explanation must be at most %d characters", label, VTSExplanationMaxRunes))
+		}
+		if !validVTSValue(parameter.Min) || !validVTSValue(parameter.Max) || !validVTSValue(parameter.DefaultValue) {
+			problems = append(problems, fmt.Sprintf("VTube Studio parameter \"%s\" values must be finite numbers between -%d and %d", label, VTSValueLimit, VTSValueLimit))
+		} else {
+			if parameter.Min > parameter.Max {
+				problems = append(problems, fmt.Sprintf("VTube Studio parameter \"%s\" minimum must not exceed maximum", label))
+			}
+			if parameter.DefaultValue < parameter.Min || parameter.DefaultValue > parameter.Max {
+				problems = append(problems, fmt.Sprintf("VTube Studio parameter \"%s\" default value must be between minimum and maximum", label))
+			}
+		}
+	}
+	for i, rule := range vts.Rules {
+		label := strings.TrimSpace(rule.Name)
+		if label == "" {
+			label = fmt.Sprintf("rule %d", i+1)
+		}
+		switch rule.Action {
+		case "hotkey":
+			if !validVTSHotkeyID(strings.TrimSpace(rule.HotkeyID)) {
+				problems = append(problems, fmt.Sprintf("VTube Studio rule \"%s\" must select an available hotkey", label))
+			}
+		case "parameter":
+			if !validVTSParameterName(strings.TrimSpace(rule.ParameterName)) {
+				problems = append(problems, fmt.Sprintf("VTube Studio rule \"%s\" must select a valid parameter name", label))
+			}
+			if !validVTSValue(rule.Value) {
+				problems = append(problems, fmt.Sprintf("VTube Studio rule \"%s\" value must be a finite number between -%d and %d", label, VTSValueLimit, VTSValueLimit))
+			}
+			if !validVTSValue(rule.ResetValue) {
+				problems = append(problems, fmt.Sprintf("VTube Studio rule \"%s\" reset value must be a finite number between -%d and %d", label, VTSValueLimit, VTSValueLimit))
+			}
+		default:
+			problems = append(problems, fmt.Sprintf("VTube Studio rule \"%s\" action must be hotkey or parameter", label))
+		}
+		// Values unused by a hotkey rule are still exposed by the config API,
+		// where JSON cannot represent NaN or infinities.
+		if rule.Action != "parameter" && !finiteAmounts(rule.Value, rule.ResetValue) {
+			problems = append(problems, fmt.Sprintf("VTube Studio rule \"%s\" values must be finite numbers between -%d and %d", label, VTSValueLimit, VTSValueLimit))
+		}
+		if rule.ResetAfterMS < 0 || rule.ResetAfterMS > resetAfterMSMax {
+			problems = append(problems, fmt.Sprintf("VTube Studio rule \"%s\" reset timeout must be between 0 and %d ms", label, resetAfterMSMax))
+		}
+		if !finiteAmounts(rule.MinAmount, rule.MaxAmount) {
+			problems = append(problems, fmt.Sprintf("VTube Studio rule \"%s\" amount must be a finite number", label))
+		}
+		if rule.MinAmount < 0 || rule.MaxAmount < 0 {
+			problems = append(problems, fmt.Sprintf("VTube Studio rule \"%s\" amount must not be negative", label))
+		}
+		if rule.MaxAmount > 0 && rule.MinAmount > rule.MaxAmount {
+			problems = append(problems, fmt.Sprintf("VTube Studio rule \"%s\" minimum amount must not exceed maximum amount", label))
+		}
+		for _, platform := range rule.Platforms {
+			if !slices.Contains(domain.AllPlatforms, platform) {
+				problems = append(problems, fmt.Sprintf("VTube Studio rule \"%s\" has an invalid platform", label))
+				break
+			}
+		}
+		if !domain.Kind(rule.Kind).Valid() {
+			problems = append(problems, fmt.Sprintf("VTube Studio rule \"%s\" has an invalid message kind", label))
+		}
+		if strings.TrimSpace(rule.ContentRegex) != "" {
+			if _, err := regexp.Compile(rule.ContentRegex); err != nil {
+				problems = append(problems, fmt.Sprintf("VTube Studio rule \"%s\" has an invalid regular expression", label))
+			}
+		} else if rule.Kind == string(domain.KindMessage) {
+			problems = append(problems, fmt.Sprintf("VTube Studio rule \"%s\" chat messages require a regular expression", label))
+		}
+	}
+	return problems
 }
 
 // BaseURL is the URL the local UI and browser use.
@@ -1680,6 +1928,9 @@ func (c Config) Redacted() Config {
 	}
 	if copy.Server.TLSKeyPEM != "" {
 		copy.Server.TLSKeyPEM = "configured"
+	}
+	if copy.Consumers.VTS.AuthenticationToken != "" {
+		copy.Consumers.VTS.AuthenticationToken = "configured"
 	}
 	if len(copy.Consumers.Webhook.Rules) > 0 {
 		rules := append([]WebhookRule(nil), copy.Consumers.Webhook.Rules...)

@@ -11,9 +11,10 @@ import (
 )
 
 // Rule matches mapped messages by platform, kind, style, content and amount.
-// An empty platform list matches every platform; an empty or "*" kind matches
-// every kind. ContentRegex only applies to message and paid-top kinds at the
-// call site, matching the configuration contract.
+// An empty platform list matches every platform. An empty or "*" kind is
+// unrestricted at this package level, while validated consumer rules must use
+// a concrete kind. ContentRegex only applies to message and paid-top kinds at
+// the call site, matching the configuration contract.
 type Rule struct {
 	Platforms    []string
 	Kind         string

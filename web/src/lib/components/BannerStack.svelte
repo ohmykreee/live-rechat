@@ -20,12 +20,14 @@
 
 <script lang="ts">
   import ExternalLink from '@lucide/svelte/icons/external-link';
+  import { cn } from '$lib/utils';
 
   type Props = {
     items: BannerItem[];
+    class?: string;
   };
 
-  let { items }: Props = $props();
+  let { items, class: className }: Props = $props();
 
   // Errors always come before warnings; banners of the same tone keep the order
   // the caller passed in.
@@ -34,7 +36,7 @@
 </script>
 
 {#if ordered.length > 0}
-  <div class="mb-5 space-y-2">
+  <div class={cn('mb-5 space-y-2', className)}>
     {#each ordered as banner (banner.id)}
       {@const Icon = banner.icon}
       <div

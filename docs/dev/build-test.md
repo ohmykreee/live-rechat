@@ -95,7 +95,7 @@ go test -race ./...
 go vet ./...
 ```
 
-测试按包分布：平台协议帧、压缩、WBI 参数、事件解析在平台包；排序、样式在 `internal/pipeline`，在场名单的保留、过期、清除和人数在 `internal/consumer/web`；OSC 编解码与规则、Webhook 推送、HTTP API、TLS、代理解析、CSS 清洗在各自包中。新增协议支持时优先加入固定的原始样例测试，不要把真实账号信息写进测试。
+测试按包分布：平台协议帧、压缩、WBI 参数、事件解析在平台包；排序、样式在 `internal/pipeline`，在场名单的保留、过期、清除和人数在 `internal/consumer/web`；OSC 编解码与规则、VTS 验证与规则、Webhook 推送、HTTP API、TLS、代理解析、CSS 清洗在各自包中。新增协议支持时优先加入固定的原始样例测试，不要把真实账号信息写进测试。
 
 常规测试和发布构建不要求 cgo；`go test -race ./...` 只在本地检测共享状态并发问题时需要 `CGO_ENABLED=1` 和一个 C 编译器（Windows 可用 MinGW-w64 GCC，Linux 需要 `gcc` 和 libc 头文件），不影响发布物为纯 Go 二进制。
 
@@ -177,7 +177,7 @@ node scripts/e2e.mjs
 node scripts/make-icon.mjs
 ```
 
-从 `assets/icon.svg` 生成 `assets/icon.png`、`assets/app.ico` 和 README 顶部的 `assets/icon-readme.webp`。`icon-readme.webp` 是白底圆角、圆角外透明的展示图；`assets/icon.png` 被 `.gitignore` 排除，只作为预览；应用图标源文件是 SVG，Windows 构建使用 ICO。
+从 `assets/icon.svg` 生成 `assets/icon.png`、`assets/app.ico`、VTube Studio 授权弹窗使用的 128×128 `assets/vts-plugin-icon.png` 和 README 顶部的 `assets/icon-readme.webp`。`icon-readme.webp` 是白底圆角、圆角外透明的展示图；`assets/icon.png` 被 `.gitignore` 排除，只作为预览；应用图标源文件是 SVG，Windows 构建使用 ICO。
 
 ## CI
 

@@ -7,6 +7,7 @@
   import { api } from '$lib/api';
   import { t } from '$lib/i18n';
   import { dglabCustomWaveformAvailable } from '$lib/dglab-pulse';
+  import { defaultRuleKind } from '$lib/match-rule';
   import type {
     AppConfig,
     DGLabRule,
@@ -18,6 +19,7 @@
     StateResponse,
     TransferData,
     TransferScope,
+    VTSRule,
     WebHighlightRule,
     WebhookRule
   } from '$lib/types';
@@ -29,11 +31,12 @@
   const TRANSFER_FORMAT = 'live-rechat-transfer';
   const TRANSFER_FORMAT_VERSION = 1;
   const MAX_FILE_BYTES = 16 * 1024 * 1024;
-  const TRANSFER_SCOPES: TransferScope[] = ['styles', 'rule:highlight', 'rule:osc', 'rule:dglab', 'rule:webhook'];
+  const TRANSFER_SCOPES: TransferScope[] = ['styles', 'rule:highlight', 'rule:osc', 'rule:vts', 'rule:dglab', 'rule:webhook'];
   const scopeLabelKeys: Record<TransferScope, string> = {
     styles: 'transfer.scope.styles',
     'rule:highlight': 'transfer.scope.highlight',
     'rule:osc': 'transfer.scope.osc',
+    'rule:vts': 'transfer.scope.vts',
     'rule:dglab': 'transfer.scope.dglab',
     'rule:webhook': 'transfer.scope.webhook'
   };
@@ -130,6 +133,8 @@
         return config.consumers.web.highlight.rules;
       case 'rule:osc':
         return config.consumers.osc.rules;
+      case 'rule:vts':
+        return config.consumers.vts.rules;
       case 'rule:dglab':
         return config.consumers.dglab.rules;
       case 'rule:webhook':
@@ -252,6 +257,7 @@
   function collectRuleIDs(cfg: AppConfig, seen: Set<string>): void {
     for (const rule of cfg.consumers.web.highlight.rules) seen.add(rule.id);
     for (const rule of cfg.consumers.osc.rules) seen.add(rule.id);
+    for (const rule of cfg.consumers.vts.rules) seen.add(rule.id);
     for (const rule of cfg.consumers.dglab.rules) seen.add(rule.id);
     for (const rule of cfg.consumers.webhook.rules) seen.add(rule.id);
   }
@@ -268,11 +274,11 @@
     }
   }
 
-  function assignRuleIDs<T extends { id: string }>(items: T[], seen: Set<string>, added: string[]): T[] {
+  function assignRuleIDs<T extends { id: string; kind: string }>(items: T[], seen: Set<string>, added: string[]): T[] {
     return items.map((rule) => {
       const id = nextRuleID(seen);
       added.push(id);
-      return { ...rule, id };
+      return { ...rule, id, kind: defaultRuleKind(rule.kind) };
     });
   }
 
@@ -294,7 +300,15 @@
       const count = pending.items.length;
       const addedIDs: string[] = [];
       const ruleScope: RuleScope =
-        scope === 'rule:highlight' ? 'highlight' : scope === 'rule:osc' ? 'osc' : scope === 'rule:dglab' ? 'dglab' : 'webhook';
+        scope === 'rule:highlight'
+          ? 'highlight'
+          : scope === 'rule:osc'
+            ? 'osc'
+            : scope === 'rule:vts'
+              ? 'vts'
+              : scope === 'rule:dglab'
+                ? 'dglab'
+                : 'webhook';
       if (scope === 'rule:highlight') {
         next.consumers.web.highlight.rules = [
           ...next.consumers.web.highlight.rules,
@@ -304,6 +318,16 @@
         next.consumers.osc.rules = [
           ...next.consumers.osc.rules,
           ...assignRuleIDs(pending.items as OSCRule[], seen, addedIDs)
+        ];
+      } else if (scope === 'rule:vts') {
+        const imported = assignRuleIDs(pending.items as VTSRule[], seen, addedIDs).map((rule) => ({
+          ...rule,
+          reset_after_ms: rule.reset_after_ms ?? 0,
+          reset_value: rule.reset_value ?? 0
+        }));
+        next.consumers.vts.rules = [
+          ...next.consumers.vts.rules,
+          ...imported
         ];
       } else if (scope === 'rule:dglab') {
         const imported = assignRuleIDs(pending.items as DGLabRule[], seen, addedIDs);

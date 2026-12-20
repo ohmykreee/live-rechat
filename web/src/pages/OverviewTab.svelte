@@ -5,6 +5,7 @@
   import Crown from '@lucide/svelte/icons/crown';
   import DoorOpen from '@lucide/svelte/icons/door-open';
   import ExternalLink from '@lucide/svelte/icons/external-link';
+  import FaceSlightlySmilingPlus from '@lucide/svelte/icons/face-slightly-smiling-plus';
   import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
   import Gem from '@lucide/svelte/icons/gem';
   import Gift from '@lucide/svelte/icons/gift';
@@ -83,6 +84,7 @@
   );
   const webEnabled = $derived(liveState?.web.enabled ?? config.consumers.web.enabled);
   const oscEnabled = $derived(liveState?.osc.enabled ?? config.consumers.osc.enabled);
+  const vtsEnabled = $derived(liveState?.vts.enabled ?? config.consumers.vts.enabled);
   const dglabEnabled = $derived(liveState?.dglab.enabled ?? config.consumers.dglab.enabled);
   const webhookEnabled = $derived(liveState?.webhook.enabled ?? config.consumers.webhook.enabled);
   const sponsorCount = $derived(
@@ -257,6 +259,13 @@
                 <span class="truncate text-sm">{t('consumers.osc.title')}</span>
               </div>
               {@render statusPill(oscEnabled ? t('common.enabled') : t('status.disabled'), oscEnabled ? 'secondary' : 'outline', oscEnabled)}
+            </li>
+            <li class="flex items-center justify-between gap-2">
+              <div class="flex min-w-0 items-center gap-2">
+                <FaceSlightlySmilingPlus class="size-3.5 shrink-0" />
+                <span class="truncate text-sm">{t('consumers.vts.title')}</span>
+              </div>
+              {@render statusPill(vtsEnabled ? t('common.enabled') : t('status.disabled'), vtsEnabled ? 'secondary' : 'outline', vtsEnabled)}
             </li>
             <li class="flex items-center justify-between gap-2">
               <div class="flex min-w-0 items-center gap-2">

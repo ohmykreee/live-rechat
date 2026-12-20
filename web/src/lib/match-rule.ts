@@ -1,6 +1,6 @@
-import type { Mapping } from './types';
+import { KINDS, type Kind, type Mapping } from './types';
 
-// Subset of a rule shared by VRChat OSC and the web highlight panel.
+// Subset of a rule shared by the consumer rules and the web highlight panel.
 export type MatchRuleFields = {
   platforms: string[];
   kind: string;
@@ -10,10 +10,20 @@ export type MatchRuleFields = {
   max_amount: number;
 };
 
-// Match fields plus the display name used by the three rule dialogs.
+// Match fields plus the display name used by the rule dialogs.
 export type MatchRuleForm = MatchRuleFields & { mapping_name: string };
 
 export type MatchRuleError = 'platform' | 'kind' | 'regexRequired' | 'regexInvalid' | 'amountNegative' | 'amountFlow';
+
+export const RULE_RESET_AFTER_MAX_MS = 3_600_000;
+
+export function validRuleKind(kind: string | undefined): kind is Kind {
+  return KINDS.includes(kind as Kind);
+}
+
+export function defaultRuleKind(kind: string | undefined): Kind {
+  return validRuleKind(kind) ? kind : 'gift';
+}
 
 export function contentRegexApplies(kind: string): boolean {
   return kind === 'message' || kind === 'paid_top';
@@ -21,7 +31,7 @@ export function contentRegexApplies(kind: string): boolean {
 
 export function validateMatchFields(rule: MatchRuleFields): MatchRuleError | null {
   if (rule.platforms.length === 0) return 'platform';
-  if (!rule.kind) return 'kind';
+  if (!validRuleKind(rule.kind)) return 'kind';
   if (rule.kind === 'message' && !rule.content_regex.trim()) return 'regexRequired';
   if (rule.content_regex.trim()) {
     try {

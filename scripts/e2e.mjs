@@ -96,6 +96,15 @@ async function waitCount(locator, expected, timeout = 6000) {
   fail(`timed out waiting for element count ${expected}, current count ${await locator.count()}`);
 }
 
+async function waitUntil(predicate, message, timeout = 6000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    if (await predicate()) return;
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  }
+  fail(message);
+}
+
 async function main() {
   await access(executable).catch(() => {
     fail(`${executable} not found. Run scripts/build.ps1 or scripts/build.sh first.`);
@@ -247,13 +256,22 @@ async function main() {
     await page.getByText('没有匹配的样式').waitFor({ timeout: 5000 });
     await ruleDialog.locator('[data-slot="select-trigger"]').first().click();
 
-    // Toasts are raised while the dialog stays open, so they must paint above
-    // the dialog overlay instead of being dimmed and blurred behind it.
     await ruleDialog.getByRole('group', { name: '平台' }).getByRole('button', { name: '哔哩哔哩', exact: true }).click();
     await ruleDialog.getByRole('group', { name: '消息类型' }).getByRole('button', { name: '礼物打赏', exact: true }).click();
     await ruleDialog.getByLabel('参数名称').fill('a b');
+    if (!(await ruleDialog.getByRole('button', { name: '保存', exact: true }).isDisabled())) {
+      fail('saving an OSC rule with an invalid parameter name should be disabled.');
+    }
+    await ruleDialog.getByLabel('参数名称').fill('GiftTrigger');
     await ruleDialog.getByRole('button', { name: '保存', exact: true }).click();
-    const validationToast = page.locator('[data-slot="toast"]').first();
+    await ruleDialog.waitFor({ state: 'hidden' });
+
+    // Copying a rule raises a toast while its dialog is open, so the toast must
+    // paint above the dialog overlay instead of being dimmed or blurred behind it.
+    await page.getByRole('button', { name: /^复制规则/ }).first().click();
+    await ruleDialog.waitFor();
+    await page.getByText('规则已复制，保存后生效').waitFor();
+    const validationToast = page.locator('[data-slot="toast"]').filter({ hasText: '规则已复制，保存后生效' }).first();
     await validationToast.waitFor();
     const toastLayering = await page.evaluate(() => {
       const toast = document.querySelector('[data-slot="toast"]');
@@ -277,6 +295,113 @@ async function main() {
       fail('the VRChat interaction page should not show the mock receiver hint.');
     }
     if (screenshots) await page.screenshot({ path: path.join(screenshotDir, 'config-output.png'), fullPage: true });
+
+    await page.getByRole('tab', { name: 'VTS 互动' }).click();
+    await page.getByText('VTube Studio 实例', { exact: true }).waitFor();
+    if ((await page.getByLabel('实例地址').inputValue()) !== '127.0.0.1') {
+      fail('the VTS page should show the default instance address.');
+    }
+    if ((await page.getByLabel('API 端口').inputValue()) !== '8001') {
+      fail('the VTS page should show the default API port.');
+    }
+    if (await page.getByText('可用热键与参数', { exact: true }).count()) {
+      fail('the VTS page should not show the available-assets heading.');
+    }
+    if (await page.getByText('可用热键', { exact: true }).count()) {
+      fail('the VTS page should not list available hotkeys.');
+    }
+    if (await page.getByText('可用输入参数', { exact: true }).count()) {
+      fail('the VTS page should not list available input parameters.');
+    }
+    if (!(await page.getByText('自定义参数', { exact: true }).isVisible())) {
+      fail('the VTS page should keep the custom parameters section.');
+    }
+    const vtsHostBox = await page.getByLabel('实例地址').boundingBox();
+    const vtsPortBox = await page.getByLabel('API 端口').boundingBox();
+    const vtsConnectBox = await page.getByRole('button', { name: '验证并连接', exact: true }).boundingBox();
+    if (!vtsHostBox || !vtsPortBox || !vtsConnectBox) {
+      fail('the VTS connection controls should be visible.');
+    }
+    if (Math.abs(vtsPortBox.width - 170) > 1 || vtsHostBox.width <= vtsPortBox.width * 2) {
+      fail('the VTS host and port inputs should use the wider-host connection layout.');
+    }
+    if (vtsConnectBox.y < vtsHostBox.y + vtsHostBox.height || Math.abs(vtsConnectBox.x - vtsHostBox.x) > 1) {
+      fail('the VTS connect button should be left-aligned below the instance inputs.');
+    }
+    await page.getByRole('button', { name: '添加规则', exact: true }).click();
+    const vtsDialog = page.getByRole('dialog');
+    await vtsDialog.waitFor();
+    if (!(await vtsDialog.getByRole('button', { name: '保存', exact: true }).isDisabled())) {
+      fail('saving a VTS rule without an available hotkey should be disabled.');
+    }
+    if ((await vtsDialog.locator('#vts-rule-hotkey').getAttribute('aria-invalid')) !== 'true') {
+      fail('a missing VTS rule hotkey should mark the select as invalid.');
+    }
+    const vtsResetAfter = vtsDialog.getByLabel('自动恢复（毫秒）', { exact: true });
+    if (!(await vtsResetAfter.isVisible()) || (await vtsResetAfter.inputValue()) !== '1000') {
+      fail('a new VTS hotkey rule should default to a 1000 ms reset delay.');
+    }
+    if (await vtsDialog.getByLabel('恢复值', { exact: true }).count()) {
+      fail('a VTS hotkey rule should not show a parameter reset value field.');
+    }
+    await vtsDialog.getByRole('button', { name: '注入参数', exact: true }).click();
+    if (!(await vtsDialog.getByRole('button', { name: '保存', exact: true }).isDisabled())) {
+      fail('saving a VTS parameter rule without an available parameter should be disabled.');
+    }
+    if ((await vtsDialog.locator('#vts-rule-parameter').getAttribute('aria-invalid')) !== 'true') {
+      fail('a missing VTS rule parameter should mark the select as invalid.');
+    }
+    const vtsResetValue = vtsDialog.getByLabel('恢复值', { exact: true });
+    if ((await vtsResetAfter.inputValue()) !== '1000' || (await vtsResetValue.inputValue()) !== '0') {
+      fail('a new VTS parameter rule should default to a 1000 ms reset with reset value 0.');
+    }
+    await vtsResetAfter.fill('0');
+    if (!(await vtsResetValue.isDisabled())) {
+      fail('a VTS reset value should be disabled when auto reset is 0.');
+    }
+    await vtsResetAfter.fill('3600001');
+    if ((await vtsResetAfter.getAttribute('aria-invalid')) !== 'true') {
+      fail('a VTS reset delay above the supported maximum should mark the input as invalid.');
+    }
+    await vtsResetAfter.fill('1000');
+    await vtsResetValue.fill('-1000001');
+    if ((await vtsResetValue.getAttribute('aria-invalid')) !== 'true') {
+      fail('a VTS reset value outside the supported range should mark the input as invalid.');
+    }
+    await vtsDialog.getByRole('button', { name: '取消', exact: true }).click();
+    await vtsDialog.waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: '添加参数', exact: true }).click();
+    const parameterDialog = page.getByRole('dialog');
+    await parameterDialog.waitFor();
+    await parameterDialog.getByLabel('参数名称').fill('a b');
+    if (!(await parameterDialog.getByRole('button', { name: '保存', exact: true }).isDisabled())) {
+      fail('saving a VTS custom parameter with an invalid name should be disabled.');
+    }
+    await parameterDialog.getByRole('button', { name: '取消', exact: true }).click();
+    await parameterDialog.waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: '添加参数', exact: true }).click();
+    await parameterDialog.waitFor();
+    await parameterDialog.getByLabel('参数名称').fill('E2eParam');
+    await parameterDialog.getByRole('button', { name: '保存', exact: true }).click();
+    await parameterDialog.waitFor({ state: 'hidden' });
+    const removeParameterButton = page.getByRole('button', { name: '移除参数 E2eParam', exact: true });
+    await removeParameterButton.waitFor();
+    await removeParameterButton.click();
+    const parameterRemovedToast = page
+      .locator('[data-slot="toast"]')
+      .filter({ hasText: '参数已从列表移除，保存后生效' })
+      .last();
+    await parameterRemovedToast.waitFor();
+    if (await removeParameterButton.count()) {
+      fail('removing a VTS custom parameter should remove it from the local rule draft.');
+    }
+    await parameterRemovedToast.getByRole('button', { name: '撤销', exact: true }).click();
+    await removeParameterButton.waitFor();
+    const savedVTSConfig = (await (await fetch(`${baseURL}/api/config`)).json()).config.consumers.vts;
+    if (savedVTSConfig.parameters.length !== 0) {
+      fail('undoing a VTS parameter removal must stay in the frontend until the configuration is saved.');
+    }
+    if (screenshots) await page.screenshot({ path: path.join(screenshotDir, 'config-vts.png'), fullPage: true });
 
     await page.getByRole('tab', { name: 'Webhook 推送' }).click();
     await page.getByText('推送规则', { exact: true }).waitFor();
@@ -481,6 +606,107 @@ async function main() {
     await page.getByRole('heading', { name: '设置', level: 1 }).waitFor();
 
     if (screenshots) await page.screenshot({ path: path.join(screenshotDir, 'config-settings.png'), fullPage: true });
+
+    // Opening the VTS rule editor refreshes hotkeys and parameters even when
+    // the currently displayed status is connected. The refresh is triggered
+    // independently for every opening and does not block the dialog.
+    const vtsRefreshPage = await context.newPage();
+    let vtsRefreshCalls = 0;
+    await vtsRefreshPage.route('**/api/state', async (route) => {
+      const response = await route.fetch();
+      const state = await response.json();
+      state.vts.connected = true;
+      state.vts.connection = 'connected';
+      state.vts.verified = true;
+      state.vts.enabled = true;
+      await route.fulfill({ response, json: state });
+    });
+    await vtsRefreshPage.route('**/api/consumers/vts/refresh', async (route) => {
+      vtsRefreshCalls += 1;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
+    });
+    await vtsRefreshPage.goto(`${baseURL}/?tab=output`);
+    await vtsRefreshPage.getByRole('tab', { name: 'VTS 互动' }).click();
+    await vtsRefreshPage.getByText('VTube Studio 实例', { exact: true }).waitFor();
+    await waitUntil(() => vtsRefreshCalls >= 1, 'the connected VTS panel did not load assets on first view.');
+    const vtsRefreshButton = vtsRefreshPage.getByRole('button', { name: '刷新热键与参数', exact: true });
+    await waitUntil(() => vtsRefreshButton.isEnabled(), 'the initial VTS asset refresh did not finish.');
+    const refreshCountBeforeOpen = vtsRefreshCalls;
+    await vtsRefreshPage.getByRole('button', { name: '添加规则', exact: true }).click();
+    const mockedRuleDialog = vtsRefreshPage.getByRole('dialog');
+    await mockedRuleDialog.waitFor();
+    await waitUntil(
+      () => vtsRefreshCalls > refreshCountBeforeOpen,
+      'opening the VTS rule editor did not refresh hotkeys and parameters.'
+    );
+    await mockedRuleDialog.getByRole('button', { name: '取消', exact: true }).click();
+    await mockedRuleDialog.waitFor({ state: 'hidden' });
+    const refreshCountBeforeReopen = vtsRefreshCalls;
+    await vtsRefreshPage.getByRole('button', { name: '添加规则', exact: true }).click();
+    await mockedRuleDialog.waitFor();
+    await waitUntil(
+      () => vtsRefreshCalls > refreshCountBeforeReopen,
+      'reopening the VTS rule editor did not refresh hotkeys and parameters again.'
+    );
+    await mockedRuleDialog.getByRole('button', { name: '取消', exact: true }).click();
+    await mockedRuleDialog.waitFor({ state: 'hidden' });
+
+    // Hold a manual refresh across a dialog opening. The editor must still
+    // open immediately and request assets newer than the pending snapshot.
+    const vtsErrors = [];
+    await waitUntil(() => vtsRefreshButton.isEnabled(), 'the previous VTS refresh did not finish.');
+    const previousRefreshes = vtsRefreshCalls;
+    let manualRefresh;
+    await vtsRefreshPage.route('**/api/consumers/vts/refresh', (route) => { manualRefresh = route; }, { times: 1 });
+    await vtsRefreshButton.click();
+    await waitUntil(() => manualRefresh, 'the manual VTS refresh did not start.');
+    await vtsRefreshPage.getByRole('button', { name: '添加规则', exact: true }).click();
+    await mockedRuleDialog.waitFor({ timeout: 2000 });
+    await manualRefresh.fulfill({ json: { ok: true } });
+    await waitUntil(
+      () => vtsRefreshCalls > previousRefreshes,
+      'Opening the VTS editor during a manual refresh lost the editor refresh.',
+      2000
+    ).catch((error) => vtsErrors.push(error.message));
+    await vtsRefreshPage.close();
+
+    // While the VTS approval prompt is open, edits are still possible. Only
+    // the verification state should change when the saved snapshot arrives.
+    await putConfig(baseURL, (config) => {
+      config.consumers.vts.enabled = true;
+      config.consumers.vts.rules = [{
+        id: 'approval-rule', name: 'ApprovalRule', enabled: true, platforms: ['bilibili'],
+        kind: 'gift', action: 'hotkey', hotkey_id: 'wave'
+      }];
+    });
+    const vtsDraftPage = await context.newPage();
+    const { config: approvedConfig } = await (await fetch(`${baseURL}/api/config`)).json();
+    approvedConfig.consumers.vts.authentication_token = 'test-approval';
+    const draftState = await (await fetch(`${baseURL}/api/state`)).json();
+    await vtsDraftPage.route('**/api/state', (route) => route.fulfill({ json: draftState }));
+    let approvalRequest;
+    await vtsDraftPage.route('**/api/consumers/vts/connect', (route) => { approvalRequest = route; });
+    await vtsDraftPage.goto(`${baseURL}/?tab=output`);
+    await vtsDraftPage.getByRole('tab', { name: 'VTS 互动' }).click();
+    await vtsDraftPage.getByRole('button', { name: '验证并连接', exact: true }).click();
+    await waitUntil(() => approvalRequest, 'the VTS approval request did not start.');
+    await vtsDraftPage.getByRole('button', { name: '添加参数', exact: true }).click();
+    const draftDialog = vtsDraftPage.getByRole('dialog');
+    await draftDialog.getByLabel('参数名称').fill('PendingMood');
+    await draftDialog.getByRole('button', { name: '保存', exact: true }).click();
+    const draftParameter = vtsDraftPage.getByText('PendingMood', { exact: true });
+    const unsaved = vtsDraftPage.locator('header').getByText('未保存', { exact: true });
+    await draftParameter.waitFor();
+    await unsaved.waitFor();
+    draftState.vts.verified = true;
+    draftState.vts.connection = 'connecting';
+    await approvalRequest.fulfill({ json: { ok: true, verified: true, config: approvedConfig } });
+    await vtsDraftPage.getByText('验证成功，正在连接 VTube Studio', { exact: true }).waitFor();
+    if (!(await draftParameter.isVisible()) || !(await unsaved.isVisible())) {
+      vtsErrors.push('VTS approval discarded the unsaved parameter draft.');
+    }
+    await vtsDraftPage.close();
+    if (vtsErrors.length) fail(vtsErrors.join('\n'));
 
     if (browserErrors.length > 0) {
       fail(`browser runtime error:\n${browserErrors.join('\n')}`);

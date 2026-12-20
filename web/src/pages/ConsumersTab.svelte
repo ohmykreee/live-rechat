@@ -7,6 +7,7 @@
   import Copy from '@lucide/svelte/icons/copy';
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import Eye from '@lucide/svelte/icons/eye';
+  import FaceSlightlySmilingPlus from '@lucide/svelte/icons/face-slightly-smiling-plus';
   import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
   import GripVertical from '@lucide/svelte/icons/grip-vertical';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
@@ -31,7 +32,7 @@
   import { DGLAB_BUILTIN_WAVEFORMS, type DGLabBuiltinWaveform } from '$lib/dglab-waveforms';
   import { projectURL } from '$lib/project';
   import type { MatchRuleFields, MatchRuleForm } from '$lib/match-rule';
-  import { contentRegexApplies } from '$lib/match-rule';
+  import { contentRegexApplies, defaultRuleKind } from '$lib/match-rule';
   import type { AppConfig, DGLabDevice, DGLabPairing, DGLabRule, ImportedSettings, Kind, Mapping, Notify, OSCRule, Platform, RuleScope, StateResponse, WebHighlightRule, WebhookRule } from '$lib/types';
   import { KINDS, PLATFORMS } from '$lib/types';
   import { takeRuleForUndo } from '$lib/rule-undo';
@@ -45,6 +46,7 @@
   import ThemeSelect from '$lib/components/ThemeSelect.svelte';
   import RuleEditor from '$lib/components/RuleEditor.svelte';
   import WebhookRuleEditor from '$lib/components/WebhookRuleEditor.svelte';
+  import VTSConsumerPanel from './VTSConsumerPanel.svelte';
   import { Badge } from '$lib/components/ui/badge';
   import { Button } from '$lib/components/ui/button';
   import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
@@ -64,10 +66,11 @@
     mappingsRevision: number;
     onImported: (outcome: ImportedSettings) => void;
     onRefreshState?: () => Promise<void> | void;
+    onConfigSynced: (config: AppConfig) => void;
   };
 
 
-  let { config, liveState, notify, dirty, mappingsRevision, onImported, onRefreshState }: Props = $props();
+  let { config, liveState, notify, dirty, mappingsRevision, onImported, onRefreshState, onConfigSynced }: Props = $props();
 
   let sectionTab = $state('web');
   let mappings = $state<Mapping[]>([]);
@@ -194,7 +197,7 @@
     draft = {
       ...rule,
       platforms: rule.platforms.length > 0 ? [...rule.platforms] : [...PLATFORMS],
-      kind: rule.kind || 'gift',
+      kind: defaultRuleKind(rule.kind),
       content_regex: rule.content_regex ?? '',
       reset_value: rule.reset_value || (rule.value_type === 'bool' ? 'false' : '0')
     };
@@ -208,6 +211,7 @@
       id: nextRuleID(),
       name: t('consumers.osc.ruleCopyName', { name: rule.name || rule.param }),
       platforms: [...rule.platforms],
+      kind: defaultRuleKind(rule.kind),
       content_regex: rule.content_regex ?? ''
     };
     config.consumers.osc.rules = [...config.consumers.osc.rules, copy];
@@ -449,6 +453,7 @@
     highlightDraft = {
       ...rule,
       platforms: rule.platforms.length > 0 ? [...rule.platforms] : [...PLATFORMS],
+      kind: defaultRuleKind(rule.kind),
       content_regex: rule.content_regex ?? ''
     };
     editingHighlight = true;
@@ -482,6 +487,7 @@
       id: nextHighlightID(),
       name: t('consumers.web.highlightRuleCopyName', { name: highlightRuleName(rule) }),
       platforms: [...rule.platforms],
+      kind: defaultRuleKind(rule.kind),
       content_regex: rule.content_regex ?? ''
     };
     config.consumers.web.highlight.rules = [...config.consumers.web.highlight.rules, copy];
@@ -544,7 +550,7 @@
     dglabDraft = {
       ...rule,
       platforms: rule.platforms.length > 0 ? [...rule.platforms] : [...PLATFORMS],
-      kind: rule.kind || 'gift',
+      kind: defaultRuleKind(rule.kind),
       content_regex: rule.content_regex ?? '',
       device_slots: dglabEditableDeviceSlots(rule.device_slots ?? []),
       channel: rule.channel === 'B' ? 'B' : 'A',
@@ -584,6 +590,7 @@
       id: nextDGLabID(),
       name: t('consumers.dglab.ruleCopyName', { name: dglabRuleName(rule) }),
       platforms: [...rule.platforms],
+      kind: defaultRuleKind(rule.kind),
       device_slots: dglabEditableDeviceSlots(rule.device_slots),
       content_regex: rule.content_regex ?? ''
     };
@@ -899,7 +906,7 @@
     webhookDraft = {
       ...rule,
       platforms: rule.platforms.length > 0 ? [...rule.platforms] : [...PLATFORMS],
-      kind: rule.kind || 'gift',
+      kind: defaultRuleKind(rule.kind),
       content_regex: rule.content_regex ?? '',
       url: rule.url ?? ''
     };
@@ -935,6 +942,7 @@
       id: nextWebhookID(),
       name: t('consumers.webhook.ruleCopyName', { name: webhookRuleName(rule) }),
       platforms: [...rule.platforms],
+      kind: defaultRuleKind(rule.kind),
       content_regex: rule.content_regex ?? ''
     };
     config.consumers.webhook.rules = [...config.consumers.webhook.rules, copy];
@@ -1173,7 +1181,7 @@
   {/if}
   {#if resetAfterMs > 0}
     <span>·</span>
-    <span>{t('consumers.osc.resetValueShort', { ms: resetAfterMs })}</span>
+    <span>{t('rule.resetValueShort', { ms: resetAfterMs })}</span>
   {/if}
   {#if rule.mapping_name || rule.mapping_id}
     <span>·</span>
@@ -1269,6 +1277,11 @@
           <Gamepad2 class="size-3.5" />
           {t('consumers.osc.title')}
           <span class={cn('size-2 rounded-full', liveState?.osc.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={liveState?.osc.enabled ? t('common.enabled') : t('status.disabled')} title={liveState?.osc.enabled ? t('common.enabled') : t('status.disabled')}></span>
+        </TabsTrigger>
+        <TabsTrigger value="vts" class="flex-none gap-2 px-3">
+          <FaceSlightlySmilingPlus class="size-3.5" />
+          {t('consumers.vts.title')}
+          <span class={cn('size-2 rounded-full', liveState?.vts.enabled ? 'bg-[var(--success)]' : 'bg-muted-foreground/40')} role="img" aria-label={liveState?.vts.enabled ? t('common.enabled') : t('status.disabled')} title={liveState?.vts.enabled ? t('common.enabled') : t('status.disabled')}></span>
         </TabsTrigger>
         <TabsTrigger value="dglab" class="flex-none gap-2 px-3">
           <Zap class="size-3.5" />
@@ -1773,6 +1786,19 @@
           </div>
         </CardContent>
       </Card>
+    </TabsContent>
+
+    <TabsContent value="vts">
+      <VTSConsumerPanel
+        {config}
+        {liveState}
+        {notify}
+        {dirty}
+        {mappingsRevision}
+        {onImported}
+        {onRefreshState}
+        {onConfigSynced}
+      />
     </TabsContent>
 
     <TabsContent value="dglab">

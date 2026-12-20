@@ -3,7 +3,12 @@
   import { t } from '$lib/i18n';
   import { Input } from '$lib/components/ui/input';
   import { wholeNumberText } from '$lib/utils';
-  import { validateMatchFields, validOSCParamName, validOSCValue } from '$lib/match-rule';
+  import {
+    RULE_RESET_AFTER_MAX_MS,
+    validateMatchFields,
+    validOSCParamName,
+    validOSCValue
+  } from '$lib/match-rule';
   import { Label } from '$lib/components/ui/label';
   import {
     Select,
@@ -40,7 +45,12 @@
     rule.reset_value.trim() && !validOSCValue(rule.value_type, rule.reset_value) ? t('consumers.osc.invalidValue') : ''
   );
   const resetAfterError = $derived(
-    rule.reset_after_ms < 0 ? t('validation.numberNotNegative', { field: t('consumers.osc.resetAfter') }) : ''
+    !Number.isFinite(rule.reset_after_ms) ||
+    !Number.isInteger(rule.reset_after_ms) ||
+    rule.reset_after_ms < 0 ||
+    rule.reset_after_ms > RULE_RESET_AFTER_MAX_MS
+      ? t('rule.resetAfterInvalid', { max: RULE_RESET_AFTER_MAX_MS })
+      : ''
   );
 
   function typeLabel(): string {
@@ -146,12 +156,12 @@
     </div>
 
     <div class="space-y-2">
-      <Label for="rule-reset-after">{t('consumers.osc.resetAfter')}</Label>
+      <Label for="rule-reset-after">{t('rule.resetAfter')}</Label>
       <Input
         id="rule-reset-after"
         type="number"
         min="0"
-        max="3600000"
+        max={RULE_RESET_AFTER_MAX_MS}
         step="1"
         bind:value={rule.reset_after_ms}
         onblur={() => {
@@ -162,12 +172,12 @@
       {#if resetAfterError}
         <p class="text-xs text-destructive">{resetAfterError}</p>
       {:else}
-        <p class="text-xs text-muted-foreground">{t('consumers.osc.resetAfterHint')}</p>
+        <p class="text-xs text-muted-foreground">{t('rule.resetAfterHint')}</p>
       {/if}
     </div>
 
     <div class="space-y-2">
-      <Label for="rule-reset-value">{t('consumers.osc.resetValue')}</Label>
+      <Label for="rule-reset-value">{t('rule.resetValue')}</Label>
       {#if rule.value_type === 'bool'}
         <Select type="single" bind:value={rule.reset_value} disabled={!resetEnabled}>
           <SelectTrigger id="rule-reset-value" class="w-full" aria-invalid={resetValueError !== ''}>
@@ -192,7 +202,7 @@
       {#if resetValueError}
         <p class="text-xs text-destructive">{resetValueError}</p>
       {:else if !resetEnabled}
-        <p class="text-xs text-muted-foreground">{t('consumers.osc.resetValueDisabledHint')}</p>
+        <p class="text-xs text-muted-foreground">{t('rule.resetValueDisabledHint')}</p>
       {/if}
     </div>
   </div>

@@ -9,12 +9,14 @@ import (
 	"log/slog"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/ohmykreee/live-rechat/internal/config"
 	"github.com/ohmykreee/live-rechat/internal/consumer/dglab"
 	"github.com/ohmykreee/live-rechat/internal/consumer/osc"
+	"github.com/ohmykreee/live-rechat/internal/consumer/vts"
 	webconsumer "github.com/ohmykreee/live-rechat/internal/consumer/web"
 	"github.com/ohmykreee/live-rechat/internal/consumer/webhook"
 	"github.com/ohmykreee/live-rechat/internal/domain"
@@ -43,6 +45,7 @@ type App struct {
 	engine  *pipeline.Engine
 	web     *webconsumer.Consumer
 	osc     *osc.Consumer
+	vts     *vts.Consumer
 	dglab   *dglab.Consumer
 	webhook *webhook.Consumer
 	sources *source.Manager
@@ -60,6 +63,7 @@ type App struct {
 	firewallMu     sync.Mutex
 	firewallActive bool
 	firewallPort   int
+	vtsOpMu        sync.Mutex
 
 	updateCheckMu sync.Mutex
 	updateMu      sync.RWMutex
@@ -82,10 +86,12 @@ func New(cfg config.Config, rt config.Runtime, logger *slog.Logger) (*App, error
 	web.SetLanguage(cfg.App.Language)
 	engine := pipeline.NewEngine(repo, cfg.App.Language, cfg.Middleware.HistorySize, time.Duration(cfg.Middleware.ReorderWindowMS)*time.Millisecond, logger)
 	oscConsumer := osc.New(cfg.Consumers.OSC, logger)
+	vtsConsumer := vts.New(cfg.Consumers.VTS, logger)
 	dglabConsumer := dglab.New(cfg.Consumers.DGLab, logger)
 	webhookConsumer := webhook.New(cfg.Consumers.Webhook, logger)
 	engine.AddSink("web", web)
 	engine.AddSink("osc", oscConsumer)
+	engine.AddSink("vts", vtsConsumer)
 	engine.AddSink("dglab", dglabConsumer)
 	engine.AddSink("webhook", webhookConsumer)
 	if cfg.Middleware.PersistQueue {
@@ -120,7 +126,7 @@ func New(cfg config.Config, rt config.Runtime, logger *slog.Logger) (*App, error
 	}
 	a := &App{
 		cfg: cfg, runtime: rt, logger: logger,
-		repo: repo, engine: engine, web: web, osc: oscConsumer, dglab: dglabConsumer, webhook: webhookConsumer,
+		repo: repo, engine: engine, web: web, osc: oscConsumer, vts: vtsConsumer, dglab: dglabConsumer, webhook: webhookConsumer,
 		startAt: time.Now(), catalogRefresh: map[string]bool{},
 		updateChecker: update.NewChecker(),
 	}
@@ -146,7 +152,7 @@ func (a *App) Start(parent context.Context) {
 	a.engine.Start(a.ctx)
 	a.prepareGiftCatalogRefresh(catalogPlatforms(cfg))
 	a.sources.Apply(a.sourceSpecs(cfg))
-	a.logger.Info("layers started", "web_consumer", cfg.Consumers.Web.Enabled, "osc_consumer", cfg.Consumers.OSC.Enabled, "dglab_consumer", cfg.Consumers.DGLab.Enabled, "webhook_consumer", cfg.Consumers.Webhook.Enabled)
+	a.logger.Info("layers started", "web_consumer", cfg.Consumers.Web.Enabled, "osc_consumer", cfg.Consumers.OSC.Enabled, "vts_consumer", cfg.Consumers.VTS.Enabled, "dglab_consumer", cfg.Consumers.DGLab.Enabled, "webhook_consumer", cfg.Consumers.Webhook.Enabled)
 }
 
 // Stop releases every resource, including one created by New that never
@@ -168,6 +174,7 @@ func (a *App) Stop() {
 	a.engine.Stop()
 	a.web.Stop()
 	a.osc.Stop()
+	a.vts.Stop()
 	a.dglab.Stop()
 	a.webhook.Stop()
 	a.undo.stop()
@@ -368,11 +375,89 @@ func (a *App) UpdateConfig(next config.Config) ([]string, error) {
 // config.toml. It also returns the configuration this call applied, so a later
 // save cannot change the snapshot a caller reports.
 func (a *App) UpdateConfigWithSnapshot(next config.Config) (config.Config, []string, error) {
+	a.vtsOpMu.Lock()
+	defer a.vtsOpMu.Unlock()
+	return a.updateConfigWithSnapshotLocked(next)
+}
+
+// ConnectVTS verifies a new VTube Studio instance when no token is saved.
+// With an existing verification it simply reconnects to that same target.
+func (a *App) ConnectVTS(ctx context.Context) (config.Config, error) {
+	a.vtsOpMu.Lock()
+	defer a.vtsOpMu.Unlock()
+	a.mu.RLock()
+	cfg := a.cfg
+	a.mu.RUnlock()
+	if !cfg.Consumers.VTS.Enabled {
+		return config.Config{}, errors.New("VTube Studio interaction is not enabled, enable and save it first")
+	}
+	if cfg.Consumers.VTS.AuthenticationToken != "" {
+		if err := a.vts.Reconnect(); err != nil {
+			return config.Config{}, err
+		}
+		return cfg, nil
+	}
+	token, err := a.vts.Verify(ctx)
+	if err != nil {
+		return config.Config{}, err
+	}
+	// The approval prompt can stay open long enough for an input source to
+	// rotate its credentials. Save the new token onto the current config rather
+	// than the snapshot taken before verification.
+	a.mu.Lock()
+	current := a.cfg
+	current.Consumers.VTS.AuthenticationToken = token
+	updated, _, err := a.updateConfigWithSnapshotUnlocked(current)
+	a.mu.Unlock()
+	if err != nil {
+		return config.Config{}, err
+	}
+	a.logger.Info("vts verification saved", "target", current.Consumers.VTS.Host+":"+fmt.Sprint(current.Consumers.VTS.Port))
+	return updated, nil
+}
+
+// ForgetVTSVerification removes the token, closes the active connection, and
+// leaves the address editable for verifying another instance.
+func (a *App) ForgetVTSVerification() (config.Config, error) {
+	a.vtsOpMu.Lock()
+	defer a.vtsOpMu.Unlock()
+	a.mu.Lock()
+	cfg := a.cfg
+	if cfg.Consumers.VTS.AuthenticationToken == "" {
+		a.mu.Unlock()
+		return cfg, nil
+	}
+	cfg.Consumers.VTS.AuthenticationToken = ""
+	updated, _, err := a.updateConfigWithSnapshotUnlocked(cfg)
+	a.mu.Unlock()
+	if err != nil {
+		return config.Config{}, err
+	}
+	a.logger.Info("vts verification forgotten", "target", cfg.Consumers.VTS.Host+":"+fmt.Sprint(cfg.Consumers.VTS.Port))
+	return updated, nil
+}
+
+// updateConfigWithSnapshotLocked applies and persists a configuration while
+// the VTS operation lock is held. That lock keeps a first-time verification
+// from racing a target change or a second verification prompt.
+func (a *App) updateConfigWithSnapshotLocked(next config.Config) (config.Config, []string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	return a.updateConfigWithSnapshotUnlocked(next)
+}
+
+// updateConfigWithSnapshotUnlocked applies and persists a configuration while
+// the caller holds a.mu and the VTS operation lock.
+func (a *App) updateConfigWithSnapshotUnlocked(next config.Config) (config.Config, []string, error) {
 	next.ResolveLanguage()
 	if err := next.Validate(); err != nil {
 		return config.Config{}, nil, err
+	}
+	currentVTS := a.cfg.Consumers.VTS
+	nextVTS := next.Consumers.VTS
+	if currentVTS.AuthenticationToken != "" && nextVTS.AuthenticationToken != "" &&
+		(strings.TrimSpace(currentVTS.Host) != strings.TrimSpace(nextVTS.Host) || currentVTS.Port != nextVTS.Port) {
+		return config.Config{}, nil, errors.New("forget the current VTube Studio verification before connecting another instance")
 	}
 	if err := config.Save(a.runtime.ConfigPath, next); err != nil {
 		return config.Config{}, nil, fmt.Errorf("cannot save config file: %w", err)
@@ -413,6 +498,9 @@ func (a *App) UpdateConfigWithSnapshot(next config.Config) (config.Config, []str
 	a.web.Apply(next.Consumers.Web)
 	if err := a.osc.Apply(next.Consumers.OSC); err != nil {
 		a.logger.Warn("osc config apply failed", "error", err)
+	}
+	if err := a.vts.Apply(next.Consumers.VTS); err != nil {
+		a.logger.Warn("vts config apply failed", "error", err)
 	}
 	if err := a.dglab.Apply(next.Consumers.DGLab); err != nil {
 		a.logger.Warn("dglab config apply failed", "error", err)
@@ -751,6 +839,7 @@ func (a *App) Repo() *store.Store                 { return a.repo }
 func (a *App) EngineStats() pipeline.Stats        { return a.engine.Stats() }
 func (a *App) WebConsumer() *webconsumer.Consumer { return a.web }
 func (a *App) OSC() *osc.Consumer                 { return a.osc }
+func (a *App) VTS() *vts.Consumer                 { return a.vts }
 func (a *App) DGLab() *dglab.Consumer             { return a.dglab }
 func (a *App) Webhook() *webhook.Consumer         { return a.webhook }
 func (a *App) Uptime() time.Duration              { return time.Since(a.startAt) }
