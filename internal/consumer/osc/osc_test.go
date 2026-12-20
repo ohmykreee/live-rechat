@@ -192,6 +192,29 @@ func TestTestSendFollowsReset(t *testing.T) {
 	}
 }
 
+func TestDisabledRuleRejectsManualTest(t *testing.T) {
+	receiver, port := startReceiver(t)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	rule := boolRule("gift", "GiftTrigger", 0, 0)
+	rule.Enabled = false
+	consumer := New(config.OSCConfig{
+		Enabled: true, Host: "127.0.0.1", Port: port,
+		AddressPrefix: "/avatar/parameters/",
+		Rules:         []config.OSCRule{rule},
+	}, logger)
+	defer consumer.Stop()
+
+	if err := consumer.Test(rule.ID); err == nil || !strings.Contains(err.Error(), "disabled") {
+		t.Fatalf("disabled rule test returned %v, want a disabled error", err)
+	}
+	if _, ok := receive(t, receiver, 120*time.Millisecond); ok {
+		t.Fatal("disabled rule sent an OSC packet during manual test")
+	}
+	if status := consumer.Snapshot(); status.Sent != 0 {
+		t.Fatalf("disabled rule manual test changed the sent counter: %+v", status)
+	}
+}
+
 func TestRepeatedTestKeepsOneReset(t *testing.T) {
 	receiver, port := startReceiver(t)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))

@@ -163,6 +163,9 @@ func (c *Consumer) Test(ruleID string) error {
 	if selected == nil {
 		return errors.New("osc rule not found")
 	}
+	if !selected.Enabled {
+		return errors.New("osc rule is disabled; enable and save it first")
+	}
 	return c.trigger(*selected)
 }
 

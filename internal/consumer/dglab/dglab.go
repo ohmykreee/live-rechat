@@ -297,11 +297,14 @@ func (c *Consumer) Test(ruleID string) error {
 		}
 	}
 	c.mu.RUnlock()
-	if !enabled {
-		return errNotEnabled
-	}
 	if selected == nil {
 		return errors.New("dglab rule not found, save the configuration and try again")
+	}
+	if !selected.Enabled {
+		return errors.New("dglab rule is disabled; enable and save it first")
+	}
+	if !enabled {
+		return errNotEnabled
 	}
 	return c.fire(*selected)
 }

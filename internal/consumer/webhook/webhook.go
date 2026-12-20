@@ -226,6 +226,9 @@ func (c *Consumer) Test(ruleID string) error {
 	if selected == nil {
 		return errors.New("webhook rule not found")
 	}
+	if !selected.Enabled {
+		return errors.New("webhook rule is disabled; enable and save it first")
+	}
 	body, err := buildPayload(*selected, sampleMessage(*selected), true)
 	if err != nil {
 		return err

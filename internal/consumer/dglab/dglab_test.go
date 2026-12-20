@@ -369,6 +369,20 @@ func TestManualTestNeedsDevice(t *testing.T) {
 	}
 }
 
+func TestDisabledRuleRejectsManualTest(t *testing.T) {
+	rule := testRule("gift", config.DGLabWaveformBreathe)
+	rule.Enabled = false
+	consumer := New(testConfig(rule), testLogger())
+	defer consumer.Stop()
+
+	if err := consumer.Test("gift"); err == nil || !strings.Contains(err.Error(), "disabled") {
+		t.Fatalf("disabled rule test returned %v, want a disabled error", err)
+	}
+	if status := consumer.Snapshot(); status.Sent != 0 {
+		t.Fatalf("disabled rule manual test changed the sent counter: %+v", status)
+	}
+}
+
 func TestMaxIntensityCapsTotalOutput(t *testing.T) {
 	rule := testRule("gift", "")
 	rule.Intensity = 150

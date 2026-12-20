@@ -265,6 +265,26 @@ func TestConsumerTestRule(t *testing.T) {
 	}
 }
 
+func TestConsumerTestRejectsDisabledRule(t *testing.T) {
+	rec, target := startRecorder(t)
+	rule := giftRule("gift", target)
+	rule.Enabled = false
+	consumer := New(config.WebhookConfig{
+		Enabled: true, TimeoutMS: 2000, Rules: []config.WebhookRule{rule},
+	}, testLogger())
+	defer consumer.Stop()
+
+	if err := consumer.Test("gift"); err == nil || !strings.Contains(err.Error(), "disabled") {
+		t.Fatalf("disabled rule test returned %v, want a disabled error", err)
+	}
+	if rec.count() != 0 {
+		t.Fatalf("disabled rule manual test made %d requests", rec.count())
+	}
+	if status := consumer.Snapshot(); status.Delivered != 0 {
+		t.Fatalf("disabled rule manual test changed the delivered counter: %+v", status)
+	}
+}
+
 func TestConsumerTestRequiresEnabled(t *testing.T) {
 	_, target := startRecorder(t)
 	consumer := New(config.WebhookConfig{

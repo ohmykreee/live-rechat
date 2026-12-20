@@ -143,7 +143,7 @@ APP → ws://<电脑地址>:<端口>/dglab?tid=<配对 ID>
 - `GET /api/diagnostics` 的 `dglab_consumer` 是同一份状态。
 - `GET /api/consumers/dglab/pairing` 返回 `target_id`、`urls`、`loopback`、`https`。非回环监听时，地址只使用后端已知的地址：开启 HTTPS 时先列证书中的域名，再列配置的监听 IPv4 地址（监听通配地址时列出所有 IPv4 网卡地址）；不读取请求的 `Host` 或浏览器访问域名。只监听本机时返回回环地址并把 `loopback` 标为 `true`，页面据此提示修改监听地址。
 - `POST /api/consumers/dglab/refresh` 强制刷新连接状态：先向每个应用连接发 ping，关闭没有 pong 的客户端，再向存活的应用请求 `devices.get`，并等待最多 400 毫秒让新设备状态到达；返回 `{ok, clients}`。「已连接的设备」右上角的「刷新设备」调用它，随后重新读取 `/api/state`。
-- `POST /api/consumers/dglab/test` 接收 `{"rule_id":"…"}`，按已保存的规则触发一次。测试要求功能已开启、配置已保存且手机已连接；失败时把可直接处理的原因返回给页面。
+- `POST /api/consumers/dglab/test` 接收 `{"rule_id":"…"}`，按已保存的规则触发一次。测试要求功能已开启、规则已启用、配置已保存且手机已连接；失败时把可直接处理的原因返回给页面。
 - `POST /api/consumers/dglab/waveform/preview` 接收 `{"text":"…"}` 或 `{"waveform":"tide"}`：前者用与规则编译相同的 `internal/dglabwave` 解析器，后者用内置预设的实际帧；两者返回 `{speed,sections,rest_ms,duration_ms,rendered_ms,frames,truncated,samples}`。`samples` 是 25 ms 样本，包含 `time_ms`、`amplitude`、`period_ms`、`section`（0 表示休息段）；`rendered_ms` 最多 60000。自定义 `.pulse` 的 `rendered_ms` 是实际文件长度（含休息段）；内置预设短于 2 秒时会重复到至少 2 秒，`duration_ms` 仍表示预设周期。解析失败返回 400 和 `dglab_waveform_invalid`；未知内置波形返回 `dglab_waveform_unknown`。错误原因可直接展示。
 - 没有可用设备时，命中事件计入 `missed` 而不是逐条写日志；发送失败时写入 `last_error`。
 
