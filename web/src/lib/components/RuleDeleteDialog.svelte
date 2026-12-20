@@ -1,15 +1,15 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
-  import { t } from '$lib/i18n';
-  import { Button } from '$lib/components/ui/button';
+  import type { Snippet } from "svelte";
+  import { t } from "$lib/i18n";
+  import { Button } from "$lib/components/ui/button";
   import {
     Dialog,
     DialogContent,
     DialogDescription,
     DialogFooter,
     DialogHeader,
-    DialogTitle
-  } from '$lib/components/ui/dialog';
+    DialogTitle,
+  } from "$lib/components/ui/dialog";
 
   type Props = {
     open?: boolean;
@@ -19,7 +19,13 @@
     onConfirm: () => void;
   };
 
-  let { open = $bindable(false), title, description, children, onConfirm }: Props = $props();
+  let {
+    open = $bindable(false),
+    title,
+    description,
+    children,
+    onConfirm,
+  }: Props = $props();
 </script>
 
 <Dialog bind:open>
@@ -32,8 +38,12 @@
       {@render children?.()}
     </div>
     <DialogFooter>
-      <Button variant="outline" size="sm" onclick={() => (open = false)}>{t('common.cancel')}</Button>
-      <Button variant="destructive" size="sm" onclick={onConfirm}>{t('common.delete')}</Button>
+      <Button variant="outline" size="sm" onclick={() => (open = false)}>
+        {t("common.cancel")}
+      </Button>
+      <Button variant="destructive" size="sm" onclick={onConfirm}>
+        {t("common.delete")}
+      </Button>
     </DialogFooter>
   </DialogContent>
 </Dialog>

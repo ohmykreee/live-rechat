@@ -1,38 +1,48 @@
-import { sortByInitial } from './name-sort';
-import { sponsorSources } from './project';
+import { sortByInitial } from "./name-sort";
+import { sponsorSources } from "./project";
 
-export type Sponsor = { name: string; avatar: string; description: string; url: string };
-export type SponsorTiers = { diamond: Sponsor[]; platinum: Sponsor[]; gold: Sponsor[] };
+export type Sponsor = {
+  name: string;
+  avatar: string;
+  description: string;
+  url: string;
+};
+export type SponsorTiers = {
+  diamond: Sponsor[];
+  platinum: Sponsor[];
+  gold: Sponsor[];
+};
 
 export const sponsorState = $state({
   sponsors: null as SponsorTiers | null,
   loading: false,
   failed: false,
-  attempted: false
+  attempted: false,
 });
 
 function normalizeSponsors(value: unknown): Sponsor[] {
   if (!Array.isArray(value)) return [];
   const out: Sponsor[] = [];
   for (const item of value) {
-    if (!item || typeof item !== 'object') continue;
+    if (!item || typeof item !== "object") continue;
     const record = item as Record<string, unknown>;
-    const name = typeof record.name === 'string' ? record.name.trim() : '';
+    const name = typeof record.name === "string" ? record.name.trim() : "";
     if (!name) continue;
     out.push({
       name,
-      avatar: typeof record.avatar === 'string' ? record.avatar.trim() : '',
-      description: typeof record.description === 'string' ? record.description.trim() : '',
-      url: normalizeSponsorURL(record.url)
+      avatar: typeof record.avatar === "string" ? record.avatar.trim() : "",
+      description:
+        typeof record.description === "string" ? record.description.trim() : "",
+      url: normalizeSponsorURL(record.url),
     });
   }
   return out;
 }
 
 function normalizeSponsorURL(value: unknown): string {
-  if (typeof value !== 'string') return '';
+  if (typeof value !== "string") return "";
   const trimmed = value.trim();
-  return /^https?:\/\//i.test(trimmed) ? trimmed : '';
+  return /^https?:\/\//i.test(trimmed) ? trimmed : "";
 }
 
 async function fetchSponsorTiers(url: string): Promise<SponsorTiers | null> {
@@ -40,18 +50,19 @@ async function fetchSponsorTiers(url: string): Promise<SponsorTiers | null> {
   const timer = window.setTimeout(() => controller.abort(), 8000);
   try {
     const response = await fetch(url, {
-      cache: 'no-store',
-      referrerPolicy: 'no-referrer',
-      signal: controller.signal
+      cache: "no-store",
+      referrerPolicy: "no-referrer",
+      signal: controller.signal,
     });
     if (!response.ok) return null;
     const payload: unknown = await response.json();
-    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+    if (!payload || typeof payload !== "object" || Array.isArray(payload))
+      return null;
     const record = payload as Record<string, unknown>;
     return {
       diamond: normalizeSponsors(record.diamond),
       platinum: normalizeSponsors(record.platinum),
-      gold: normalizeSponsors(record.gold)
+      gold: normalizeSponsors(record.gold),
     };
   } catch {
     return null;
@@ -60,8 +71,12 @@ async function fetchSponsorTiers(url: string): Promise<SponsorTiers | null> {
   }
 }
 
-function mergeSponsorTiers(primary: SponsorTiers | null, fallback: SponsorTiers | null): SponsorTiers {
-  const sortByName = (list: Sponsor[]) => sortByInitial(list, (sponsor) => sponsor.name);
+function mergeSponsorTiers(
+  primary: SponsorTiers | null,
+  fallback: SponsorTiers | null,
+): SponsorTiers {
+  const sortByName = (list: Sponsor[]) =>
+    sortByInitial(list, (sponsor) => sponsor.name);
   const mergeTier = (first: Sponsor[], second: Sponsor[]): Sponsor[] => {
     const seen = new Set<string>();
     const merged: Sponsor[] = [];
@@ -75,7 +90,7 @@ function mergeSponsorTiers(primary: SponsorTiers | null, fallback: SponsorTiers 
   return {
     diamond: mergeTier(primary?.diamond ?? [], fallback?.diamond ?? []),
     platinum: mergeTier(primary?.platinum ?? [], fallback?.platinum ?? []),
-    gold: mergeTier(primary?.gold ?? [], fallback?.gold ?? [])
+    gold: mergeTier(primary?.gold ?? [], fallback?.gold ?? []),
   };
 }
 
@@ -112,16 +127,20 @@ export function loadSponsors(): Promise<void> {
     };
 
     try {
-      const primaryRequest = fetchSponsorTiers(sponsorSources[0]).then((result) => {
-        primary = result;
-        primarySettled = true;
-        if (result || fallbackSettled) apply();
-      });
-      const fallbackRequest = fetchSponsorTiers(sponsorSources[1]).then((result) => {
-        fallback = result;
-        fallbackSettled = true;
-        if (primarySettled) apply();
-      });
+      const primaryRequest = fetchSponsorTiers(sponsorSources[0]).then(
+        (result) => {
+          primary = result;
+          primarySettled = true;
+          if (result || fallbackSettled) apply();
+        },
+      );
+      const fallbackRequest = fetchSponsorTiers(sponsorSources[1]).then(
+        (result) => {
+          fallback = result;
+          fallbackSettled = true;
+          if (primarySettled) apply();
+        },
+      );
       await Promise.all([primaryRequest, fallbackRequest]);
       apply();
     } catch {

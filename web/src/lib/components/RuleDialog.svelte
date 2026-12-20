@@ -1,19 +1,19 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
-  import { t } from '$lib/i18n';
-  import { ruleNameTooLong } from '$lib/match-rule';
+  import type { Snippet } from "svelte";
+  import { t } from "$lib/i18n";
+  import { ruleNameTooLong } from "$lib/match-rule";
   import {
     Dialog,
     DialogContent,
     DialogDescription,
     DialogFooter,
     DialogHeader,
-    DialogTitle
-  } from '$lib/components/ui/dialog';
-  import { Button } from '$lib/components/ui/button';
-  import { Input } from '$lib/components/ui/input';
-  import { Label } from '$lib/components/ui/label';
-  import { Switch } from '$lib/components/ui/switch';
+    DialogTitle,
+  } from "$lib/components/ui/dialog";
+  import { Button } from "$lib/components/ui/button";
+  import { Input } from "$lib/components/ui/input";
+  import { Label } from "$lib/components/ui/label";
+  import { Switch } from "$lib/components/ui/switch";
 
   type Props = {
     open?: boolean;
@@ -41,7 +41,7 @@
     enabled = $bindable(false),
     enabledLabel,
     enabledHint,
-    name = $bindable(''),
+    name = $bindable(""),
     nameId,
     nameLabel,
     namePlaceholder,
@@ -50,10 +50,12 @@
     onSave,
     onCancel,
     onDelete,
-    children
+    children,
   }: Props = $props();
 
-  const nameError = $derived(ruleNameTooLong(name) ? t('validation.nameLong') : '');
+  const nameError = $derived(
+    ruleNameTooLong(name) ? t("validation.nameLong") : "",
+  );
 </script>
 
 <Dialog bind:open>
@@ -79,7 +81,7 @@
             id={nameId}
             bind:value={name}
             placeholder={namePlaceholder}
-            aria-invalid={nameError !== ''}
+            aria-invalid={nameError !== ""}
           />
           {#if nameError}
             <p class="text-xs text-destructive">{nameError}</p>
@@ -92,12 +94,25 @@
 
     <DialogFooter>
       {#if editing && onDelete}
-        <Button variant="ghost" size="sm" class="mr-auto text-muted-foreground hover:text-destructive" onclick={() => onDelete?.()}>
-          {t('common.delete')}
+        <Button
+          variant="ghost"
+          size="sm"
+          class="mr-auto text-muted-foreground hover:text-destructive"
+          onclick={() => onDelete?.()}
+        >
+          {t("common.delete")}
         </Button>
       {/if}
-      <Button variant="outline" size="sm" onclick={onCancel}>{t('common.cancel')}</Button>
-      <Button size="sm" disabled={saveDisabled || nameError !== ''} onclick={onSave}>{t('common.save')}</Button>
+      <Button variant="outline" size="sm" onclick={onCancel}>
+        {t("common.cancel")}
+      </Button>
+      <Button
+        size="sm"
+        disabled={saveDisabled || nameError !== ""}
+        onclick={onSave}
+      >
+        {t("common.save")}
+      </Button>
     </DialogFooter>
   </DialogContent>
 </Dialog>

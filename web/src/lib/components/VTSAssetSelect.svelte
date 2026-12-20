@@ -1,15 +1,15 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
-  import { createVirtualizer } from '@tanstack/svelte-virtual';
-  import type { VTSSelectOption } from '$lib/vts';
-  import { Input } from '$lib/components/ui/input';
+  import { untrack } from "svelte";
+  import { createVirtualizer } from "@tanstack/svelte-virtual";
+  import type { VTSSelectOption } from "$lib/vts";
+  import { Input } from "$lib/components/ui/input";
   import {
     Select,
     SelectContent,
     SelectItem,
     SelectTrigger,
-    SelectValue
-  } from '$lib/components/ui/select';
+    SelectValue,
+  } from "$lib/components/ui/select";
 
   type Props = {
     id: string;
@@ -25,20 +25,20 @@
 
   let {
     id,
-    value = $bindable(''),
+    value = $bindable(""),
     options,
     placeholder,
     searchPlaceholder,
     emptyLabel,
     noMatchLabel,
     disabled = false,
-    invalid = false
+    invalid = false,
   }: Props = $props();
 
   const ROW_HEIGHT = 32;
   const OVERSCAN = 10;
   let open = $state(false);
-  let query = $state('');
+  let query = $state("");
   let contentEl = $state<HTMLElement | null>(null);
   let scrollEl = $state<HTMLElement | null>(null);
 
@@ -48,16 +48,18 @@
     return options.filter(
       (option) =>
         option.label.toLocaleLowerCase().includes(needle) ||
-        option.value.toLocaleLowerCase().includes(needle)
+        option.value.toLocaleLowerCase().includes(needle),
     );
   });
-  const selectedLabel = $derived(options.find((option) => option.value === value)?.label ?? '');
+  const selectedLabel = $derived(
+    options.find((option) => option.value === value)?.label ?? "",
+  );
 
   const virtualizer = createVirtualizer<HTMLElement, HTMLElement>({
     count: 0,
     getScrollElement: () => scrollEl,
     estimateSize: () => ROW_HEIGHT,
-    overscan: OVERSCAN
+    overscan: OVERSCAN,
   });
 
   $effect(() => {
@@ -71,7 +73,9 @@
     let cancelled = false;
     const bind = (): void => {
       if (cancelled) return;
-      const viewport = content.querySelector<HTMLElement>('[data-select-viewport]');
+      const viewport = content.querySelector<HTMLElement>(
+        "[data-select-viewport]",
+      );
       if (!viewport) {
         frame = requestAnimationFrame(bind);
         return;
@@ -106,7 +110,7 @@
   });
 
   $effect(() => {
-    if (!open) query = '';
+    if (!open) query = "";
   });
 
   $effect(() => {
@@ -121,9 +125,15 @@
   });
 </script>
 
-<Select type="single" bind:open value={value || undefined} onValueChange={(next: string) => (value = next)} {disabled}>
+<Select
+  type="single"
+  bind:open
+  value={value || undefined}
+  onValueChange={(next: string) => (value = next)}
+  {disabled}
+>
   <SelectTrigger {id} class="w-full" aria-invalid={invalid}>
-    <SelectValue placeholder={placeholder}>{selectedLabel}</SelectValue>
+    <SelectValue {placeholder}>{selectedLabel}</SelectValue>
   </SelectTrigger>
   <SelectContent bind:ref={contentEl}>
     <div class="sticky top-0 z-10 border-b bg-popover px-1 pb-1.5 pt-1">
@@ -143,7 +153,11 @@
             class="absolute inset-x-0 top-0"
             style="height: {ROW_HEIGHT}px; transform: translateY({row.start}px)"
           >
-            <SelectItem value={option.value} label={option.label} class="h-full">
+            <SelectItem
+              value={option.value}
+              label={option.label}
+              class="h-full"
+            >
               {option.label}
             </SelectItem>
           </div>
@@ -153,7 +167,9 @@
     {#if options.length === 0}
       <div class="px-2 py-1.5 text-xs text-muted-foreground">{emptyLabel}</div>
     {:else if filtered.length === 0}
-      <div class="px-2 py-1.5 text-xs text-muted-foreground">{noMatchLabel}</div>
+      <div class="px-2 py-1.5 text-xs text-muted-foreground">
+        {noMatchLabel}
+      </div>
     {/if}
   </SelectContent>
 </Select>

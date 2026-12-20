@@ -21,7 +21,8 @@ export const messages = {
   "banner.updateAvailable": "发现新版本：v{version}。",
   "banner.updateDownload": "点击此处前往下载页面",
   "banner.kuaishouRiskControlTitle": "快手直连连不上",
-  "banner.kuaishouRiskControlHint": "可能是登录过期或网络被平台限制。请重新登录、切换网络，或改用直播伴侣、转发服务。",
+  "banner.kuaishouRiskControlHint":
+    "可能是登录过期或网络被平台限制。请重新登录、切换网络，或改用直播伴侣、转发服务。",
 
   "api.requestFailed": "请求失败（{status}）",
 
@@ -108,7 +109,8 @@ export const messages = {
   "overview.stylesFailed": "样式数量读取失败",
   "overview.consumersTitle": "显示与互动",
   "overview.sponsorTitle": "赞助与推广",
-  "overview.sponsorDescription": "感谢每一位赞助者的支持，名单按等级展示（组内按名称首字母排序）。",
+  "overview.sponsorDescription":
+    "感谢每一位赞助者的支持，名单按等级展示（组内按名称首字母排序）。",
   "overview.sponsorLoading": "正在读取赞助名单…",
   "overview.sponsorFailed": "赞助名单读取失败，请稍后重试。",
   "overview.sponsorEmpty": "还没有赞助者。",
@@ -118,7 +120,8 @@ export const messages = {
   "overview.tierCount": "{count} 位",
 
   "input.title": "直播平台",
-  "input.description": "选好平台和连接方式，填好房间信息后保存。每个平台只用一种方式。",
+  "input.description":
+    "选好平台和连接方式，填好房间信息后保存。每个平台只用一种方式。",
   "input.bilibili.title": "哔哩哔哩直播",
   "input.bilibili.description": "接收哔哩哔哩的弹幕、礼物和在场观众。",
   "input.bilibili.method": "连接方式",
@@ -136,12 +139,14 @@ export const messages = {
   "input.bilibili.appIdCreditPrefix": "默认应用编号与签名服务来自 ",
   "input.bilibili.appIdCreditProject": "copyliu/bililive_dm",
   "input.bilibili.appIdCreditSuffix": "，感谢该项目提供的接入参考。",
-  "input.bilibili.noticeOfficial": "官方身份码更稳定，但不提供在线人数、关注和分享事件，进场消息也会限速推送。",
+  "input.bilibili.noticeOfficial":
+    "官方身份码更稳定，但不提供在线人数、关注和分享事件，进场消息也会限速推送。",
   "input.bilibili.noticeWeb": "直连直播间依赖内部接口，稳定性以实际表现为准。",
   "input.bilibili.roomPlaceholder": "房间号或直播间链接",
   "input.bilibili.identityPlaceholder": "填写主播身份码",
   "input.kuaishou.title": "快手直播",
-  "input.kuaishou.description": "接收快手直播间消息，也能读取直播伴侣或其他工具的转发。",
+  "input.kuaishou.description":
+    "接收快手直播间消息，也能读取直播伴侣或其他工具的转发。",
   "input.kuaishou.method": "连接方式",
   "input.kuaishou.methodWeb": "直连直播间",
   "input.kuaishou.methodWebHint": "直接接收直播间消息",
@@ -157,15 +162,19 @@ export const messages = {
   "input.kuaishou.relayToken": "访问令牌",
   "input.kuaishou.relayTokenHint": "服务要求验证时填写，否则留空。",
   "input.kuaishou.openCompanion": "打开直播伴侣",
-  "input.kuaishou.noticeCompanion": "直播伴侣注入模式需要从本软件内打开快手直播伴侣；连接后只读取新消息。注入模式暂不提供加入粉丝团消息，直播伴侣不提供在线人数。",
-  "input.kuaishou.noticeWeb": "直连直播间依赖内部接口，可能触发账号风控，也不提供关注和部分身份事件，稳定性以实际表现为准。",
+  "input.kuaishou.noticeCompanion":
+    "直播伴侣注入模式需要从本软件内打开快手直播伴侣；连接后只读取新消息。注入模式暂不提供加入粉丝团消息，直播伴侣不提供在线人数。",
+  "input.kuaishou.noticeWeb":
+    "直连直播间依赖内部接口，可能触发账号风控，也不提供关注和部分身份事件，稳定性以实际表现为准。",
   "input.kuaishou.noticeRelay": "转发服务能显示的消息取决于转发程序。",
   "input.kuaishou.saveBeforeOpen": "先保存再打开",
   "input.kuaishou.companionExecutable": "直播伴侣路径",
-  "input.kuaishou.companionExecutableHint": "留空会自动查找；也可填写 kwailive.exe 的完整路径。",
+  "input.kuaishou.companionExecutableHint":
+    "留空会自动查找；也可填写 kwailive.exe 的完整路径。",
   "input.kuaishou.companionExecutablePlaceholder": "留空自动查找",
   "input.kuaishou.inject": "使用注入方式",
-  "input.kuaishou.injectHint": "开启后要彻底退出并重开直播伴侣；关闭时读取伴侣日志。注入可能被平台检测，请自行评估风险。",
+  "input.kuaishou.injectHint":
+    "开启后要彻底退出并重开直播伴侣；关闭时读取伴侣日志。注入可能被平台检测，请自行评估风险。",
   "input.kuaishou.roomPlaceholder": "直播间链接或快手号",
   "input.kuaishou.relayPlaceholder": "ws://127.0.0.1:8888",
   "input.youtube.title": "YouTube 直播",
@@ -180,7 +189,8 @@ export const messages = {
   "input.acfun.roomHint": "直播间链接、房间号都可以。",
   "input.acfun.roomPlaceholder": "直播间链接或房间号",
   "input.acfun.noticeAnonymous": "匿名直连依赖内部接口，稳定性以实际表现为准。",
-  "input.acfun.noticeLogin": "登录直连同样依赖内部接口；匿名直连失败时，可以改用它。",
+  "input.acfun.noticeLogin":
+    "登录直连同样依赖内部接口；匿名直连失败时，可以改用它。",
   "input.youtube.description": "接收 YouTube 直播聊天、Super Chat 和会员消息。",
   "input.youtube.method": "连接方式",
   "input.youtube.methodOfficial": "官方方式",
@@ -188,14 +198,18 @@ export const messages = {
   "input.youtube.methodWeb": "网页方式",
   "input.youtube.methodWebHint": "无需 API 密钥，读取网页聊天",
   "input.youtube.target": "直播间或视频地址",
-  "input.youtube.targetHint": "官方方式支持视频、频道链接和 @名称；频道查找会消耗每日搜索额度。网页方式只支持视频链接。",
+  "input.youtube.targetHint":
+    "官方方式支持视频、频道链接和 @名称；频道查找会消耗每日搜索额度。网页方式只支持视频链接。",
   "input.youtube.targetPlaceholder": "视频、频道链接或 @名称",
   "input.youtube.apiKey": "API 密钥",
   "input.youtube.apiKeyHint": "在 Google Cloud 创建 YouTube Data API v3 密钥。",
   "input.youtube.pollInterval": "读取间隔（毫秒）",
-  "input.youtube.pollIntervalHint": "1000–60000。越短越及时，但官方方式会更快用完每日额度。",
-  "input.youtube.noticeOfficial": "官方方式需要 API 密钥，每次读取消耗 5 单位，每日默认 10000，剩余额度无法查询，只能读取公开聊天，会员专属聊天暂不支持。",
-  "input.youtube.noticeWeb": "网页方式无需密钥，但依赖内部接口，稳定性以实际表现为准，也不提供在线人数。",
+  "input.youtube.pollIntervalHint":
+    "1000–60000。越短越及时，但官方方式会更快用完每日额度。",
+  "input.youtube.noticeOfficial":
+    "官方方式需要 API 密钥，每次读取消耗 5 单位，每日默认 10000，剩余额度无法查询，只能读取公开聊天，会员专属聊天暂不支持。",
+  "input.youtube.noticeWeb":
+    "网页方式无需密钥，但依赖内部接口，稳定性以实际表现为准，也不提供在线人数。",
   "input.twitch.title": "Twitch 直播",
   "input.twitch.description": "接收 Twitch 聊天、订阅、Bits 和频道点数。",
   "input.twitch.method": "连接方式",
@@ -207,26 +221,36 @@ export const messages = {
   "input.twitch.channelHint": "频道名、链接或数字编号都可以。",
   "input.twitch.channelPlaceholder": "频道名或频道地址",
   "input.twitch.accessToken": "访问令牌",
-  "input.twitch.accessTokenHintEventSub": "需 user:read:chat 权限；订阅、Bits、关注和频道点数还需对应权限。可在 Twitch 开发者后台创建应用后获取。",
-  "input.twitch.accessTokenHintIRC": "需 chat:read 权限。可在 Twitch 开发者后台创建应用后获取。",
+  "input.twitch.accessTokenHintEventSub":
+    "需 user:read:chat 权限；订阅、Bits、关注和频道点数还需对应权限。可在 Twitch 开发者后台创建应用后获取。",
+  "input.twitch.accessTokenHintIRC":
+    "需 chat:read 权限。可在 Twitch 开发者后台创建应用后获取。",
   "input.twitch.renewalTitle": "自动续期（可选）",
-  "input.twitch.renewalHint": "IRC 只需频道和访问令牌。再填应用信息和刷新令牌，就能在过期后自动续期。",
+  "input.twitch.renewalHint":
+    "IRC 只需频道和访问令牌。再填应用信息和刷新令牌，就能在过期后自动续期。",
   "input.twitch.clientId": "应用 Client ID",
-  "input.twitch.clientIdHint": "EventSub 必填，在 Twitch 开发者后台创建应用后获取。",
-  "input.twitch.clientIdOptionalHint": "IRC 可留空；填写后可配合刷新令牌自动续期。",
+  "input.twitch.clientIdHint":
+    "EventSub 必填，在 Twitch 开发者后台创建应用后获取。",
+  "input.twitch.clientIdOptionalHint":
+    "IRC 可留空；填写后可配合刷新令牌自动续期。",
   "input.twitch.clientSecret": "应用 Client Secret",
   "input.twitch.clientSecretHint": "用于令牌过期后续期，只保存在本机。",
   "input.twitch.refreshToken": "刷新令牌",
-  "input.twitch.refreshTokenHint": "可选，配合 Client ID 和 Client Secret 自动续期。",
-  "input.twitch.noticeEventSub": "推荐使用更现代的 EventSub 方式，订阅自己授权的频道不占 EventSub 订阅额度，但也不提供在线人数。",
+  "input.twitch.refreshTokenHint":
+    "可选，配合 Client ID 和 Client Secret 自动续期。",
+  "input.twitch.noticeEventSub":
+    "推荐使用更现代的 EventSub 方式，订阅自己授权的频道不占 EventSub 订阅额度，但也不提供在线人数。",
   "input.twitch.noticeIRC": "IRC 无法获取关注、频道点数和在线人数。",
 
   "middleware.title": "消息样式",
-  "middleware.description": "礼物、身份和互动首次出现时会自动取名配色，随时都能改。",
+  "middleware.description":
+    "礼物、身份和互动首次出现时会自动取名配色，随时都能改。",
   "middleware.settingsTitle": "消息处理",
-  "middleware.settingsDescription": "设置排序前的等待时间，以及最近消息的保留条数。",
+  "middleware.settingsDescription":
+    "设置排序前的等待时间，以及最近消息的保留条数。",
   "middleware.reorderWindow": "消息排序等待（毫秒）",
-  "middleware.reorderWindowHint": "多平台消息同时到达时，稍等再排序会更稳，但会多一点延迟。",
+  "middleware.reorderWindowHint":
+    "多平台消息同时到达时，稍等再排序会更稳，但会多一点延迟。",
   "middleware.history": "保留条数",
   "middleware.historyHint": "保存最近多少条消息。",
   "middleware.mappingTitle": "消息样式",
@@ -235,7 +259,8 @@ export const messages = {
   "middleware.mappingName": "显示名称",
   "middleware.mappingColor": "颜色",
   "middleware.mappingTemplate": "消息模板",
-  "middleware.mappingTemplateHint": "可用变量：{user}、{item}、{count}、{amount}、{currency}、{content}、{role}、{action}。",
+  "middleware.mappingTemplateHint":
+    "可用变量：{user}、{item}、{count}、{amount}、{currency}、{content}、{role}、{action}。",
   "middleware.mappingDebugTitle": "内部信息",
   "middleware.mappingDebugHint": "反馈问题时，请附上这些原始编号。",
   "middleware.mappingAuto": "自动生成",
@@ -246,7 +271,8 @@ export const messages = {
   "middleware.mappingUpdated": "消息样式已保存",
   "middleware.mappingDeleted": "样式已删除；同类消息再来时会重新生成。",
   "middleware.mappingDeleteTitle": "删除这条样式？",
-  "middleware.mappingDeleteDescription": "删除后，同类消息再次出现时会自动取名配色。",
+  "middleware.mappingDeleteDescription":
+    "删除后，同类消息再次出现时会自动取名配色。",
   "middleware.mappingNamePlaceholder": "例如：哔哩哔哩 · 礼物 · 小心心",
   "middleware.mappingTemplatePlaceholder": "{user} 送出了 {item} ×{count}",
   "middleware.mappingNote": "只影响之后收到的消息。",
@@ -274,22 +300,26 @@ export const messages = {
   "middleware.batchColor": "修改颜色",
   "middleware.batchDelete": "删除",
   "middleware.batchRenameTitle": "批量修改名称",
-  "middleware.batchRenameDescription": "选中的 {count} 条样式都会改成这个显示名称。",
+  "middleware.batchRenameDescription":
+    "选中的 {count} 条样式都会改成这个显示名称。",
   "middleware.batchRenameHint": "消息模板和颜色保持不变。",
   "middleware.batchColorTitle": "批量修改颜色",
   "middleware.batchColorDescription": "选中的 {count} 条样式都会改成这个颜色。",
   "middleware.batchColorHint": "显示名称和消息模板保持不变。",
   "middleware.batchDeleteTitle": "删除选中的样式？",
-  "middleware.batchDeleteDescription": "将删除选中的 {count} 条样式。删除后，同类消息再次出现时会自动取名配色；自定义的名称和颜色不会保留。",
+  "middleware.batchDeleteDescription":
+    "将删除选中的 {count} 条样式。删除后，同类消息再次出现时会自动取名配色；自定义的名称和颜色不会保留。",
   "middleware.batchRenamed": "已修改 {count} 条样式的名称",
   "middleware.batchRecolored": "已修改 {count} 条样式的颜色",
-  "middleware.batchDeleted": "已删除 {count} 条样式；同类消息再来时会重新生成。",
+  "middleware.batchDeleted":
+    "已删除 {count} 条样式；同类消息再来时会重新生成。",
   "middleware.batchUpdateFailed": "{count} 条样式修改失败",
   "middleware.batchDeleteFailed": "{count} 条样式删除失败",
   "middleware.batchSelectFailed": "无法全选当前筛选的样式，请重试",
   "middleware.loadingMappings": "正在读取消息样式…",
   "middleware.queueTitle": "清空所有消息队列",
-  "middleware.queueHint": "立即清空中间层与网页弹幕的历史、Webhook 待发送消息、郊狼待发送操作，以及在线名单和平台在线数；正在发送的请求不受影响，新消息照常加入。",
+  "middleware.queueHint":
+    "立即清空中间层与网页弹幕的历史、Webhook 待发送消息、郊狼待发送操作，以及在线名单和平台在线数；正在发送的请求不受影响，新消息照常加入。",
   "middleware.queueClear": "清空",
   "middleware.queueClearFailed": "清空所有消息队列失败",
   "middleware.queueCleared": "已清空所有消息队列",
@@ -333,7 +363,8 @@ export const messages = {
   "rule.resetValueShort": "{ms} 毫秒后恢复",
 
   "consumers.title": "显示与互动",
-  "consumers.description": "让直播消息显示在弹幕层、触发 VRChat 或 VTube Studio、控制郊狼，或推送到你的服务；可同时开启。",
+  "consumers.description":
+    "让直播消息显示在弹幕层、触发 VRChat 或 VTube Studio、控制郊狼，或推送到你的服务；可同时开启。",
   "consumers.web.title": "网页弹幕",
   "consumers.web.themeTitle": "弹幕层主题",
   "consumers.web.themeHint": "自动：跟随打开弹幕层的浏览器亮暗设置。",
@@ -343,7 +374,8 @@ export const messages = {
   "consumers.web.presentTtl": "在场保留（秒）",
   "consumers.web.presentTtlHint": "超过设定时间没再出现，就移出在场名单。",
   "consumers.web.presentLimit": "在场人数",
-  "consumers.web.presentLimitHint": "名单最多保留多少人，优先留下最近出现的观众。",
+  "consumers.web.presentLimitHint":
+    "名单最多保留多少人，优先留下最近出现的观众。",
   "consumers.web.maxMessages": "消息上限",
   "consumers.web.fontSize": "文字大小（px）",
   "consumers.web.animation": "消息动画",
@@ -358,23 +390,29 @@ export const messages = {
   "consumers.web.linkShowInfo": "显示软件信息",
   "consumers.web.linkOptionsHint": "只改变上面的链接和复制内容，不会保存。",
   "consumers.web.filtersTitle": "弹幕流筛选",
-  "consumers.web.filtersDescription": "只筛选左侧弹幕流；被隐藏的类型命中醒目规则后，仍会显示在右侧。",
+  "consumers.web.filtersDescription":
+    "只筛选左侧弹幕流；被隐藏的类型命中醒目规则后，仍会显示在右侧。",
   "consumers.web.filterAria": "显示 {platform} 的 {kind}",
-  "consumers.web.maxMessagesHint": "弹幕层同时最多显示多少条，不能超过“消息处理”里的保留条数。",
-  "consumers.web.maxMessagesTooHigh": "消息上限不能超过“消息处理”的保留条数（{limit}）。请降低消息上限，或提高保留条数。",
+  "consumers.web.maxMessagesHint":
+    "弹幕层同时最多显示多少条，不能超过“消息处理”里的保留条数。",
+  "consumers.web.maxMessagesTooHigh":
+    "消息上限不能超过“消息处理”的保留条数（{limit}）。请降低消息上限，或提高保留条数。",
   "consumers.web.fontSizeHint": "调整弹幕层文字大小。",
   "consumers.web.highlightTitle": "醒目消息",
-  "consumers.web.highlightDescription": "开启后，左侧是完整弹幕流，右侧保留匹配消息；右侧不受左侧筛选影响。",
+  "consumers.web.highlightDescription":
+    "开启后，左侧是完整弹幕流，右侧保留匹配消息；右侧不受左侧筛选影响。",
   "consumers.web.highlightEnabled": "显示醒目消息区",
   "consumers.web.highlightHistory": "保留条数",
   "consumers.web.highlightHistoryHint": "右侧最多保留多少条匹配消息。",
   "consumers.web.highlightCount": "{count} 条规则",
   "consumers.web.highlightAdd": "添加醒目规则",
-  "consumers.web.highlightEmpty": "还没有醒目规则。添加后，匹配消息会留在右侧。",
+  "consumers.web.highlightEmpty":
+    "还没有醒目规则。添加后，匹配消息会留在右侧。",
   "consumers.web.highlightRuleDisabled": "已停用",
   "consumers.web.highlightDialogNew": "添加醒目规则",
   "consumers.web.highlightDialogEdit": "编辑醒目规则",
-  "consumers.web.highlightDialogDescription": "匹配消息会出现在右侧；左侧是否显示仍由弹幕流筛选决定。",
+  "consumers.web.highlightDialogDescription":
+    "匹配消息会出现在右侧；左侧是否显示仍由弹幕流筛选决定。",
   "consumers.web.highlightSaveHint": "保存后生效。",
   "consumers.web.highlightAdded": "醒目规则已添加，保存后生效。",
   "consumers.web.highlightUpdated": "醒目规则已更新，保存后生效。",
@@ -383,16 +421,20 @@ export const messages = {
   "consumers.web.highlightCopyAria": "复制 {name}",
   "consumers.web.highlightDeleted": "醒目规则已删除，保存后生效。",
   "consumers.web.highlightDeleteTitle": "删除这条醒目规则？",
-  "consumers.web.highlightDeleteDescription": "只影响右侧醒目区，不改变左侧弹幕和消息样式。",
+  "consumers.web.highlightDeleteDescription":
+    "只影响右侧醒目区，不改变左侧弹幕和消息样式。",
   "consumers.web.highlightEditAria": "编辑 {name}",
   "consumers.web.highlightDeleteAria": "删除 {name}",
   "consumers.web.cssOverrideTitle": "自定义 CSS",
-  "consumers.web.cssOverrideDescription": "留空使用默认样式；填写后只修改网页弹幕的外观。",
+  "consumers.web.cssOverrideDescription":
+    "留空使用默认样式；填写后只修改网页弹幕的外观。",
   "consumers.web.cssOverrideHint": "参考 docs/dev/overlay-css.md。",
-  "consumers.web.cssOverridePlaceholder": ".lr-chat-text {\n  font-size: 20px;\n}",
+  "consumers.web.cssOverridePlaceholder":
+    ".lr-chat-text {\n  font-size: 20px;\n}",
   "consumers.web.cssOverrideOff": "默认样式",
   "consumers.web.cssOverrideOn": "自定义样式",
-  "consumers.web.cssOverrideUnsafe": "CSS 含不安全或不支持的内容（如 style/script、@import、javascript:），请删除后再保存。",
+  "consumers.web.cssOverrideUnsafe":
+    "CSS 含不安全或不支持的内容（如 style/script、@import、javascript:），请删除后再保存。",
   "consumers.web.cssOverrideTooLong": "CSS 内容过长，请精简后再保存。",
   "consumers.osc.title": "VRChat 互动",
   "consumers.osc.description": "让直播消息触发 VRChat 角色参数。",
@@ -404,7 +446,8 @@ export const messages = {
   "consumers.osc.prefix": "地址前缀",
   "consumers.osc.prefixHint": "默认是 /avatar/parameters/，为角色参数。",
   "consumers.osc.rulesTitle": "触发规则",
-  "consumers.osc.rulesDescription": "按平台、类型、样式和金额筛选要触发的消息。",
+  "consumers.osc.rulesDescription":
+    "按平台、类型、样式和金额筛选要触发的消息。",
   "consumers.osc.defaultRuleName": "礼物触发",
   "consumers.osc.ruleTest": "发送测试",
   "consumers.osc.ruleDisabled": "已停用",
@@ -416,7 +459,8 @@ export const messages = {
   "consumers.osc.deleteRuleAria": "删除规则 {name}",
   "consumers.osc.dialogTitleNew": "添加互动规则",
   "consumers.osc.dialogTitleEdit": "编辑互动规则",
-  "consumers.osc.dialogDescription": "消息匹配后，向 VRChat 角色参数发送指定值。",
+  "consumers.osc.dialogDescription":
+    "消息匹配后，向 VRChat 角色参数发送指定值。",
   "consumers.osc.addRule": "添加规则",
   "consumers.osc.param": "参数名称",
   "consumers.osc.paramHint": "自动补齐完整地址。",
@@ -431,7 +475,8 @@ export const messages = {
   "consumers.osc.value": "触发值",
   "consumers.osc.valueHintInt": "32 位整数",
   "consumers.osc.valueHintFloat": "例如 1.0",
-  "consumers.osc.empty": "还没有规则。添加后，匹配消息就能触发 VRChat 角色参数。",
+  "consumers.osc.empty":
+    "还没有规则。添加后，匹配消息就能触发 VRChat 角色参数。",
   "consumers.osc.testNeedsSave": "先保存，再发送测试",
   "consumers.osc.testFailed": "测试失败",
   "consumers.osc.invalidValue": "触发值格式与类型不符",
@@ -455,37 +500,48 @@ export const messages = {
   "consumers.vts.connection.disabled": "未开启",
   "consumers.vts.connection.retrying": "等待重连",
   "consumers.vts.connection.unverified": "未验证",
-  "consumers.vts.connectionHint": "先在 VTube Studio 的设置中允许插件 API。首次连接会弹出授权窗口，需要你在 VTube Studio 中点击允许。",
+  "consumers.vts.connectionHint":
+    "先在 VTube Studio 的设置中允许插件 API。首次连接会弹出授权窗口，需要你在 VTube Studio 中点击允许。",
   "consumers.vts.connectionTitle": "VTube Studio 实例",
   "consumers.vts.copyRuleAria": "复制规则 {name}",
-  "consumers.vts.customParametersEmpty": "还没有自定义参数。添加并保存后，会在连接时尝试创建。",
-  "consumers.vts.customParametersHint": "手动添加后保存，程序会把参数发送到 VTube Studio 创建。每个插件最多 100 个。",
-  "consumers.vts.customParametersSaveHint": "名称只能包含 4–32 位英文字母或数字。移除条目不会删除 VTube Studio 里已经创建的参数。",
+  "consumers.vts.customParametersEmpty":
+    "还没有自定义参数。添加并保存后，会在连接时尝试创建。",
+  "consumers.vts.customParametersHint":
+    "手动添加后保存，程序会把参数发送到 VTube Studio 创建。每个插件最多 100 个。",
+  "consumers.vts.customParametersSaveHint":
+    "名称只能包含 4–32 位英文字母或数字。移除条目不会删除 VTube Studio 里已经创建的参数。",
   "consumers.vts.customParametersTitle": "自定义参数",
   "consumers.vts.defaultRuleName": "互动触发",
   "consumers.vts.deleteParameterAria": "移除参数 {name}",
   "consumers.vts.deleteRuleAria": "删除规则 {name}",
-  "consumers.vts.description": "连接一个 VTube Studio 实例，用直播消息触发当前模型的热键或向输入参数注入数值。",
-  "consumers.vts.dialogDescription": "消息匹配后，触发 VTube Studio 热键，或向输入参数注入一个数值。",
+  "consumers.vts.description":
+    "连接一个 VTube Studio 实例，用直播消息触发当前模型的热键或向输入参数注入数值。",
+  "consumers.vts.dialogDescription":
+    "消息匹配后，触发 VTube Studio 热键，或向输入参数注入一个数值。",
   "consumers.vts.dialogTitleEdit": "编辑 VTS 规则",
   "consumers.vts.dialogTitleNew": "添加 VTS 规则",
   "consumers.vts.droppedStatus": "队列已满丢弃 {count} 次",
   "consumers.vts.editParameterAria": "编辑参数 {name}",
   "consumers.vts.editRuleAria": "编辑规则 {name}",
-  "consumers.vts.emptyRules": "还没有规则。添加后，命中的消息就能触发热键或注入参数。",
+  "consumers.vts.emptyRules":
+    "还没有规则。添加后，命中的消息就能触发热键或注入参数。",
   "consumers.vts.enabled": "开启 VTS 互动",
   "consumers.vts.forget": "忘记验证",
   "consumers.vts.forgetFailed": "忘记验证失败：{message}",
-  "consumers.vts.forgetHint": "断开当前实例并清除验证。之后才能连接另一个实例。",
+  "consumers.vts.forgetHint":
+    "断开当前实例并清除验证。之后才能连接另一个实例。",
   "consumers.vts.forgotten": "已忘记当前验证并断开连接",
   "consumers.vts.host": "实例地址",
   "consumers.vts.hotkey": "热键",
-  "consumers.vts.hotkeyEmpty": "没有可用热键，请先连接 VTube Studio 并加载模型。",
-  "consumers.vts.hotkeyHint": "热键来自当前已连接的 VTube Studio 模型；切换模型后列表会自动刷新。",
+  "consumers.vts.hotkeyEmpty":
+    "没有可用热键，请先连接 VTube Studio 并加载模型。",
+  "consumers.vts.hotkeyHint":
+    "热键来自当前已连接的 VTube Studio 模型；切换模型后列表会自动刷新。",
   "consumers.vts.hotkeyInvalid": "热键 ID 无效或过长，请重新选择。",
   "consumers.vts.hotkeyPlaceholder": "选择可用热键",
   "consumers.vts.hotkeyRequired": "请选择要触发的热键。",
-  "consumers.vts.hotkeyResetHint": "0 表示不恢复；到时间后会再次触发同一个热键。",
+  "consumers.vts.hotkeyResetHint":
+    "0 表示不恢复；到时间后会再次触发同一个热键。",
   "consumers.vts.hotkeyResetShort": "{ms} 毫秒后再次触发",
   "consumers.vts.hotkeyStale": "当前不可用：{id}",
   "consumers.vts.lastError": "最近错误",
@@ -497,21 +553,25 @@ export const messages = {
   "consumers.vts.parameterDefault": "默认值",
   "consumers.vts.parameterDefaultRange": "默认值需要在最小值与最大值之间。",
   "consumers.vts.parameterDefaultShort": "默认 {value}",
-  "consumers.vts.parameterDialogDescription": "保存配置并连接后，会在 VTube Studio 中创建或更新这个参数。",
+  "consumers.vts.parameterDialogDescription":
+    "保存配置并连接后，会在 VTube Studio 中创建或更新这个参数。",
   "consumers.vts.parameterDialogEdit": "编辑自定义参数",
   "consumers.vts.parameterDialogNew": "添加自定义参数",
   "consumers.vts.parameterEmpty": "没有可用参数，请先连接 VTube Studio。",
   "consumers.vts.parameterExplanation": "说明（可选）",
   "consumers.vts.parameterExplanationHint": "最多 {limit} 个字符。",
-  "consumers.vts.parameterExplanationPlaceholder": "例如：收到礼物时触发角色表情",
+  "consumers.vts.parameterExplanationPlaceholder":
+    "例如：收到礼物时触发角色表情",
   "consumers.vts.parameterExplanationTooLong": "说明不能超过 {limit} 个字符。",
-  "consumers.vts.parameterHint": "未设置自动恢复时，参数值只注入一次；VTube Studio 约 1 秒内没有再次收到时会恢复为由其他来源控制。设置自动恢复后，会在指定时间再注入一次恢复值。",
+  "consumers.vts.parameterHint":
+    "未设置自动恢复时，参数值只注入一次；VTube Studio 约 1 秒内没有再次收到时会恢复为由其他来源控制。设置自动恢复后，会在指定时间再注入一次恢复值。",
   "consumers.vts.parameterInvalid": "参数名称无效，请重新选择。",
   "consumers.vts.parameterMax": "最大值",
   "consumers.vts.parameterMin": "最小值",
   "consumers.vts.parameterName": "参数名称",
   "consumers.vts.parameterNameDuplicate": "已经有同名的自定义参数。",
-  "consumers.vts.parameterNameHint": "4–32 位英文字母或数字，不能有空格或符号。",
+  "consumers.vts.parameterNameHint":
+    "4–32 位英文字母或数字，不能有空格或符号。",
   "consumers.vts.parameterNameInvalid": "参数名称需要 4–32 位英文字母或数字。",
   "consumers.vts.parameterNamePlaceholder": "例如 GiftReaction",
   "consumers.vts.parameterNameRequired": "请填写参数名称。",
@@ -523,9 +583,12 @@ export const messages = {
   "consumers.vts.parameterUpdated": "参数已更新，保存后生效",
   "consumers.vts.parameterValueLimit": "数值需要在 -{limit} 到 {limit} 之间。",
   "consumers.vts.parameterValuesFinite": "请填写有效的数字。",
-  "consumers.vts.parameterValuesHint": "范围 -{limit} 到 {limit}，默认值需要在最小值与最大值之间。",
-  "consumers.vts.parametersLimitReached": "最多只能添加 {limit} 个自定义参数（VTube Studio 对单个插件的上限）。",
-  "consumers.vts.resetValueInvalid": "恢复值需要是 -{limit} 到 {limit} 之间的数字。",
+  "consumers.vts.parameterValuesHint":
+    "范围 -{limit} 到 {limit}，默认值需要在最小值与最大值之间。",
+  "consumers.vts.parametersLimitReached":
+    "最多只能添加 {limit} 个自定义参数（VTube Studio 对单个插件的上限）。",
+  "consumers.vts.resetValueInvalid":
+    "恢复值需要是 -{limit} 到 {limit} 之间的数字。",
   "consumers.vts.port": "API 端口",
   "consumers.vts.reconnecting": "正在重新连接 VTube Studio",
   "consumers.vts.verified": "验证成功，正在连接 VTube Studio",
@@ -537,14 +600,16 @@ export const messages = {
   "consumers.vts.ruleAdded": "规则已添加，保存后生效",
   "consumers.vts.ruleCopied": "规则已复制，保存后生效",
   "consumers.vts.ruleCopyName": "{name} 副本",
-  "consumers.vts.ruleDeleteDescription": "删除后，这条规则不会再触发热键或注入参数。",
+  "consumers.vts.ruleDeleteDescription":
+    "删除后，这条规则不会再触发热键或注入参数。",
   "consumers.vts.ruleDeleteTitle": "删除这条 VTS 规则？",
   "consumers.vts.ruleDeleted": "规则已删除，保存后生效",
   "consumers.vts.ruleDisabled": "已停用",
   "consumers.vts.ruleNamePlaceholder": "例如：礼物触发害羞表情",
   "consumers.vts.ruleTest": "发送测试",
   "consumers.vts.ruleUpdated": "规则已更新，保存后生效",
-  "consumers.vts.rulesDescription": "按平台、类型、样式和金额匹配消息；从上到下命中第一条后停止，触发对应热键或注入参数。",
+  "consumers.vts.rulesDescription":
+    "按平台、类型、样式和金额匹配消息；从上到下命中第一条后停止，触发对应热键或注入参数。",
   "consumers.vts.rulesTitle": "触发规则",
   "consumers.vts.saveFirst": "请先保存当前修改，再验证或连接。",
   "consumers.vts.searchHotkeys": "搜索热键名称、类型或 ID",
@@ -561,18 +626,22 @@ export const messages = {
   "consumers.vts.value": "注入值",
   "consumers.vts.valueHint": "范围 -{limit} 到 {limit}。",
   "consumers.vts.valueInvalid": "注入值需要是 -{limit} 到 {limit} 之间的数字。",
-  "consumers.vts.verifiedHint": "当前验证只属于这个实例地址和端口。要连接其他实例，请先忘记验证再重新验证。",
+  "consumers.vts.verifiedHint":
+    "当前验证只属于这个实例地址和端口。要连接其他实例，请先忘记验证再重新验证。",
   "consumers.vts.verifyAndConnect": "验证并连接",
-  "consumers.vts.verifyHint": "默认地址是 127.0.0.1、端口 8001。连接前请先保存开启开关和实例地址。",
+  "consumers.vts.verifyHint":
+    "默认地址是 127.0.0.1、端口 8001。连接前请先保存开启开关和实例地址。",
   "consumers.dglab.title": "郊狼控制",
-  "consumers.dglab.description": "配对 DG-LAB 4 应用后，命中的直播消息会临时提高通道强度并播放所选波形。",
+  "consumers.dglab.description":
+    "配对 DG-LAB 4 应用后，命中的直播消息会临时提高通道强度并播放所选波形。",
   "consumers.dglab.enabled": "开启郊狼控制",
   "consumers.dglab.pairedStatus": "已连接 {count} 个应用",
   "consumers.dglab.sentStatus": "已触发 {count} 次",
   "consumers.dglab.missedStatus": "已跳过 {count} 次",
   "consumers.dglab.lastError": "最近错误：{message}",
   "consumers.dglab.pairingTitle": "配对手机",
-  "consumers.dglab.pairingDescription": "在 DG-LAB 4 应用首页选择「Socket 控制」，扫描下方二维码。",
+  "consumers.dglab.pairingDescription":
+    "在 DG-LAB 4 应用首页选择「Socket 控制」，扫描下方二维码。",
   "consumers.dglab.pairingQR": "配对二维码",
   "consumers.dglab.copyLink": "复制配对链接",
   "consumers.dglab.linkCopied": "已复制",
@@ -583,51 +652,68 @@ export const messages = {
   "consumers.dglab.refreshFailed": "刷新失败：{message}",
   "consumers.dglab.pairingHint": "手机与这台电脑需要在同一个局域网。",
   "consumers.dglab.pairingLoopbackTitle": "手机暂时连不上",
-  "consumers.dglab.pairingLoopbackHint": "网页服务现在只监听本机。到设置里把监听地址改为 0.0.0.0，重启后再用局域网地址打开控制台和配对。",
-  "consumers.dglab.pairingHTTPSHint": "网页服务已开启 HTTPS。手机需要信任当前证书，否则配对会失败；也可以暂时关闭 HTTPS 完成配对。",
+  "consumers.dglab.pairingLoopbackHint":
+    "网页服务现在只监听本机。到设置里把监听地址改为 0.0.0.0，重启后再用局域网地址打开控制台和配对。",
+  "consumers.dglab.pairingHTTPSHint":
+    "网页服务已开启 HTTPS。手机需要信任当前证书，否则配对会失败；也可以暂时关闭 HTTPS 完成配对。",
   "consumers.dglab.pairingCustom": "自定义",
   "consumers.dglab.pairingCustomScheme": "协议",
   "consumers.dglab.pairingCustomHost": "IP 或域名",
   "consumers.dglab.pairingCustomPort": "端口",
-  "consumers.dglab.pairingCustomHostPlaceholder": "例如 192.168.1.10 或 example.com",
-  "consumers.dglab.pairingCustomHint": "自定义地址只影响本页的配对链接和二维码，不会保存，刷新页面后恢复。端口留空时使用协议默认端口。",
-  "consumers.dglab.pairingCustomInvalid": "请填写有效的 IP 或域名；端口可留空，或填写 1–65535。",
+  "consumers.dglab.pairingCustomHostPlaceholder":
+    "例如 192.168.1.10 或 example.com",
+  "consumers.dglab.pairingCustomHint":
+    "自定义地址只影响本页的配对链接和二维码，不会保存，刷新页面后恢复。端口留空时使用协议默认端口。",
+  "consumers.dglab.pairingCustomInvalid":
+    "请填写有效的 IP 或域名；端口可留空，或填写 1–65535。",
   "consumers.dglab.pairingWaiting": "等待手机连接…",
-  "consumers.dglab.pairingMissing": "还没有可用的配对地址，请检查监听地址和端口。",
+  "consumers.dglab.pairingMissing":
+    "还没有可用的配对地址，请检查监听地址和端口。",
   "consumers.dglab.deviceTitle": "控制设备",
   "consumers.dglab.deviceAutomatic": "自动选择",
-  "consumers.dglab.deviceHint": "选择「自动选择」时使用第一台已连接的郊狼；选中多台时，规则会同时触发这些设备。",
+  "consumers.dglab.deviceHint":
+    "选择「自动选择」时使用第一台已连接的郊狼；选中多台时，规则会同时触发这些设备。",
   "consumers.dglab.deviceBattery": "电量 {battery}%",
   "consumers.dglab.deviceIntensity": "A {a} / B {b}",
   "consumers.dglab.deviceConnected": "已连接",
   "consumers.dglab.deviceDisconnected": "未连接",
   "consumers.dglab.deviceUnsupported": "（不支持）",
-  "consumers.dglab.deviceUnsupportedHint": "其他 DG-LAB 设备可以连接并显示在这里，但当前版本只能控制郊狼，不能用于规则。",
+  "consumers.dglab.deviceUnsupportedHint":
+    "其他 DG-LAB 设备可以连接并显示在这里，但当前版本只能控制郊狼，不能用于规则。",
   "consumers.dglab.maxIntensity": "强度上限",
-  "consumers.dglab.maxIntensityHint": "最终输出强度（应用里的基础强度 + 临时强度）不会超过这个值（1–200）；基础强度本身已高于上限时不再临时提高，应用自身的舒适上限也可能更低。",
+  "consumers.dglab.maxIntensityHint":
+    "最终输出强度（应用里的基础强度 + 临时强度）不会超过这个值（1–200）；基础强度本身已高于上限时不再临时提高，应用自身的舒适上限也可能更低。",
   "consumers.dglab.customWaveformTitle": "可用波形",
   "consumers.dglab.builtinWaveformTitle": "内置波形",
-  "consumers.dglab.builtinWaveformHint": "共 {count} 个内置波形；选择后预览，不会修改规则。",
+  "consumers.dglab.builtinWaveformHint":
+    "共 {count} 个内置波形；选择后预览，不会修改规则。",
   "consumers.dglab.builtinWaveformDialogTitle": "内置波形预览",
   "consumers.dglab.previewWaveformSelect": "选择内置波形",
-  "consumers.dglab.customWaveformHint": "上传 APP 导出的 .pulse 文件，内容随配置保存。单个文件不超过 128 KB；最多 10 小节、每小节 2–10000 个形状点；支持四种频率模式、1x/2x/4x 倍率和休息段。触发最长 60 秒，超出部分不会播放。",
-  "consumers.dglab.customWaveformHardwareHint": "解析结果只用于生成强度包络，实际强度、频率和体感以硬件与应用表现为准。",
+  "consumers.dglab.customWaveformHint":
+    "上传 APP 导出的 .pulse 文件，内容随配置保存。单个文件不超过 128 KB；最多 10 小节、每小节 2–10000 个形状点；支持四种频率模式、1x/2x/4x 倍率和休息段。触发最长 60 秒，超出部分不会播放。",
+  "consumers.dglab.customWaveformHardwareHint":
+    "解析结果只用于生成强度包络，实际强度、频率和体感以硬件与应用表现为准。",
   "consumers.dglab.customWaveformEmpty": "未设置",
-  "consumers.dglab.customWaveformSet": "已设置 · {sections} 小节 · {seconds} 秒",
+  "consumers.dglab.customWaveformSet":
+    "已设置 · {sections} 小节 · {seconds} 秒",
   "consumers.dglab.customWaveformBroken": "内容无效，请重新上传",
   "consumers.dglab.customWaveformUpload": "上传",
   "consumers.dglab.customWaveformReplace": "替换",
   "consumers.dglab.customWaveformClear": "清除",
   "consumers.dglab.customWaveformCleared": "已清除自定义{index}，保存后生效",
-  "consumers.dglab.customWaveformClearRules": "已清除自定义{index}，{count} 条规则改为不播放波形；保存后生效",
-  "consumers.dglab.customWaveformSaved": "已载入自定义{index}：{sections} 小节，{seconds} 秒；保存后生效",
+  "consumers.dglab.customWaveformClearRules":
+    "已清除自定义{index}，{count} 条规则改为不播放波形；保存后生效",
+  "consumers.dglab.customWaveformSaved":
+    "已载入自定义{index}：{sections} 小节，{seconds} 秒；保存后生效",
   "consumers.dglab.customWaveformInvalid": "无法解析 .pulse 文件：{message}",
   "consumers.dglab.customWaveformTooLarge": "文件超过 {limit} KB",
   "consumers.dglab.customWaveformReadFailed": "读取文件失败，请重试。",
-  "consumers.dglab.customWaveformMissing": "这条规则引用的自定义波形已不存在，请重新选择。",
+  "consumers.dglab.customWaveformMissing":
+    "这条规则引用的自定义波形已不存在，请重新选择。",
   "consumers.dglab.customWaveformPreview": "预览",
   "consumers.dglab.previewTitle": "波形预览",
-  "consumers.dglab.previewDescription": "预览仅供参考，实际强度、频率和体感以硬件与应用表现为准。",
+  "consumers.dglab.previewDescription":
+    "预览仅供参考，实际强度、频率和体感以硬件与应用表现为准。",
   "consumers.dglab.previewLoading": "正在解析波形…",
   "consumers.dglab.previewEmpty": "这个槽位还没有波形。",
   "consumers.dglab.previewFailed": "无法解析波形：{message}",
@@ -644,9 +730,11 @@ export const messages = {
   "consumers.dglab.previewDuration": "预览时长",
   "consumers.dglab.previewRestTime": "休息",
   "consumers.dglab.previewFrames": "预览帧数",
-  "consumers.dglab.previewTruncated": "波形超过 60 秒，预览和触发只使用前 60 秒。",
+  "consumers.dglab.previewTruncated":
+    "波形超过 60 秒，预览和触发只使用前 60 秒。",
   "consumers.dglab.rulesTitle": "触发规则",
-  "consumers.dglab.rulesDescription": "按平台、类型、样式和金额筛选；每条规则可以指定设备、通道、波形和强度，命中后临时提高通道强度并播放波形。",
+  "consumers.dglab.rulesDescription":
+    "按平台、类型、样式和金额筛选；每条规则可以指定设备、通道、波形和强度，命中后临时提高通道强度并播放波形。",
   "consumers.dglab.connectedDevices": "已连接的设备",
   "consumers.dglab.appNumber": "应用 {index}",
   "consumers.dglab.noDevices": "当前暂无设备",
@@ -672,7 +760,8 @@ export const messages = {
   "consumers.dglab.ruleDeleteDescription": "删除后，这条规则不再触发郊狼主机。",
   "consumers.dglab.dialogTitleNew": "添加控制规则",
   "consumers.dglab.dialogTitleEdit": "编辑控制规则",
-  "consumers.dglab.dialogDescription": "命中后临时提高通道强度并播放所选波形，持续时间结束后自动恢复。",
+  "consumers.dglab.dialogDescription":
+    "命中后临时提高通道强度并播放所选波形，持续时间结束后自动恢复。",
   "consumers.dglab.ruleNamePlaceholder": "例如：高额礼物触发",
   "consumers.dglab.saveHint": "保存后生效。",
   "consumers.dglab.channel": "通道",
@@ -697,18 +786,22 @@ export const messages = {
   "consumers.dglab.waveformCustom1": "自定义1",
   "consumers.dglab.waveformCustom2": "自定义2",
   "consumers.dglab.waveformCustom3": "自定义3",
-  "consumers.dglab.waveformHint": "可使用内置波形，或在「自定义波形」里已上传的槽位。",
+  "consumers.dglab.waveformHint":
+    "可使用内置波形，或在「自定义波形」里已上传的槽位。",
   "consumers.dglab.pulseErrEmpty": "文件内容为空。",
   "consumers.dglab.pulseErrSize": "文件超过 {limit} KB。",
-  "consumers.dglab.pulseErrPrefix": "缺少 Dungeonlab+pulse: 前缀，不是 APP 导出的 .pulse 文件。",
+  "consumers.dglab.pulseErrPrefix":
+    "缺少 Dungeonlab+pulse: 前缀，不是 APP 导出的 .pulse 文件。",
   "consumers.dglab.pulseErrMeta": "文件开头的参数格式不正确。",
   "consumers.dglab.pulseErrSpeed": "只支持 1x、2x、4x 播放速度。",
   "consumers.dglab.pulseErrRest": "休息时长超过 {limit} 秒上限。",
   "consumers.dglab.pulseErrSections": "小节数量超过 {limit} 个。",
   "consumers.dglab.pulseErrNoSection": "文件里没有启用的小节。",
   "consumers.dglab.pulseErrSection": "第 {section} 小节的数据无法解析。",
-  "consumers.dglab.pulseErrPoints": "第 {section} 小节的形状点需要在 {min}–{max} 个之间。",
-  "consumers.dglab.pulseErrDuration": "波形总长 {seconds} 秒，超过 {limit} 秒上限。",
+  "consumers.dglab.pulseErrPoints":
+    "第 {section} 小节的形状点需要在 {min}–{max} 个之间。",
+  "consumers.dglab.pulseErrDuration":
+    "波形总长 {seconds} 秒，超过 {limit} 秒上限。",
   "consumers.dglab.summaryChannel": "{channel} 通道",
   "consumers.dglab.summaryIntensity": "强度 +{intensity}",
   "consumers.dglab.summaryDuration": "{seconds} 秒",
@@ -717,7 +810,8 @@ export const messages = {
   "consumers.dglab.durationInvalid": "持续时间要在 100–60000 毫秒之间。",
 
   "consumers.webhook.title": "Webhook 推送",
-  "consumers.webhook.description": "消息匹配后，把完整 JSON 数据推送到你的服务。",
+  "consumers.webhook.description":
+    "消息匹配后，把完整 JSON 数据推送到你的服务。",
   "consumers.webhook.enabled": "开启 Webhook 推送",
   "consumers.webhook.timeout": "请求超时（毫秒）",
   "consumers.webhook.deliveredStatus": "已送达 {count} 次",
@@ -726,10 +820,12 @@ export const messages = {
   "consumers.webhook.droppedStatus": "已跳过 {count} 条",
   "consumers.webhook.lastError": "最近错误：{message}",
   "consumers.webhook.rulesTitle": "触发规则",
-  "consumers.webhook.rulesDescription": "按平台、类型、样式和金额筛选，匹配后推送到规则中的地址。",
+  "consumers.webhook.rulesDescription":
+    "按平台、类型、样式和金额筛选，匹配后推送到规则中的地址。",
   "consumers.webhook.addRule": "添加规则",
   "consumers.webhook.totalRules": "{count} 条规则",
-  "consumers.webhook.empty": "还没有规则。添加后，匹配消息会推送到你填写的地址。",
+  "consumers.webhook.empty":
+    "还没有规则。添加后，匹配消息会推送到你填写的地址。",
   "consumers.webhook.defaultRuleName": "礼物推送",
   "consumers.webhook.unnamedRule": "未命名规则",
   "consumers.webhook.url": "推送地址",
@@ -740,7 +836,8 @@ export const messages = {
   "consumers.webhook.payloadNote": "JSON 包含规则编号、发送时间和完整消息。",
   "consumers.webhook.dialogTitleNew": "添加推送规则",
   "consumers.webhook.dialogTitleEdit": "编辑推送规则",
-  "consumers.webhook.dialogDescription": "匹配后，把完整消息以 JSON 发送到指定地址。",
+  "consumers.webhook.dialogDescription":
+    "匹配后，把完整消息以 JSON 发送到指定地址。",
   "consumers.webhook.ruleNamePlaceholder": "例如：高额礼物推送到我的服务",
   "consumers.webhook.ruleTest": "发送测试",
   "consumers.webhook.testSent": "测试已送达",
@@ -760,7 +857,8 @@ export const messages = {
   "consumers.webhook.saveHint": "保存后生效。",
 
   "settings.title": "设置",
-  "settings.description": "管理运行、连接、浏览器自动化和诊断信息；标有“重启生效”的项目，重启后才会应用。",
+  "settings.description":
+    "管理运行、连接、浏览器自动化和诊断信息；标有“重启生效”的项目，重启后才会应用。",
   "settings.generalTitle": "运行设置",
   "settings.gifts": "礼物列表",
   "settings.giftsHint": "启动时按需更新，目录超过 24 小时会重新获取。",
@@ -772,7 +870,8 @@ export const messages = {
   "settings.themeTitle": "应用主题",
   "settings.themeHint": "自动：跟随浏览器的亮暗设置。",
   "settings.languageTitle": "界面语言",
-  "settings.languageHint": "切换后界面立即更新；保存后写入配置文件，终端的启动提示在下次启动时生效。",
+  "settings.languageHint":
+    "切换后界面立即更新；保存后写入配置文件，终端的启动提示在下次启动时生效。",
   "settings.logTitle": "日志",
   "settings.logLevel": "日志级别",
   "settings.logLevelHint": "“调试”记录更多细节；“信息”记录运行状态和网页访问。",
@@ -783,7 +882,8 @@ export const messages = {
   "settings.logOutput": "日志输出",
   "settings.logOutputFile": "控制台和文件",
   "settings.logOutputStdout": "仅控制台",
-  "settings.logOutputHint": "“控制台和文件”会写入日志文件夹；“仅控制台”不生成文件。",
+  "settings.logOutputHint":
+    "“控制台和文件”会写入日志文件夹；“仅控制台”不生成文件。",
   "settings.logDir": "日志文件夹",
   "settings.logDirPlaceholder": "默认：程序目录/logs",
   "settings.logDirHint": "相对路径基于程序目录。",
@@ -795,11 +895,14 @@ export const messages = {
   "settings.hostHint": "127.0.0.1 仅本机可用；0.0.0.0 允许其他设备访问。",
   "settings.firewallFix": "修复连接设置",
   "settings.firewallFixing": "等待管理员授权…",
-  "settings.firewallFixed": "已临时放行 TCP 端口 {port}，程序退出或系统重启后失效",
+  "settings.firewallFixed":
+    "已临时放行 TCP 端口 {port}，程序退出或系统重启后失效",
   "settings.firewallCancelled": "没有获得管理员权限，请重试并允许授权。",
   "settings.firewallLocalOnly": "请在运行本程序的电脑上执行该操作。",
-  "settings.firewallLoopback": "请先把网页监听地址改为 0.0.0.0 或局域网地址，保存并重启后再试。",
-  "settings.firewallUnsupported": "这个系统不支持临时防火墙规则，请在系统防火墙中手动放行。",
+  "settings.firewallLoopback":
+    "请先把网页监听地址改为 0.0.0.0 或局域网地址，保存并重启后再试。",
+  "settings.firewallUnsupported":
+    "这个系统不支持临时防火墙规则，请在系统防火墙中手动放行。",
   "settings.firewallFixFailed": "防火墙设置未完成：{message}",
   "settings.port": "网页端口",
   "settings.httpsTitle": "HTTPS",
@@ -815,7 +918,8 @@ export const messages = {
   "settings.certClear": "清除证书",
   "settings.certHint": "选择 PEM 格式、未加密的证书和私钥，只保存在本机。",
   "settings.certFileHint": "已有证书文件时，也可用启动参数或环境变量指定。",
-  "settings.certExternalHint": "证书和私钥由启动参数或环境变量提供，页面导入已停用。",
+  "settings.certExternalHint":
+    "证书和私钥由启动参数或环境变量提供，页面导入已停用。",
   "settings.certReadFailed": "文件读取失败：{message}",
   "settings.certTooLarge": "文件不能超过 512 KB，请重新选择。",
   "settings.certInvalid": "证书不是有效的 PEM 文件，请重新选择。",
@@ -825,12 +929,15 @@ export const messages = {
   "settings.proxyTitle": "可信反向代理",
   "settings.trustedProxies": "代理地址或 IP 段",
   "settings.trustedProxiesPlaceholder": "127.0.0.1, 10.0.0.0/8",
-  "settings.trustedProxiesHint": "这些代理的访问日志会记录真实访客地址；多项用英文逗号分隔。",
+  "settings.trustedProxiesHint":
+    "这些代理的访问日志会记录真实访客地址；多项用英文逗号分隔。",
   "settings.trustedProxiesNote": "访客地址只用于日志，不影响访问权限。",
   "settings.browserAutomationTitle": "浏览器自动化",
   "settings.browserExecutable": "浏览器程序",
-  "settings.browserExecutableHint": "留空会尝试默认浏览器、Chrome、Edge；Firefox 及衍生浏览器无法自动读取登录信息。",
-  "settings.browserAutomationDescription": "登录会打开独立窗口，完成后自动保存，不影响日常浏览器。",
+  "settings.browserExecutableHint":
+    "留空会尝试默认浏览器、Chrome、Edge；Firefox 及衍生浏览器无法自动读取登录信息。",
+  "settings.browserAutomationDescription":
+    "登录会打开独立窗口，完成后自动保存，不影响日常浏览器。",
   "settings.loginTimeout": "登录等待（秒）",
   "settings.loginTimeoutHint": "超时后可重试。",
   "settings.diagnosticsTitle": "系统诊断",
@@ -861,7 +968,8 @@ export const messages = {
   "settings.generalHint": "改变程序运行行为。",
   "settings.diagnostics.bytesMB": "{value} MB",
   "settings.diagnostics.bytesKB": "{value} KB",
-  "settings.diagnostics.refreshHint": "连接异常时，先刷新，再把诊断信息发给维护者。",
+  "settings.diagnostics.refreshHint":
+    "连接异常时，先刷新，再把诊断信息发给维护者。",
   "settings.diagnostics.refresh": "刷新诊断",
   "settings.diagnostics.pathsTitle": "文件位置",
   "settings.diagnostics.pathsHint": "默认跟随程序所在目录。",
@@ -871,7 +979,8 @@ export const messages = {
   "settings.diagnostics.pathsData": "数据目录",
   "settings.diagnostics.pathsDatabase": "数据库",
   "settings.diagnostics.pathsExecutable": "程序位置",
-  "settings.diagnostics.pathsOverrideHint": "这些项目由环境变量或命令行指定：{items}。界面修改会在下次启动时生效。",
+  "settings.diagnostics.pathsOverrideHint":
+    "这些项目由环境变量或命令行指定：{items}。界面修改会在下次启动时生效。",
   "settings.diagnostics.pathsNoOverrides": "没有启动参数覆盖。",
   "settings.update.checking": "正在检查更新…",
   "settings.update.upToDate": "已是最新版",
@@ -912,7 +1021,8 @@ export const messages = {
 
   "transfer.button": "导入/导出",
   "transfer.title": "导入/导出",
-  "transfer.description": "当前位置：{scope}。文件会记录导出位置，只能导入同一位置导出的文件。",
+  "transfer.description":
+    "当前位置：{scope}。文件会记录导出位置，只能导入同一位置导出的文件。",
   "transfer.exportTitle": "导出",
   "transfer.exportDescription": "导出当前列表的全部条目。",
   "transfer.exportButton": "导出 JSON",
@@ -920,27 +1030,36 @@ export const messages = {
   "transfer.exportSuccess": "已导出",
   "transfer.exportFailed": "导出失败",
   "transfer.importTitle": "导入",
-  "transfer.importDescription": "选择或拖入同一位置导出的 JSON 文件；拖到此处可以导入。",
+  "transfer.importDescription":
+    "选择或拖入同一位置导出的 JSON 文件；拖到此处可以导入。",
   "transfer.dropHere": "把 JSON 文件拖到这里",
   "transfer.dropHint": "或点击选择文件",
   "transfer.dropOverlay": "松开以导入 JSON 文件",
   "transfer.fileTooLarge": "文件超过 16 MB。",
   "transfer.invalidFile": "无法读取这个文件，请选择由本程序导出的 JSON 文件。",
   "transfer.formatUnsupported": "不支持的导出格式版本。",
-  "transfer.scopeMismatch": "这个文件从「{fileScope}」导出，不能在「{expectedScope}」导入。",
-  "transfer.structureInvalid": "文件结构不正确，请选择对应位置导出的 JSON 文件。",
+  "transfer.scopeMismatch":
+    "这个文件从「{fileScope}」导出，不能在「{expectedScope}」导入。",
+  "transfer.structureInvalid":
+    "文件结构不正确，请选择对应位置导出的 JSON 文件。",
   "transfer.exportedAt": "导出时间：{time}",
   "transfer.versionInfo": "导出自 {version} · {channel}",
-  "transfer.versionMismatch": "文件由 {fileVersion}（{fileChannel}）导出，当前程序是 {currentVersion}（{currentChannel}）。版本或更新通道不一致，导入前请确认兼容性。",
+  "transfer.versionMismatch":
+    "文件由 {fileVersion}（{fileChannel}）导出，当前程序是 {currentVersion}（{currentChannel}）。版本或更新通道不一致，导入前请确认兼容性。",
   "transfer.itemsStyles": "消息样式",
   "transfer.itemsRules": "规则",
   "transfer.noItems": "文件里没有可导入的条目。",
-  "transfer.unsavedWarning": "导入会添加到当前配置；尚未保存的修改会一起保留，保存后生效。",
-  "transfer.mappingHint": "ID 相同的样式会更新名称、颜色和消息模板；其他样式会新增，现有样式不会删除。",
-  "transfer.ruleHint": "导入的规则会追加到列表末尾，并分配新的规则 ID；现有规则不会修改，保存后生效。",
+  "transfer.unsavedWarning":
+    "导入会添加到当前配置；尚未保存的修改会一起保留，保存后生效。",
+  "transfer.mappingHint":
+    "ID 相同的样式会更新名称、颜色和消息模板；其他样式会新增，现有样式不会删除。",
+  "transfer.ruleHint":
+    "导入的规则会追加到列表末尾，并分配新的规则 ID；现有规则不会修改，保存后生效。",
   "transfer.confirmTitle": "确认导入",
-  "transfer.confirmDescriptionStyles": "检查导入内容。导入会立即保存到本机，现有条目不会被删除。",
-  "transfer.confirmDescriptionRules": "检查导入内容。导入会先应用到当前页面，保存后生效，现有规则不会被删除。",
+  "transfer.confirmDescriptionStyles":
+    "检查导入内容。导入会立即保存到本机，现有条目不会被删除。",
+  "transfer.confirmDescriptionRules":
+    "检查导入内容。导入会先应用到当前页面，保存后生效，现有规则不会被删除。",
   "transfer.confirmButton": "确认导入",
   "transfer.back": "返回",
   "transfer.importing": "正在导入…",
@@ -963,7 +1082,8 @@ export const messages = {
   "validation.amount": "金额不能为负，最高金额不能低于最低金额",
   "validation.param": "请填写参数名称",
   "validation.amountFlow": "最高金额不能低于最低金额",
-  "validation.paramName": "可以用字母、数字、下划线、点，以及非 ASCII 字符（支持可能不完整）。",
+  "validation.paramName":
+    "可以用字母、数字、下划线、点，以及非 ASCII 字符（支持可能不完整）。",
 } as const;
 
 export type MessageKey = keyof typeof messages;

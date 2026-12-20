@@ -7,6 +7,7 @@
 ## 技术栈与目录
 
 - Svelte 5 runes、TypeScript 6、Vite 8、Tailwind CSS 4。
+- 使用 Prettier 3 和 `prettier-plugin-svelte` 格式化，保持 Prettier 默认选项与 Svelte 插件的默认设置；`pnpm format` 写入，`pnpm format:check` 检查。
 - UI 组件使用 shadcn-svelte 生成并维护的 Button、Card、Checkbox、Dialog、Input、Label、Select、Separator、Switch、Tabs、Textarea、Badge；不要手写另一套按钮或卡片视觉。
 - 图标统一使用 `@lucide/svelte`；哔哩哔哩、快手、YouTube、Twitch 品牌标识使用 `simple-icons`。`simple-icons` 还没有 AcFun，`platform-icon.svelte` 暂时借用 Alby 的标识，补上后可替换。VTS 互动标签与总览中的 VTS 入口使用 `FaceSlightlySmilingPlus`。
 - 主题以 shadcn 的 Mira / Mist / Emerald 预设为基线，主色为克制的绿色；不加入发光、玻璃拟态或装饰性渐变卡片。
@@ -19,10 +20,15 @@
 | `web/src/overlay/main.ts` | 弹幕层挂载与样式入口 |
 | `web/src/App.svelte` | 单页外壳、一级标签、保存与状态轮询、登录入口、提示条与撤销 |
 | `web/src/pages/OverviewTab.svelte` | 总览：平台连接、样式数量、消费者开关与赞助名单 |
-| `web/src/pages/InputTab.svelte` | 直播平台：连接方式、直播间、登录 |
+| `web/src/pages/InputTab.svelte` | 直播平台分栏容器，挂载五个平台面板 |
+| `web/src/pages/{Bilibili,Kuaishou,AcFun,Youtube,Twitch}Panel.svelte` | 各直播平台的连接方式、直播间、密钥与登录设置 |
 | `web/src/pages/MiddlewareTab.svelte` | 消息样式列表与消息处理设置 |
-| `web/src/pages/ConsumersTab.svelte` | 网页弹幕、VRChat 互动、VTS 互动、郊狼控制、Webhook 推送的分栏 |
+| `web/src/pages/ConsumersTab.svelte` | 显示与互动分栏容器、消费者状态圆点和共享样式列表读取 |
+| `web/src/pages/WebConsumerPanel.svelte` | 网页弹幕的主题、数量、在场、筛选、链接参数、醒目规则与 CSS 覆写 |
+| `web/src/pages/OscConsumerPanel.svelte` | VRChat 互动的状态、OSC 目标与触发规则 |
 | `web/src/pages/VTSConsumerPanel.svelte` | VTS 实例验证与连接、自定义参数与规则列表；热键和输入参数只在规则下拉框中搜索选择 |
+| `web/src/pages/DGLabConsumerPanel.svelte` | 郊狼控制的配对、设备、波形与控制规则 |
+| `web/src/pages/WebhookConsumerPanel.svelte` | Webhook 推送的状态、超时与推送规则 |
 | `web/src/pages/SettingsTab.svelte` | 运行、连接、浏览器自动化、诊断（含文件位置与版本检查）；连接设置包含 Windows 临时防火墙入口 |
 | `web/src/overlay/Overlay.svelte` | `/overlay` 弹幕层 |
 | `web/src/overlay/MessageAvatar.svelte` | 弹幕层消息头像；没有头像地址时整段不渲染 |
@@ -32,6 +38,7 @@
 | `web/src/lib/project.ts` | 项目地址、许可证地址与赞助名单地址 |
 | `web/src/lib/types.ts` | 配置与 API 类型 |
 | `web/src/lib/match-rule.ts` | 五处规则共用的匹配字段校验 |
+| `web/src/lib/rule-summary.ts` | 规则列表摘要的平台、类型、金额与样式名称显示，以及稳定前缀 ID 生成 |
 | `web/src/lib/name-sort.ts` | 赞助名单等名称的首字母排序（拉丁字母、拼音、假名混排） |
 | `web/src/lib/components/BannerStack.svelte` | 页面级横幅容器：按错误、警告排序，统一图标、正文和下载链接 |
 | `web/src/lib/components/LanguageSelect.svelte` | 语言单选胶囊，固定显示各语言自己的名称；每行 4 个，语言变多时换行 |

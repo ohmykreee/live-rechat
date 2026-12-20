@@ -1,4 +1,4 @@
-import type { MessageKey } from './messages.zh-Hans';
+import type { MessageKey } from "./messages.zh-Hans";
 
 export const messages = {
   "app.name": "ReChat",
@@ -23,7 +23,8 @@ export const messages = {
   "banner.updateAvailable": "發現新版本：v{version}。",
   "banner.updateDownload": "點擊此處前往下載頁面",
   "banner.kuaishouRiskControlTitle": "快手直連無法連線",
-  "banner.kuaishouRiskControlHint": "可能是登入過期或網路被平台限制。請重新登入、切換網路，或改用直播伴侶、轉發服務。",
+  "banner.kuaishouRiskControlHint":
+    "可能是登入過期或網路被平台限制。請重新登入、切換網路，或改用直播伴侶、轉發服務。",
 
   "api.requestFailed": "請求失敗（{status}）",
 
@@ -110,7 +111,8 @@ export const messages = {
   "overview.stylesFailed": "樣式數量讀取失敗",
   "overview.consumersTitle": "顯示與互動",
   "overview.sponsorTitle": "贊助與推廣",
-  "overview.sponsorDescription": "感謝每一位贊助者的支持，名單依等級展示（組內依名稱首字母排序）。",
+  "overview.sponsorDescription":
+    "感謝每一位贊助者的支持，名單依等級展示（組內依名稱首字母排序）。",
   "overview.sponsorLoading": "正在讀取贊助名單…",
   "overview.sponsorFailed": "贊助名單讀取失敗，請稍後再試。",
   "overview.sponsorEmpty": "還沒有贊助者。",
@@ -120,7 +122,8 @@ export const messages = {
   "overview.tierCount": "{count} 位",
 
   "input.title": "直播平台",
-  "input.description": "選好平台和連線方式，填好房間資訊後儲存。每個平台只用一種方式。",
+  "input.description":
+    "選好平台和連線方式，填好房間資訊後儲存。每個平台只用一種方式。",
   "input.bilibili.title": "嗶哩嗶哩直播",
   "input.bilibili.description": "接收嗶哩嗶哩的彈幕、禮物和在場觀眾。",
   "input.bilibili.method": "連線方式",
@@ -138,12 +141,14 @@ export const messages = {
   "input.bilibili.appIdCreditPrefix": "預設應用程式編號與簽章服務來自 ",
   "input.bilibili.appIdCreditProject": "copyliu/bililive_dm",
   "input.bilibili.appIdCreditSuffix": "，感謝該專案提供的接入參考。",
-  "input.bilibili.noticeOfficial": "官方身分碼較穩定，但不提供線上人數、關注和分享事件，進場訊息也會限速推送。",
+  "input.bilibili.noticeOfficial":
+    "官方身分碼較穩定，但不提供線上人數、關注和分享事件，進場訊息也會限速推送。",
   "input.bilibili.noticeWeb": "直連直播間依賴內部介面，穩定性以實際表現為準。",
   "input.bilibili.roomPlaceholder": "房間號或直播間連結",
   "input.bilibili.identityPlaceholder": "填寫主播身分碼",
   "input.kuaishou.title": "快手直播",
-  "input.kuaishou.description": "接收快手直播間訊息，也能讀取直播伴侶或其他工具的轉發。",
+  "input.kuaishou.description":
+    "接收快手直播間訊息，也能讀取直播伴侶或其他工具的轉發。",
   "input.kuaishou.method": "連線方式",
   "input.kuaishou.methodWeb": "直連直播間",
   "input.kuaishou.methodWebHint": "直接接收直播間訊息",
@@ -159,15 +164,19 @@ export const messages = {
   "input.kuaishou.relayToken": "存取權杖",
   "input.kuaishou.relayTokenHint": "服務要求驗證時填寫，否則留空。",
   "input.kuaishou.openCompanion": "開啟直播伴侶",
-  "input.kuaishou.noticeCompanion": "直播伴侶注入模式需要從本程式開啟快手直播伴侶；連線後只讀取新訊息。注入模式暫不提供加入粉絲團訊息，直播伴侶不提供線上人數。",
-  "input.kuaishou.noticeWeb": "直連直播間依賴內部介面，可能觸發帳號風控，也不提供關注和部分身分事件，穩定性以實際表現為準。",
+  "input.kuaishou.noticeCompanion":
+    "直播伴侶注入模式需要從本程式開啟快手直播伴侶；連線後只讀取新訊息。注入模式暫不提供加入粉絲團訊息，直播伴侶不提供線上人數。",
+  "input.kuaishou.noticeWeb":
+    "直連直播間依賴內部介面，可能觸發帳號風控，也不提供關注和部分身分事件，穩定性以實際表現為準。",
   "input.kuaishou.noticeRelay": "轉發服務能顯示的訊息取決於轉發程式。",
   "input.kuaishou.saveBeforeOpen": "先儲存再開啟",
   "input.kuaishou.companionExecutable": "直播伴侶路徑",
-  "input.kuaishou.companionExecutableHint": "留空會自動尋找；也可填寫 kwailive.exe 的完整路徑。",
+  "input.kuaishou.companionExecutableHint":
+    "留空會自動尋找；也可填寫 kwailive.exe 的完整路徑。",
   "input.kuaishou.companionExecutablePlaceholder": "留空自動尋找",
   "input.kuaishou.inject": "使用注入方式",
-  "input.kuaishou.injectHint": "開啟後要完全結束並重新開啟直播伴侶；關閉時讀取伴侶日誌。注入可能被平台偵測，請自行評估風險。",
+  "input.kuaishou.injectHint":
+    "開啟後要完全結束並重新開啟直播伴侶；關閉時讀取伴侶日誌。注入可能被平台偵測，請自行評估風險。",
   "input.kuaishou.roomPlaceholder": "直播間連結或快手號",
   "input.kuaishou.relayPlaceholder": "ws://127.0.0.1:8888",
   "input.youtube.title": "YouTube 直播",
@@ -182,7 +191,8 @@ export const messages = {
   "input.acfun.roomHint": "直播間連結、房間號都可以。",
   "input.acfun.roomPlaceholder": "直播間連結或房間號",
   "input.acfun.noticeAnonymous": "匿名直連依賴內部介面，穩定性以實際表現為準。",
-  "input.acfun.noticeLogin": "登入直連同樣依賴內部介面；匿名直連失敗時，可以改用它。",
+  "input.acfun.noticeLogin":
+    "登入直連同樣依賴內部介面；匿名直連失敗時，可以改用它。",
   "input.youtube.description": "接收 YouTube 直播聊天、Super Chat 和會員訊息。",
   "input.youtube.method": "連線方式",
   "input.youtube.methodOfficial": "官方方式",
@@ -190,14 +200,18 @@ export const messages = {
   "input.youtube.methodWeb": "網頁方式",
   "input.youtube.methodWebHint": "無需 API 金鑰，讀取網頁聊天",
   "input.youtube.target": "直播間或影片位址",
-  "input.youtube.targetHint": "官方方式支援影片、頻道連結和 @名稱；頻道查找會消耗每日搜尋額度。網頁方式只支援影片連結。",
+  "input.youtube.targetHint":
+    "官方方式支援影片、頻道連結和 @名稱；頻道查找會消耗每日搜尋額度。網頁方式只支援影片連結。",
   "input.youtube.targetPlaceholder": "影片、頻道連結或 @名稱",
   "input.youtube.apiKey": "API 金鑰",
   "input.youtube.apiKeyHint": "在 Google Cloud 建立 YouTube Data API v3 金鑰。",
   "input.youtube.pollInterval": "讀取間隔（毫秒）",
-  "input.youtube.pollIntervalHint": "1000–60000。越短越即時，但官方方式會更快用完每日額度。",
-  "input.youtube.noticeOfficial": "官方方式需要 API 金鑰，每次讀取消耗 5 單位，每日預設 10000，剩餘額度無法查詢，只能讀取公開聊天，會員專屬聊天暫不支援。",
-  "input.youtube.noticeWeb": "網頁方式無需金鑰，但依賴內部介面，穩定性以實際表現為準，也不提供線上人數。",
+  "input.youtube.pollIntervalHint":
+    "1000–60000。越短越即時，但官方方式會更快用完每日額度。",
+  "input.youtube.noticeOfficial":
+    "官方方式需要 API 金鑰，每次讀取消耗 5 單位，每日預設 10000，剩餘額度無法查詢，只能讀取公開聊天，會員專屬聊天暫不支援。",
+  "input.youtube.noticeWeb":
+    "網頁方式無需金鑰，但依賴內部介面，穩定性以實際表現為準，也不提供線上人數。",
   "input.twitch.title": "Twitch 直播",
   "input.twitch.description": "接收 Twitch 聊天、訂閱、Bits 和頻道點數。",
   "input.twitch.method": "連線方式",
@@ -209,26 +223,36 @@ export const messages = {
   "input.twitch.channelHint": "頻道名稱、連結或數字編號都可以。",
   "input.twitch.channelPlaceholder": "頻道名稱或頻道位址",
   "input.twitch.accessToken": "存取權杖",
-  "input.twitch.accessTokenHintEventSub": "需 user:read:chat 權限；訂閱、Bits、關注和頻道點數還需對應權限。可在 Twitch 開發人員後台建立應用程式後取得。",
-  "input.twitch.accessTokenHintIRC": "需 chat:read 權限。可在 Twitch 開發人員後台建立應用程式後取得。",
+  "input.twitch.accessTokenHintEventSub":
+    "需 user:read:chat 權限；訂閱、Bits、關注和頻道點數還需對應權限。可在 Twitch 開發人員後台建立應用程式後取得。",
+  "input.twitch.accessTokenHintIRC":
+    "需 chat:read 權限。可在 Twitch 開發人員後台建立應用程式後取得。",
   "input.twitch.renewalTitle": "自動續期（選填）",
-  "input.twitch.renewalHint": "IRC 只需頻道和存取權杖。再填應用程式資訊和更新權杖，就能在過期後自動續期。",
+  "input.twitch.renewalHint":
+    "IRC 只需頻道和存取權杖。再填應用程式資訊和更新權杖，就能在過期後自動續期。",
   "input.twitch.clientId": "應用程式 Client ID",
-  "input.twitch.clientIdHint": "EventSub 必填，在 Twitch 開發人員後台建立應用程式後取得。",
-  "input.twitch.clientIdOptionalHint": "IRC 可留空；填寫後可搭配更新權杖自動續期。",
+  "input.twitch.clientIdHint":
+    "EventSub 必填，在 Twitch 開發人員後台建立應用程式後取得。",
+  "input.twitch.clientIdOptionalHint":
+    "IRC 可留空；填寫後可搭配更新權杖自動續期。",
   "input.twitch.clientSecret": "應用程式 Client Secret",
   "input.twitch.clientSecretHint": "用於權杖過期後續期，只儲存在本機。",
   "input.twitch.refreshToken": "更新權杖",
-  "input.twitch.refreshTokenHint": "選填，搭配 Client ID 和 Client Secret 自動續期。",
-  "input.twitch.noticeEventSub": "推薦使用更現代的 EventSub 方式，訂閱自己授權的頻道不佔 EventSub 訂閱額度，但也不提供線上人數。",
+  "input.twitch.refreshTokenHint":
+    "選填，搭配 Client ID 和 Client Secret 自動續期。",
+  "input.twitch.noticeEventSub":
+    "推薦使用更現代的 EventSub 方式，訂閱自己授權的頻道不佔 EventSub 訂閱額度，但也不提供線上人數。",
   "input.twitch.noticeIRC": "IRC 無法取得關注、頻道點數和線上人數。",
 
   "middleware.title": "訊息樣式",
-  "middleware.description": "禮物、身分和互動首次出現時會自動命名配色，隨時都能修改。",
+  "middleware.description":
+    "禮物、身分和互動首次出現時會自動命名配色，隨時都能修改。",
   "middleware.settingsTitle": "訊息處理",
-  "middleware.settingsDescription": "設定排序前的等待時間，以及最近訊息的保留條數。",
+  "middleware.settingsDescription":
+    "設定排序前的等待時間，以及最近訊息的保留條數。",
   "middleware.reorderWindow": "訊息排序等待（毫秒）",
-  "middleware.reorderWindowHint": "多平台訊息同時到達時，稍等再排序會更穩定，但會多一點延遲。",
+  "middleware.reorderWindowHint":
+    "多平台訊息同時到達時，稍等再排序會更穩定，但會多一點延遲。",
   "middleware.history": "保留條數",
   "middleware.historyHint": "保留最近多少條訊息。",
   "middleware.mappingTitle": "訊息樣式",
@@ -237,7 +261,8 @@ export const messages = {
   "middleware.mappingName": "顯示名稱",
   "middleware.mappingColor": "顏色",
   "middleware.mappingTemplate": "訊息範本",
-  "middleware.mappingTemplateHint": "可用變數：{user}、{item}、{count}、{amount}、{currency}、{content}、{role}、{action}。",
+  "middleware.mappingTemplateHint":
+    "可用變數：{user}、{item}、{count}、{amount}、{currency}、{content}、{role}、{action}。",
   "middleware.mappingDebugTitle": "內部資訊",
   "middleware.mappingDebugHint": "回報問題時，請附上這些原始編號。",
   "middleware.mappingAuto": "自動產生",
@@ -248,7 +273,8 @@ export const messages = {
   "middleware.mappingUpdated": "訊息樣式已儲存",
   "middleware.mappingDeleted": "樣式已刪除；同類訊息再出現時會重新產生。",
   "middleware.mappingDeleteTitle": "刪除這條樣式？",
-  "middleware.mappingDeleteDescription": "刪除後，同類訊息再次出現時會自動命名配色。",
+  "middleware.mappingDeleteDescription":
+    "刪除後，同類訊息再次出現時會自動命名配色。",
   "middleware.mappingNamePlaceholder": "例如：嗶哩嗶哩 · 禮物 · 小心心",
   "middleware.mappingTemplatePlaceholder": "{user} 送出了 {item} ×{count}",
   "middleware.mappingNote": "只影響之後收到的訊息。",
@@ -276,22 +302,26 @@ export const messages = {
   "middleware.batchColor": "修改顏色",
   "middleware.batchDelete": "刪除",
   "middleware.batchRenameTitle": "批次修改名稱",
-  "middleware.batchRenameDescription": "選取的 {count} 條樣式都會改成這個顯示名稱。",
+  "middleware.batchRenameDescription":
+    "選取的 {count} 條樣式都會改成這個顯示名稱。",
   "middleware.batchRenameHint": "訊息範本和顏色保持不變。",
   "middleware.batchColorTitle": "批次修改顏色",
   "middleware.batchColorDescription": "選取的 {count} 條樣式都會改成這個顏色。",
   "middleware.batchColorHint": "顯示名稱和訊息範本保持不變。",
   "middleware.batchDeleteTitle": "刪除選取的樣式？",
-  "middleware.batchDeleteDescription": "將刪除選取的 {count} 條樣式。刪除後，同類訊息再次出現時會自動命名配色；自訂的名稱和顏色不會保留。",
+  "middleware.batchDeleteDescription":
+    "將刪除選取的 {count} 條樣式。刪除後，同類訊息再次出現時會自動命名配色；自訂的名稱和顏色不會保留。",
   "middleware.batchRenamed": "已修改 {count} 條樣式的名稱",
   "middleware.batchRecolored": "已修改 {count} 條樣式的顏色",
-  "middleware.batchDeleted": "已刪除 {count} 條樣式；同類訊息再出現時會重新產生。",
+  "middleware.batchDeleted":
+    "已刪除 {count} 條樣式；同類訊息再出現時會重新產生。",
   "middleware.batchUpdateFailed": "{count} 條樣式修改失敗",
   "middleware.batchDeleteFailed": "{count} 條樣式刪除失敗",
   "middleware.batchSelectFailed": "無法全選目前篩選的樣式，請重試",
   "middleware.loadingMappings": "正在讀取訊息樣式…",
   "middleware.queueTitle": "清空所有訊息佇列",
-  "middleware.queueHint": "立即清空中間層與網頁彈幕的歷史、Webhook 待傳送訊息、郊狼待傳送操作，以及線上名單和平台線上人數；正在傳送的請求不受影響，新訊息照常加入。",
+  "middleware.queueHint":
+    "立即清空中間層與網頁彈幕的歷史、Webhook 待傳送訊息、郊狼待傳送操作，以及線上名單和平台線上人數；正在傳送的請求不受影響，新訊息照常加入。",
   "middleware.queueClear": "清空",
   "middleware.queueClearFailed": "清空所有訊息佇列失敗",
   "middleware.queueCleared": "已清空所有訊息佇列",
@@ -335,7 +365,8 @@ export const messages = {
   "rule.resetValueShort": "{ms} 毫秒後復原",
 
   "consumers.title": "顯示與互動",
-  "consumers.description": "讓直播訊息顯示在彈幕層、觸發 VRChat 或 VTube Studio、控制郊狼，或推送到你的服務；可同時開啟。",
+  "consumers.description":
+    "讓直播訊息顯示在彈幕層、觸發 VRChat 或 VTube Studio、控制郊狼，或推送到你的服務；可同時開啟。",
   "consumers.web.title": "網頁彈幕",
   "consumers.web.themeTitle": "彈幕層主題",
   "consumers.web.themeHint": "自動：跟隨開啟彈幕層的瀏覽器亮暗設定。",
@@ -345,7 +376,8 @@ export const messages = {
   "consumers.web.presentTtl": "在場保留（秒）",
   "consumers.web.presentTtlHint": "超過設定時間沒再出現，就移出在場名單。",
   "consumers.web.presentLimit": "在場人數",
-  "consumers.web.presentLimitHint": "名單最多保留多少人，優先留下最近出現的觀眾。",
+  "consumers.web.presentLimitHint":
+    "名單最多保留多少人，優先留下最近出現的觀眾。",
   "consumers.web.maxMessages": "訊息上限",
   "consumers.web.fontSize": "文字大小（px）",
   "consumers.web.animation": "訊息動畫",
@@ -360,23 +392,29 @@ export const messages = {
   "consumers.web.linkShowInfo": "顯示軟體資訊",
   "consumers.web.linkOptionsHint": "只改變上面的連結和複製內容，不會儲存。",
   "consumers.web.filtersTitle": "彈幕流篩選",
-  "consumers.web.filtersDescription": "只篩選左側彈幕流；被隱藏的類型符合醒目規則後，仍會顯示在右側。",
+  "consumers.web.filtersDescription":
+    "只篩選左側彈幕流；被隱藏的類型符合醒目規則後，仍會顯示在右側。",
   "consumers.web.filterAria": "顯示 {platform} 的 {kind}",
-  "consumers.web.maxMessagesHint": "彈幕層同時最多顯示多少條，不能超過「訊息處理」裡的保留條數。",
-  "consumers.web.maxMessagesTooHigh": "訊息上限不能超過「訊息處理」的保留條數（{limit}）。請降低訊息上限，或提高保留條數。",
+  "consumers.web.maxMessagesHint":
+    "彈幕層同時最多顯示多少條，不能超過「訊息處理」裡的保留條數。",
+  "consumers.web.maxMessagesTooHigh":
+    "訊息上限不能超過「訊息處理」的保留條數（{limit}）。請降低訊息上限，或提高保留條數。",
   "consumers.web.fontSizeHint": "調整彈幕層文字大小。",
   "consumers.web.highlightTitle": "醒目訊息",
-  "consumers.web.highlightDescription": "開啟後，左側是完整彈幕流，右側保留符合的訊息；右側不受左側篩選影響。",
+  "consumers.web.highlightDescription":
+    "開啟後，左側是完整彈幕流，右側保留符合的訊息；右側不受左側篩選影響。",
   "consumers.web.highlightEnabled": "顯示醒目訊息區",
   "consumers.web.highlightHistory": "保留條數",
   "consumers.web.highlightHistoryHint": "右側最多保留多少條符合的訊息。",
   "consumers.web.highlightCount": "{count} 條規則",
   "consumers.web.highlightAdd": "新增醒目規則",
-  "consumers.web.highlightEmpty": "還沒有醒目規則。新增後，符合的訊息會留在右側。",
+  "consumers.web.highlightEmpty":
+    "還沒有醒目規則。新增後，符合的訊息會留在右側。",
   "consumers.web.highlightRuleDisabled": "已停用",
   "consumers.web.highlightDialogNew": "新增醒目規則",
   "consumers.web.highlightDialogEdit": "編輯醒目規則",
-  "consumers.web.highlightDialogDescription": "符合的訊息會出現在右側；左側是否顯示仍由彈幕流篩選決定。",
+  "consumers.web.highlightDialogDescription":
+    "符合的訊息會出現在右側；左側是否顯示仍由彈幕流篩選決定。",
   "consumers.web.highlightSaveHint": "儲存後生效。",
   "consumers.web.highlightAdded": "醒目規則已新增，儲存後生效。",
   "consumers.web.highlightUpdated": "醒目規則已更新，儲存後生效。",
@@ -385,16 +423,20 @@ export const messages = {
   "consumers.web.highlightCopyAria": "複製 {name}",
   "consumers.web.highlightDeleted": "醒目規則已刪除，儲存後生效。",
   "consumers.web.highlightDeleteTitle": "刪除這條醒目規則？",
-  "consumers.web.highlightDeleteDescription": "只影響右側醒目區，不改變左側彈幕和訊息樣式。",
+  "consumers.web.highlightDeleteDescription":
+    "只影響右側醒目區，不改變左側彈幕和訊息樣式。",
   "consumers.web.highlightEditAria": "編輯 {name}",
   "consumers.web.highlightDeleteAria": "刪除 {name}",
   "consumers.web.cssOverrideTitle": "自訂 CSS",
-  "consumers.web.cssOverrideDescription": "留空使用預設樣式；填寫後只修改網頁彈幕的外觀。",
+  "consumers.web.cssOverrideDescription":
+    "留空使用預設樣式；填寫後只修改網頁彈幕的外觀。",
   "consumers.web.cssOverrideHint": "請參考 docs/dev/overlay-css.md。",
-  "consumers.web.cssOverridePlaceholder": ".lr-chat-text {\n  font-size: 20px;\n}",
+  "consumers.web.cssOverridePlaceholder":
+    ".lr-chat-text {\n  font-size: 20px;\n}",
   "consumers.web.cssOverrideOff": "預設樣式",
   "consumers.web.cssOverrideOn": "自訂樣式",
-  "consumers.web.cssOverrideUnsafe": "CSS 含不安全或不受支援的內容（如 style/script、@import、javascript:），請刪除後再儲存。",
+  "consumers.web.cssOverrideUnsafe":
+    "CSS 含不安全或不受支援的內容（如 style/script、@import、javascript:），請刪除後再儲存。",
   "consumers.web.cssOverrideTooLong": "CSS 內容過長，請精簡後再儲存。",
   "consumers.osc.title": "VRChat 互動",
   "consumers.osc.description": "讓直播訊息觸發 VRChat 角色參數。",
@@ -406,7 +448,8 @@ export const messages = {
   "consumers.osc.prefix": "位址前綴",
   "consumers.osc.prefixHint": "預設是 /avatar/parameters/，為角色參數。",
   "consumers.osc.rulesTitle": "觸發規則",
-  "consumers.osc.rulesDescription": "依平台、類型、樣式和金額篩選要觸發的訊息。",
+  "consumers.osc.rulesDescription":
+    "依平台、類型、樣式和金額篩選要觸發的訊息。",
   "consumers.osc.defaultRuleName": "禮物觸發",
   "consumers.osc.ruleTest": "傳送測試",
   "consumers.osc.ruleDisabled": "已停用",
@@ -418,7 +461,8 @@ export const messages = {
   "consumers.osc.deleteRuleAria": "刪除規則 {name}",
   "consumers.osc.dialogTitleNew": "新增互動規則",
   "consumers.osc.dialogTitleEdit": "編輯互動規則",
-  "consumers.osc.dialogDescription": "訊息符合後，向 VRChat 角色參數傳送指定值。",
+  "consumers.osc.dialogDescription":
+    "訊息符合後，向 VRChat 角色參數傳送指定值。",
   "consumers.osc.addRule": "新增規則",
   "consumers.osc.param": "參數名稱",
   "consumers.osc.paramHint": "自動補齊完整位址。",
@@ -433,7 +477,8 @@ export const messages = {
   "consumers.osc.value": "觸發值",
   "consumers.osc.valueHintInt": "32 位元整數",
   "consumers.osc.valueHintFloat": "例如 1.0",
-  "consumers.osc.empty": "還沒有規則。新增後，符合的訊息就能觸發 VRChat 角色參數。",
+  "consumers.osc.empty":
+    "還沒有規則。新增後，符合的訊息就能觸發 VRChat 角色參數。",
   "consumers.osc.testNeedsSave": "先儲存，再傳送測試",
   "consumers.osc.testFailed": "測試失敗",
   "consumers.osc.invalidValue": "觸發值格式與類型不符",
@@ -457,37 +502,48 @@ export const messages = {
   "consumers.vts.connection.disabled": "未開啟",
   "consumers.vts.connection.retrying": "等待重新連線",
   "consumers.vts.connection.unverified": "未驗證",
-  "consumers.vts.connectionHint": "先在 VTube Studio 的設定中允許外掛 API。首次連線會顯示授權視窗，需要在 VTube Studio 中按下允許。",
+  "consumers.vts.connectionHint":
+    "先在 VTube Studio 的設定中允許外掛 API。首次連線會顯示授權視窗，需要在 VTube Studio 中按下允許。",
   "consumers.vts.connectionTitle": "VTube Studio 實例",
   "consumers.vts.copyRuleAria": "複製規則 {name}",
-  "consumers.vts.customParametersEmpty": "還沒有自訂參數。新增並儲存後，會在連線時嘗試建立。",
-  "consumers.vts.customParametersHint": "手動新增後儲存，程式會把參數傳送到 VTube Studio 建立。每個外掛最多 100 個。",
-  "consumers.vts.customParametersSaveHint": "名稱只能包含 4–32 位英文字母或數字。移除項目不會刪除 VTube Studio 裡已經建立的參數。",
+  "consumers.vts.customParametersEmpty":
+    "還沒有自訂參數。新增並儲存後，會在連線時嘗試建立。",
+  "consumers.vts.customParametersHint":
+    "手動新增後儲存，程式會把參數傳送到 VTube Studio 建立。每個外掛最多 100 個。",
+  "consumers.vts.customParametersSaveHint":
+    "名稱只能包含 4–32 位英文字母或數字。移除項目不會刪除 VTube Studio 裡已經建立的參數。",
   "consumers.vts.customParametersTitle": "自訂參數",
   "consumers.vts.defaultRuleName": "互動觸發",
   "consumers.vts.deleteParameterAria": "移除參數 {name}",
   "consumers.vts.deleteRuleAria": "刪除規則 {name}",
-  "consumers.vts.description": "連接一個 VTube Studio 實例，用直播訊息觸發目前模型的熱鍵或向輸入參數注入數值。",
-  "consumers.vts.dialogDescription": "訊息符合後，觸發 VTube Studio 熱鍵，或向輸入參數注入一個數值。",
+  "consumers.vts.description":
+    "連接一個 VTube Studio 實例，用直播訊息觸發目前模型的熱鍵或向輸入參數注入數值。",
+  "consumers.vts.dialogDescription":
+    "訊息符合後，觸發 VTube Studio 熱鍵，或向輸入參數注入一個數值。",
   "consumers.vts.dialogTitleEdit": "編輯 VTS 規則",
   "consumers.vts.dialogTitleNew": "新增 VTS 規則",
   "consumers.vts.droppedStatus": "佇列已滿捨棄 {count} 次",
   "consumers.vts.editParameterAria": "編輯參數 {name}",
   "consumers.vts.editRuleAria": "編輯規則 {name}",
-  "consumers.vts.emptyRules": "還沒有規則。新增後，命中的訊息就能觸發熱鍵或注入參數。",
+  "consumers.vts.emptyRules":
+    "還沒有規則。新增後，命中的訊息就能觸發熱鍵或注入參數。",
   "consumers.vts.enabled": "開啟 VTS 互動",
   "consumers.vts.forget": "忘記驗證",
   "consumers.vts.forgetFailed": "忘記驗證失敗：{message}",
-  "consumers.vts.forgetHint": "中斷目前的實例並清除驗證。之後才能連線另一個實例。",
+  "consumers.vts.forgetHint":
+    "中斷目前的實例並清除驗證。之後才能連線另一個實例。",
   "consumers.vts.forgotten": "已忘記目前的驗證並中斷連線",
   "consumers.vts.host": "實例位址",
   "consumers.vts.hotkey": "熱鍵",
-  "consumers.vts.hotkeyEmpty": "沒有可用熱鍵，請先連線 VTube Studio 並載入模型。",
-  "consumers.vts.hotkeyHint": "熱鍵來自目前已連線的 VTube Studio 模型；切換模型後清單會自動重新整理。",
+  "consumers.vts.hotkeyEmpty":
+    "沒有可用熱鍵，請先連線 VTube Studio 並載入模型。",
+  "consumers.vts.hotkeyHint":
+    "熱鍵來自目前已連線的 VTube Studio 模型；切換模型後清單會自動重新整理。",
   "consumers.vts.hotkeyInvalid": "熱鍵 ID 無效或過長，請重新選擇。",
   "consumers.vts.hotkeyPlaceholder": "選擇可用熱鍵",
   "consumers.vts.hotkeyRequired": "請選擇要觸發的熱鍵。",
-  "consumers.vts.hotkeyResetHint": "0 表示不復原；否則會在指定時間後再次觸發同一個熱鍵。",
+  "consumers.vts.hotkeyResetHint":
+    "0 表示不復原；否則會在指定時間後再次觸發同一個熱鍵。",
   "consumers.vts.hotkeyResetShort": "{ms} 毫秒後再次觸發",
   "consumers.vts.hotkeyStale": "目前不可用：{id}",
   "consumers.vts.lastError": "最近錯誤",
@@ -499,21 +555,25 @@ export const messages = {
   "consumers.vts.parameterDefault": "預設值",
   "consumers.vts.parameterDefaultRange": "預設值需要在最小值與最大值之間。",
   "consumers.vts.parameterDefaultShort": "預設 {value}",
-  "consumers.vts.parameterDialogDescription": "儲存設定並連線後，會在 VTube Studio 中建立或更新這個參數。",
+  "consumers.vts.parameterDialogDescription":
+    "儲存設定並連線後，會在 VTube Studio 中建立或更新這個參數。",
   "consumers.vts.parameterDialogEdit": "編輯自訂參數",
   "consumers.vts.parameterDialogNew": "新增自訂參數",
   "consumers.vts.parameterEmpty": "沒有可用參數，請先連線 VTube Studio。",
   "consumers.vts.parameterExplanation": "說明（可選）",
   "consumers.vts.parameterExplanationHint": "最多 {limit} 個字元。",
-  "consumers.vts.parameterExplanationPlaceholder": "例如：收到禮物時觸發角色表情",
+  "consumers.vts.parameterExplanationPlaceholder":
+    "例如：收到禮物時觸發角色表情",
   "consumers.vts.parameterExplanationTooLong": "說明不能超過 {limit} 個字元。",
-  "consumers.vts.parameterHint": "未設定自動復原時，參數值只注入一次；VTube Studio 約 1 秒內沒有再次收到時會恢復為由其他來源控制。設定自動復原後，會在指定時間再注入一次復原值。",
+  "consumers.vts.parameterHint":
+    "未設定自動復原時，參數值只注入一次；VTube Studio 約 1 秒內沒有再次收到時會恢復為由其他來源控制。設定自動復原後，會在指定時間再注入一次復原值。",
   "consumers.vts.parameterInvalid": "參數名稱無效，請重新選擇。",
   "consumers.vts.parameterMax": "最大值",
   "consumers.vts.parameterMin": "最小值",
   "consumers.vts.parameterName": "參數名稱",
   "consumers.vts.parameterNameDuplicate": "已經有同名的自訂參數。",
-  "consumers.vts.parameterNameHint": "4–32 位英文字母或數字，不能有空格或符號。",
+  "consumers.vts.parameterNameHint":
+    "4–32 位英文字母或數字，不能有空格或符號。",
   "consumers.vts.parameterNameInvalid": "參數名稱需要 4–32 位英文字母或數字。",
   "consumers.vts.parameterNamePlaceholder": "例如 GiftReaction",
   "consumers.vts.parameterNameRequired": "請填寫參數名稱。",
@@ -525,9 +585,12 @@ export const messages = {
   "consumers.vts.parameterUpdated": "參數已更新，儲存後生效",
   "consumers.vts.parameterValueLimit": "數值需要在 -{limit} 到 {limit} 之間。",
   "consumers.vts.parameterValuesFinite": "請填寫有效的數字。",
-  "consumers.vts.parameterValuesHint": "範圍 -{limit} 到 {limit}，預設值需要在最小值與最大值之間。",
-  "consumers.vts.parametersLimitReached": "最多只能新增 {limit} 個自訂參數（VTube Studio 對單一外掛的上限）。",
-  "consumers.vts.resetValueInvalid": "復原值需要是 -{limit} 到 {limit} 之間的數字。",
+  "consumers.vts.parameterValuesHint":
+    "範圍 -{limit} 到 {limit}，預設值需要在最小值與最大值之間。",
+  "consumers.vts.parametersLimitReached":
+    "最多只能新增 {limit} 個自訂參數（VTube Studio 對單一外掛的上限）。",
+  "consumers.vts.resetValueInvalid":
+    "復原值需要是 -{limit} 到 {limit} 之間的數字。",
   "consumers.vts.port": "API 連接埠",
   "consumers.vts.reconnecting": "正在重新連線 VTube Studio",
   "consumers.vts.verified": "驗證成功，正在連線 VTube Studio",
@@ -539,14 +602,16 @@ export const messages = {
   "consumers.vts.ruleAdded": "規則已新增，儲存後生效",
   "consumers.vts.ruleCopied": "規則已複製，儲存後生效",
   "consumers.vts.ruleCopyName": "{name} 副本",
-  "consumers.vts.ruleDeleteDescription": "刪除後，這條規則不會再觸發熱鍵或注入參數。",
+  "consumers.vts.ruleDeleteDescription":
+    "刪除後，這條規則不會再觸發熱鍵或注入參數。",
   "consumers.vts.ruleDeleteTitle": "刪除這條 VTS 規則？",
   "consumers.vts.ruleDeleted": "規則已刪除，儲存後生效",
   "consumers.vts.ruleDisabled": "已停用",
   "consumers.vts.ruleNamePlaceholder": "例如：禮物觸發害羞表情",
   "consumers.vts.ruleTest": "傳送測試",
   "consumers.vts.ruleUpdated": "規則已更新，儲存後生效",
-  "consumers.vts.rulesDescription": "依平台、類型、樣式與金額比對訊息；由上到下命中第一條後停止，觸發對應熱鍵或注入參數。",
+  "consumers.vts.rulesDescription":
+    "依平台、類型、樣式與金額比對訊息；由上到下命中第一條後停止，觸發對應熱鍵或注入參數。",
   "consumers.vts.rulesTitle": "觸發規則",
   "consumers.vts.saveFirst": "請先儲存目前的修改，再驗證或連線。",
   "consumers.vts.searchHotkeys": "搜尋熱鍵名稱、類型或 ID",
@@ -563,18 +628,22 @@ export const messages = {
   "consumers.vts.value": "注入值",
   "consumers.vts.valueHint": "範圍 -{limit} 到 {limit}。",
   "consumers.vts.valueInvalid": "注入值需要是 -{limit} 到 {limit} 之間的數字。",
-  "consumers.vts.verifiedHint": "目前的驗證只屬於這個實例位址與連接埠。要連線其他實例，請先忘記驗證再重新驗證。",
+  "consumers.vts.verifiedHint":
+    "目前的驗證只屬於這個實例位址與連接埠。要連線其他實例，請先忘記驗證再重新驗證。",
   "consumers.vts.verifyAndConnect": "驗證並連線",
-  "consumers.vts.verifyHint": "預設位址是 127.0.0.1、連接埠 8001。連線前請先儲存開啟開關與實例位址。",
+  "consumers.vts.verifyHint":
+    "預設位址是 127.0.0.1、連接埠 8001。連線前請先儲存開啟開關與實例位址。",
   "consumers.dglab.title": "郊狼控制",
-  "consumers.dglab.description": "配對 DG-LAB 4 應用程式後，符合的直播訊息會暫時提高通道強度並播放所選波形。",
+  "consumers.dglab.description":
+    "配對 DG-LAB 4 應用程式後，符合的直播訊息會暫時提高通道強度並播放所選波形。",
   "consumers.dglab.enabled": "開啟郊狼控制",
   "consumers.dglab.pairedStatus": "已連線 {count} 個應用程式",
   "consumers.dglab.sentStatus": "已觸發 {count} 次",
   "consumers.dglab.missedStatus": "已略過 {count} 次",
   "consumers.dglab.lastError": "最近錯誤：{message}",
   "consumers.dglab.pairingTitle": "配對手機",
-  "consumers.dglab.pairingDescription": "在 DG-LAB 4 應用程式首頁選擇「Socket 控制」，掃描下方 QR 碼。",
+  "consumers.dglab.pairingDescription":
+    "在 DG-LAB 4 應用程式首頁選擇「Socket 控制」，掃描下方 QR 碼。",
   "consumers.dglab.pairingQR": "配對 QR 碼",
   "consumers.dglab.copyLink": "複製配對連結",
   "consumers.dglab.linkCopied": "已複製",
@@ -585,51 +654,68 @@ export const messages = {
   "consumers.dglab.refreshFailed": "重新整理失敗：{message}",
   "consumers.dglab.pairingHint": "手機和這台電腦需要位於同一個區域網路。",
   "consumers.dglab.pairingLoopbackTitle": "手機暫時無法連線",
-  "consumers.dglab.pairingLoopbackHint": "網頁服務目前只監聽本機。請到設定把監聽位址改為 0.0.0.0，重新啟動後再用區域網路位址開啟控制台和配對。",
-  "consumers.dglab.pairingHTTPSHint": "網頁服務已啟用 HTTPS。手機需要信任目前的憑證，否則配對會失敗；也可以暫時關閉 HTTPS 完成配對。",
+  "consumers.dglab.pairingLoopbackHint":
+    "網頁服務目前只監聽本機。請到設定把監聽位址改為 0.0.0.0，重新啟動後再用區域網路位址開啟控制台和配對。",
+  "consumers.dglab.pairingHTTPSHint":
+    "網頁服務已啟用 HTTPS。手機需要信任目前的憑證，否則配對會失敗；也可以暫時關閉 HTTPS 完成配對。",
   "consumers.dglab.pairingCustom": "自訂",
   "consumers.dglab.pairingCustomScheme": "協定",
   "consumers.dglab.pairingCustomHost": "IP 或網域",
   "consumers.dglab.pairingCustomPort": "連接埠",
-  "consumers.dglab.pairingCustomHostPlaceholder": "例如 192.168.1.10 或 example.com",
-  "consumers.dglab.pairingCustomHint": "自訂位址只影響本頁的配對連結和 QR 碼，不會儲存，重新整理頁面後恢復。連接埠留空時使用協定預設連接埠。",
-  "consumers.dglab.pairingCustomInvalid": "請填寫有效的 IP 或網域；連接埠可留空，或填寫 1–65535。",
+  "consumers.dglab.pairingCustomHostPlaceholder":
+    "例如 192.168.1.10 或 example.com",
+  "consumers.dglab.pairingCustomHint":
+    "自訂位址只影響本頁的配對連結和 QR 碼，不會儲存，重新整理頁面後恢復。連接埠留空時使用協定預設連接埠。",
+  "consumers.dglab.pairingCustomInvalid":
+    "請填寫有效的 IP 或網域；連接埠可留空，或填寫 1–65535。",
   "consumers.dglab.pairingWaiting": "等待手機連線…",
-  "consumers.dglab.pairingMissing": "還沒有可用的配對位址，請檢查監聽位址和連接埠。",
+  "consumers.dglab.pairingMissing":
+    "還沒有可用的配對位址，請檢查監聽位址和連接埠。",
   "consumers.dglab.deviceTitle": "控制裝置",
   "consumers.dglab.deviceAutomatic": "自動選擇",
-  "consumers.dglab.deviceHint": "選擇「自動選擇」時使用第一台已連線的郊狼；選取多台時，規則會同時觸發這些裝置。",
+  "consumers.dglab.deviceHint":
+    "選擇「自動選擇」時使用第一台已連線的郊狼；選取多台時，規則會同時觸發這些裝置。",
   "consumers.dglab.deviceBattery": "電量 {battery}%",
   "consumers.dglab.deviceIntensity": "A {a} / B {b}",
   "consumers.dglab.deviceConnected": "已連線",
   "consumers.dglab.deviceDisconnected": "未連線",
   "consumers.dglab.deviceUnsupported": "（不支援）",
-  "consumers.dglab.deviceUnsupportedHint": "其他 DG-LAB 裝置可以連線並顯示在這裡，但目前版本只能控制郊狼，不能用於規則。",
+  "consumers.dglab.deviceUnsupportedHint":
+    "其他 DG-LAB 裝置可以連線並顯示在這裡，但目前版本只能控制郊狼，不能用於規則。",
   "consumers.dglab.maxIntensity": "強度上限",
-  "consumers.dglab.maxIntensityHint": "最終輸出強度（應用程式裡的基礎強度 + 臨時強度）不會超過這個值（1–200）；基礎強度本身已高於上限時不再臨時提高，應用程式本身的舒適上限也可能更低。",
+  "consumers.dglab.maxIntensityHint":
+    "最終輸出強度（應用程式裡的基礎強度 + 臨時強度）不會超過這個值（1–200）；基礎強度本身已高於上限時不再臨時提高，應用程式本身的舒適上限也可能更低。",
   "consumers.dglab.customWaveformTitle": "可用波形",
   "consumers.dglab.builtinWaveformTitle": "內建波形",
-  "consumers.dglab.builtinWaveformHint": "共 {count} 個內建波形；選擇後預覽，不會修改規則。",
+  "consumers.dglab.builtinWaveformHint":
+    "共 {count} 個內建波形；選擇後預覽，不會修改規則。",
   "consumers.dglab.builtinWaveformDialogTitle": "內建波形預覽",
   "consumers.dglab.previewWaveformSelect": "選擇內建波形",
-  "consumers.dglab.customWaveformHint": "上傳 APP 匯出的 .pulse 檔案，內容隨設定儲存。單一檔案不超過 128 KB；最多 10 小節、每小節 2–10000 個形狀點；支援四種頻率模式、1x/2x/4x 倍率和休息段。觸發最長 60 秒，超出部分不會播放。",
-  "consumers.dglab.customWaveformHardwareHint": "解析結果只用於產生強度包絡，實際強度、頻率與體感以硬體和應用程式表現為準。",
+  "consumers.dglab.customWaveformHint":
+    "上傳 APP 匯出的 .pulse 檔案，內容隨設定儲存。單一檔案不超過 128 KB；最多 10 小節、每小節 2–10000 個形狀點；支援四種頻率模式、1x/2x/4x 倍率和休息段。觸發最長 60 秒，超出部分不會播放。",
+  "consumers.dglab.customWaveformHardwareHint":
+    "解析結果只用於產生強度包絡，實際強度、頻率與體感以硬體和應用程式表現為準。",
   "consumers.dglab.customWaveformEmpty": "未設定",
-  "consumers.dglab.customWaveformSet": "已設定 · {sections} 小節 · {seconds} 秒",
+  "consumers.dglab.customWaveformSet":
+    "已設定 · {sections} 小節 · {seconds} 秒",
   "consumers.dglab.customWaveformBroken": "內容無效，請重新上傳",
   "consumers.dglab.customWaveformUpload": "上傳",
   "consumers.dglab.customWaveformReplace": "替換",
   "consumers.dglab.customWaveformClear": "清除",
   "consumers.dglab.customWaveformCleared": "已清除自訂{index}，儲存後生效",
-  "consumers.dglab.customWaveformClearRules": "已清除自訂{index}，{count} 條規則改為不播放波形；儲存後生效",
-  "consumers.dglab.customWaveformSaved": "已載入自訂{index}：{sections} 小節，{seconds} 秒；儲存後生效",
+  "consumers.dglab.customWaveformClearRules":
+    "已清除自訂{index}，{count} 條規則改為不播放波形；儲存後生效",
+  "consumers.dglab.customWaveformSaved":
+    "已載入自訂{index}：{sections} 小節，{seconds} 秒；儲存後生效",
   "consumers.dglab.customWaveformInvalid": "無法解析 .pulse 檔案：{message}",
   "consumers.dglab.customWaveformTooLarge": "檔案超過 {limit} KB",
   "consumers.dglab.customWaveformReadFailed": "讀取檔案失敗，請重試。",
-  "consumers.dglab.customWaveformMissing": "這條規則引用的自訂波形已不存在，請重新選擇。",
+  "consumers.dglab.customWaveformMissing":
+    "這條規則引用的自訂波形已不存在，請重新選擇。",
   "consumers.dglab.customWaveformPreview": "預覽",
   "consumers.dglab.previewTitle": "波形預覽",
-  "consumers.dglab.previewDescription": "預覽僅供參考，實際強度、頻率與體感以硬體和應用程式表現為準。",
+  "consumers.dglab.previewDescription":
+    "預覽僅供參考，實際強度、頻率與體感以硬體和應用程式表現為準。",
   "consumers.dglab.previewLoading": "正在解析波形…",
   "consumers.dglab.previewEmpty": "這個槽位還沒有波形。",
   "consumers.dglab.previewFailed": "無法解析波形：{message}",
@@ -646,9 +732,11 @@ export const messages = {
   "consumers.dglab.previewDuration": "預覽時長",
   "consumers.dglab.previewRestTime": "休息",
   "consumers.dglab.previewFrames": "預覽幀數",
-  "consumers.dglab.previewTruncated": "波形超過 60 秒，預覽和觸發只使用前 60 秒。",
+  "consumers.dglab.previewTruncated":
+    "波形超過 60 秒，預覽和觸發只使用前 60 秒。",
   "consumers.dglab.rulesTitle": "觸發規則",
-  "consumers.dglab.rulesDescription": "依平台、類型、樣式和金額篩選；每條規則可以指定裝置、通道、波形和強度，符合後暫時提高通道強度並播放波形。",
+  "consumers.dglab.rulesDescription":
+    "依平台、類型、樣式和金額篩選；每條規則可以指定裝置、通道、波形和強度，符合後暫時提高通道強度並播放波形。",
   "consumers.dglab.connectedDevices": "已連線的裝置",
   "consumers.dglab.appNumber": "應用程式 {index}",
   "consumers.dglab.noDevices": "目前暫無裝置",
@@ -674,7 +762,8 @@ export const messages = {
   "consumers.dglab.ruleDeleteDescription": "刪除後，這條規則不再觸發郊狼主機。",
   "consumers.dglab.dialogTitleNew": "新增控制規則",
   "consumers.dglab.dialogTitleEdit": "編輯控制規則",
-  "consumers.dglab.dialogDescription": "符合後暫時提高通道強度並播放所選波形，持續時間結束後自動恢復。",
+  "consumers.dglab.dialogDescription":
+    "符合後暫時提高通道強度並播放所選波形，持續時間結束後自動恢復。",
   "consumers.dglab.ruleNamePlaceholder": "例如：高額禮物觸發",
   "consumers.dglab.saveHint": "儲存後生效。",
   "consumers.dglab.channel": "通道",
@@ -699,18 +788,22 @@ export const messages = {
   "consumers.dglab.waveformCustom1": "自訂1",
   "consumers.dglab.waveformCustom2": "自訂2",
   "consumers.dglab.waveformCustom3": "自訂3",
-  "consumers.dglab.waveformHint": "可使用內建波形，或在「自訂波形」裡已上傳的欄位。",
+  "consumers.dglab.waveformHint":
+    "可使用內建波形，或在「自訂波形」裡已上傳的欄位。",
   "consumers.dglab.pulseErrEmpty": "檔案內容為空。",
   "consumers.dglab.pulseErrSize": "檔案超過 {limit} KB。",
-  "consumers.dglab.pulseErrPrefix": "缺少 Dungeonlab+pulse: 前綴，不是 APP 匯出的 .pulse 檔案。",
+  "consumers.dglab.pulseErrPrefix":
+    "缺少 Dungeonlab+pulse: 前綴，不是 APP 匯出的 .pulse 檔案。",
   "consumers.dglab.pulseErrMeta": "檔案開頭的參數格式不正確。",
   "consumers.dglab.pulseErrSpeed": "只支援 1x、2x、4x 播放速度。",
   "consumers.dglab.pulseErrRest": "休息時間超過 {limit} 秒上限。",
   "consumers.dglab.pulseErrSections": "小節數量超過 {limit} 個。",
   "consumers.dglab.pulseErrNoSection": "檔案裡沒有啟用的小節。",
   "consumers.dglab.pulseErrSection": "第 {section} 小節的資料無法解析。",
-  "consumers.dglab.pulseErrPoints": "第 {section} 小節的形狀點需要在 {min}–{max} 個之間。",
-  "consumers.dglab.pulseErrDuration": "波形總長 {seconds} 秒，超過 {limit} 秒上限。",
+  "consumers.dglab.pulseErrPoints":
+    "第 {section} 小節的形狀點需要在 {min}–{max} 個之間。",
+  "consumers.dglab.pulseErrDuration":
+    "波形總長 {seconds} 秒，超過 {limit} 秒上限。",
   "consumers.dglab.summaryChannel": "{channel} 通道",
   "consumers.dglab.summaryIntensity": "強度 +{intensity}",
   "consumers.dglab.summaryDuration": "{seconds} 秒",
@@ -719,7 +812,8 @@ export const messages = {
   "consumers.dglab.durationInvalid": "持續時間要在 100–60000 毫秒之間。",
 
   "consumers.webhook.title": "Webhook 推送",
-  "consumers.webhook.description": "訊息符合後，把完整 JSON 資料推送到你的服務。",
+  "consumers.webhook.description":
+    "訊息符合後，把完整 JSON 資料推送到你的服務。",
   "consumers.webhook.enabled": "開啟 Webhook 推送",
   "consumers.webhook.timeout": "請求逾時（毫秒）",
   "consumers.webhook.deliveredStatus": "已送達 {count} 次",
@@ -728,10 +822,12 @@ export const messages = {
   "consumers.webhook.droppedStatus": "已略過 {count} 條",
   "consumers.webhook.lastError": "最近錯誤：{message}",
   "consumers.webhook.rulesTitle": "觸發規則",
-  "consumers.webhook.rulesDescription": "依平台、類型、樣式和金額篩選，符合後推送到規則中的位址。",
+  "consumers.webhook.rulesDescription":
+    "依平台、類型、樣式和金額篩選，符合後推送到規則中的位址。",
   "consumers.webhook.addRule": "新增規則",
   "consumers.webhook.totalRules": "{count} 條規則",
-  "consumers.webhook.empty": "還沒有規則。新增後，符合的訊息會推送到你填寫的位址。",
+  "consumers.webhook.empty":
+    "還沒有規則。新增後，符合的訊息會推送到你填寫的位址。",
   "consumers.webhook.defaultRuleName": "禮物推送",
   "consumers.webhook.unnamedRule": "未命名規則",
   "consumers.webhook.url": "推送位址",
@@ -742,7 +838,8 @@ export const messages = {
   "consumers.webhook.payloadNote": "JSON 包含規則編號、傳送時間和完整訊息。",
   "consumers.webhook.dialogTitleNew": "新增推送規則",
   "consumers.webhook.dialogTitleEdit": "編輯推送規則",
-  "consumers.webhook.dialogDescription": "符合後，把完整訊息以 JSON 傳送到指定位址。",
+  "consumers.webhook.dialogDescription":
+    "符合後，把完整訊息以 JSON 傳送到指定位址。",
   "consumers.webhook.ruleNamePlaceholder": "例如：高金額禮物推送到我的服務",
   "consumers.webhook.ruleTest": "傳送測試",
   "consumers.webhook.testSent": "測試已送達",
@@ -762,7 +859,8 @@ export const messages = {
   "consumers.webhook.saveHint": "儲存後生效。",
 
   "settings.title": "設定",
-  "settings.description": "管理運作、連線、瀏覽器自動化和診斷資訊；標有「重新啟動後生效」的項目，重新啟動後才會套用。",
+  "settings.description":
+    "管理運作、連線、瀏覽器自動化和診斷資訊；標有「重新啟動後生效」的項目，重新啟動後才會套用。",
   "settings.generalTitle": "運作設定",
   "settings.gifts": "禮物列表",
   "settings.giftsHint": "啟動時視需要更新，目錄超過 24 小時會重新取得。",
@@ -774,10 +872,12 @@ export const messages = {
   "settings.themeTitle": "應用程式主題",
   "settings.themeHint": "自動：跟隨瀏覽器的亮暗設定。",
   "settings.languageTitle": "介面語言",
-  "settings.languageHint": "切換後介面立即更新；儲存後寫入設定檔，終端機的啟動提示在下次啟動時生效。",
+  "settings.languageHint":
+    "切換後介面立即更新；儲存後寫入設定檔，終端機的啟動提示在下次啟動時生效。",
   "settings.logTitle": "日誌",
   "settings.logLevel": "日誌等級",
-  "settings.logLevelHint": "「偵錯」記錄更多細節；「資訊」記錄運作狀態和網頁存取。",
+  "settings.logLevelHint":
+    "「偵錯」記錄更多細節；「資訊」記錄運作狀態和網頁存取。",
   "settings.logLevelDebug": "偵錯",
   "settings.logLevelInfo": "資訊",
   "settings.logLevelWarn": "警告",
@@ -785,7 +885,8 @@ export const messages = {
   "settings.logOutput": "日誌輸出",
   "settings.logOutputFile": "主控台和檔案",
   "settings.logOutputStdout": "僅主控台",
-  "settings.logOutputHint": "「主控台和檔案」會寫入日誌資料夾；「僅主控台」不產生檔案。",
+  "settings.logOutputHint":
+    "「主控台和檔案」會寫入日誌資料夾；「僅主控台」不產生檔案。",
   "settings.logDir": "日誌資料夾",
   "settings.logDirPlaceholder": "預設：程式目錄/logs",
   "settings.logDirHint": "相對路徑以程式目錄為基準。",
@@ -797,11 +898,14 @@ export const messages = {
   "settings.hostHint": "127.0.0.1 僅本機可用；0.0.0.0 允許其他裝置存取。",
   "settings.firewallFix": "修復連線設定",
   "settings.firewallFixing": "等待系統管理員授權…",
-  "settings.firewallFixed": "已暫時開放 TCP 連接埠 {port}，程式結束或系統重新啟動後失效",
+  "settings.firewallFixed":
+    "已暫時開放 TCP 連接埠 {port}，程式結束或系統重新啟動後失效",
   "settings.firewallCancelled": "沒有取得系統管理員權限，請重試並允許授權。",
   "settings.firewallLocalOnly": "請在執行本程式的電腦上操作。",
-  "settings.firewallLoopback": "請先把網頁監聽位址改為 0.0.0.0 或區域網路位址，儲存並重新啟動後再試。",
-  "settings.firewallUnsupported": "這個系統不支援暫時防火牆規則，請在系統防火牆中手動開放。",
+  "settings.firewallLoopback":
+    "請先把網頁監聽位址改為 0.0.0.0 或區域網路位址，儲存並重新啟動後再試。",
+  "settings.firewallUnsupported":
+    "這個系統不支援暫時防火牆規則，請在系統防火牆中手動開放。",
   "settings.firewallFixFailed": "防火牆設定未完成：{message}",
   "settings.port": "網頁連接埠",
   "settings.httpsTitle": "HTTPS",
@@ -817,7 +921,8 @@ export const messages = {
   "settings.certClear": "清除憑證",
   "settings.certHint": "選擇 PEM 格式、未加密的憑證和私密金鑰，只儲存在本機。",
   "settings.certFileHint": "已有憑證檔案時，也可用啟動參數或環境變數指定。",
-  "settings.certExternalHint": "憑證和私密金鑰由啟動參數或環境變數提供，頁面匯入已停用。",
+  "settings.certExternalHint":
+    "憑證和私密金鑰由啟動參數或環境變數提供，頁面匯入已停用。",
   "settings.certReadFailed": "檔案讀取失敗：{message}",
   "settings.certTooLarge": "檔案不能超過 512 KB，請重新選擇。",
   "settings.certInvalid": "憑證不是有效的 PEM 檔案，請重新選擇。",
@@ -827,12 +932,15 @@ export const messages = {
   "settings.proxyTitle": "可信反向代理",
   "settings.trustedProxies": "代理位址或 IP 網段",
   "settings.trustedProxiesPlaceholder": "127.0.0.1, 10.0.0.0/8",
-  "settings.trustedProxiesHint": "這些代理的存取日誌會記錄真實訪客位址；多項請用英文逗號分隔。",
+  "settings.trustedProxiesHint":
+    "這些代理的存取日誌會記錄真實訪客位址；多項請用英文逗號分隔。",
   "settings.trustedProxiesNote": "訪客位址只用於日誌，不影響存取權限。",
   "settings.browserAutomationTitle": "瀏覽器自動化",
   "settings.browserExecutable": "瀏覽器程式",
-  "settings.browserExecutableHint": "留空會嘗試預設瀏覽器、Chrome、Edge；Firefox 及衍生瀏覽器無法自動讀取登入資訊。",
-  "settings.browserAutomationDescription": "登入會開啟獨立視窗，完成後自動儲存，不影響日常使用的瀏覽器。",
+  "settings.browserExecutableHint":
+    "留空會嘗試預設瀏覽器、Chrome、Edge；Firefox 及衍生瀏覽器無法自動讀取登入資訊。",
+  "settings.browserAutomationDescription":
+    "登入會開啟獨立視窗，完成後自動儲存，不影響日常使用的瀏覽器。",
   "settings.loginTimeout": "登入等待（秒）",
   "settings.loginTimeoutHint": "逾時後可重試。",
   "settings.diagnosticsTitle": "系統診斷",
@@ -863,7 +971,8 @@ export const messages = {
   "settings.generalHint": "改變程式運作行為。",
   "settings.diagnostics.bytesMB": "{value} MB",
   "settings.diagnostics.bytesKB": "{value} KB",
-  "settings.diagnostics.refreshHint": "連線異常時，先重新整理，再把診斷資訊傳給維護者。",
+  "settings.diagnostics.refreshHint":
+    "連線異常時，先重新整理，再把診斷資訊傳給維護者。",
   "settings.diagnostics.refresh": "重新整理診斷",
   "settings.diagnostics.pathsTitle": "檔案位置",
   "settings.diagnostics.pathsHint": "預設跟隨程式所在目錄。",
@@ -873,7 +982,8 @@ export const messages = {
   "settings.diagnostics.pathsData": "資料目錄",
   "settings.diagnostics.pathsDatabase": "資料庫",
   "settings.diagnostics.pathsExecutable": "程式位置",
-  "settings.diagnostics.pathsOverrideHint": "這些項目由環境變數或命令列指定：{items}。介面修改會在下次啟動時生效。",
+  "settings.diagnostics.pathsOverrideHint":
+    "這些項目由環境變數或命令列指定：{items}。介面修改會在下次啟動時生效。",
   "settings.diagnostics.pathsNoOverrides": "沒有啟動參數覆寫。",
   "settings.update.checking": "正在檢查更新…",
   "settings.update.upToDate": "已是最新版本",
@@ -914,7 +1024,8 @@ export const messages = {
 
   "transfer.button": "匯入/匯出",
   "transfer.title": "匯入/匯出",
-  "transfer.description": "目前位置：{scope}。檔案會記錄匯出位置，只能匯入同一位置匯出的檔案。",
+  "transfer.description":
+    "目前位置：{scope}。檔案會記錄匯出位置，只能匯入同一位置匯出的檔案。",
   "transfer.exportTitle": "匯出",
   "transfer.exportDescription": "匯出目前列表的全部項目。",
   "transfer.exportButton": "匯出 JSON",
@@ -922,27 +1033,36 @@ export const messages = {
   "transfer.exportSuccess": "已匯出",
   "transfer.exportFailed": "匯出失敗",
   "transfer.importTitle": "匯入",
-  "transfer.importDescription": "選擇或拖入同一位置匯出的 JSON 檔案；拖到此處可以匯入。",
+  "transfer.importDescription":
+    "選擇或拖入同一位置匯出的 JSON 檔案；拖到此處可以匯入。",
   "transfer.dropHere": "把 JSON 檔案拖到這裡",
   "transfer.dropHint": "或點選選擇檔案",
   "transfer.dropOverlay": "放開以匯入 JSON 檔案",
   "transfer.fileTooLarge": "檔案超過 16 MB。",
   "transfer.invalidFile": "無法讀取這個檔案，請選擇由本程式匯出的 JSON 檔案。",
   "transfer.formatUnsupported": "不支援的匯出格式版本。",
-  "transfer.scopeMismatch": "這個檔案從「{fileScope}」匯出，不能在「{expectedScope}」匯入。",
-  "transfer.structureInvalid": "檔案結構不正確，請選擇對應位置匯出的 JSON 檔案。",
+  "transfer.scopeMismatch":
+    "這個檔案從「{fileScope}」匯出，不能在「{expectedScope}」匯入。",
+  "transfer.structureInvalid":
+    "檔案結構不正確，請選擇對應位置匯出的 JSON 檔案。",
   "transfer.exportedAt": "匯出時間：{time}",
   "transfer.versionInfo": "匯出自 {version} · {channel}",
-  "transfer.versionMismatch": "檔案由 {fileVersion}（{fileChannel}）匯出，目前程式是 {currentVersion}（{currentChannel}）。版本或更新通道不一致，匯入前請確認相容性。",
+  "transfer.versionMismatch":
+    "檔案由 {fileVersion}（{fileChannel}）匯出，目前程式是 {currentVersion}（{currentChannel}）。版本或更新通道不一致，匯入前請確認相容性。",
   "transfer.itemsStyles": "訊息樣式",
   "transfer.itemsRules": "規則",
   "transfer.noItems": "檔案裡沒有可匯入的項目。",
-  "transfer.unsavedWarning": "匯入會附加到目前設定；尚未儲存的修改會一併保留，儲存後生效。",
-  "transfer.mappingHint": "ID 相同的樣式會更新名稱、顏色和訊息範本；其他樣式會新增，現有樣式不會刪除。",
-  "transfer.ruleHint": "匯入的規則會附加到列表末尾，並分配新的規則 ID；現有規則不會修改，儲存後生效。",
+  "transfer.unsavedWarning":
+    "匯入會附加到目前設定；尚未儲存的修改會一併保留，儲存後生效。",
+  "transfer.mappingHint":
+    "ID 相同的樣式會更新名稱、顏色和訊息範本；其他樣式會新增，現有樣式不會刪除。",
+  "transfer.ruleHint":
+    "匯入的規則會附加到列表末尾，並分配新的規則 ID；現有規則不會修改，儲存後生效。",
   "transfer.confirmTitle": "確認匯入",
-  "transfer.confirmDescriptionStyles": "檢查匯入內容。匯入會立即儲存到本機，現有項目不會被刪除。",
-  "transfer.confirmDescriptionRules": "檢查匯入內容。匯入會先套用到目前頁面，儲存後生效，現有規則不會被刪除。",
+  "transfer.confirmDescriptionStyles":
+    "檢查匯入內容。匯入會立即儲存到本機，現有項目不會被刪除。",
+  "transfer.confirmDescriptionRules":
+    "檢查匯入內容。匯入會先套用到目前頁面，儲存後生效，現有規則不會被刪除。",
   "transfer.confirmButton": "確認匯入",
   "transfer.back": "返回",
   "transfer.importing": "正在匯入…",
@@ -965,5 +1085,6 @@ export const messages = {
   "validation.amount": "金額不能為負，最高金額不能低於最低金額",
   "validation.param": "請填寫參數名稱",
   "validation.amountFlow": "最高金額不能低於最低金額",
-  "validation.paramName": "可以用字母、數字、底線、點，以及非 ASCII 字元（支援可能不完整）。",
+  "validation.paramName":
+    "可以用字母、數字、底線、點，以及非 ASCII 字元（支援可能不完整）。",
 } satisfies Record<MessageKey, string>;

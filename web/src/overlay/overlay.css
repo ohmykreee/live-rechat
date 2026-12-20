@@ -19,7 +19,8 @@
   background: transparent;
   overflow: hidden;
   pointer-events: none;
-  font-family: "Segoe UI Variable", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  font-family:
+    "Segoe UI Variable", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
   text-shadow: 0 1px 10px rgba(0, 0, 0, 0.48);
 }
 
@@ -106,7 +107,8 @@
   overflow: hidden;
   align-items: center;
   justify-content: center;
-  border: 1px solid color-mix(in srgb, var(--lr-accent, #e5e7eb) 30%, transparent);
+  border: 1px solid
+    color-mix(in srgb, var(--lr-accent, #e5e7eb) 30%, transparent);
   border-radius: 50%;
   background: color-mix(in srgb, var(--lr-accent, #e5e7eb) 16%, #101820);
   color: var(--lr-accent, #e5e7eb);
@@ -529,8 +531,10 @@
   backdrop-filter: none;
 }
 
-:where(.lr-message-card.lr-kind-enter, .lr-message-card.lr-kind-interaction) .lr-event-icon,
-:where(.lr-highlight-card.lr-kind-enter, .lr-highlight-card.lr-kind-interaction) .lr-event-icon {
+:where(.lr-message-card.lr-kind-enter, .lr-message-card.lr-kind-interaction)
+  .lr-event-icon,
+:where(.lr-highlight-card.lr-kind-enter, .lr-highlight-card.lr-kind-interaction)
+  .lr-event-icon {
   width: 18px;
   height: 18px;
   margin-top: 0;
@@ -549,48 +553,64 @@
   opacity: 0.72;
 }
 
-:where(.lr-message-card.lr-kind-enter, .lr-message-card.lr-kind-interaction) .lr-message-main,
-:where(.lr-highlight-card.lr-kind-enter, .lr-highlight-card.lr-kind-interaction) .lr-message-main {
+:where(.lr-message-card.lr-kind-enter, .lr-message-card.lr-kind-interaction)
+  .lr-message-main,
+:where(.lr-highlight-card.lr-kind-enter, .lr-highlight-card.lr-kind-interaction)
+  .lr-message-main {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 1px 6px;
 }
 
-:where(.lr-message-card.lr-kind-enter, .lr-message-card.lr-kind-interaction) .lr-message-heading,
-:where(.lr-highlight-card.lr-kind-enter, .lr-highlight-card.lr-kind-interaction) .lr-message-heading {
+:where(.lr-message-card.lr-kind-enter, .lr-message-card.lr-kind-interaction)
+  .lr-message-heading,
+:where(.lr-highlight-card.lr-kind-enter, .lr-highlight-card.lr-kind-interaction)
+  .lr-message-heading {
   gap: 5px;
 }
 
-:where(.lr-message-card.lr-kind-enter, .lr-message-card.lr-kind-interaction) .lr-message-time,
-:where(.lr-highlight-card.lr-kind-enter, .lr-highlight-card.lr-kind-interaction) .lr-message-time {
+:where(.lr-message-card.lr-kind-enter, .lr-message-card.lr-kind-interaction)
+  .lr-message-time,
+:where(.lr-highlight-card.lr-kind-enter, .lr-highlight-card.lr-kind-interaction)
+  .lr-message-time {
   font-size: 8px;
 }
 
-:where(.lr-message-card.lr-kind-enter, .lr-message-card.lr-kind-interaction) .lr-user-name,
-:where(.lr-highlight-card.lr-kind-enter, .lr-highlight-card.lr-kind-interaction) .lr-user-name {
+:where(.lr-message-card.lr-kind-enter, .lr-message-card.lr-kind-interaction)
+  .lr-user-name,
+:where(.lr-highlight-card.lr-kind-enter, .lr-highlight-card.lr-kind-interaction)
+  .lr-user-name {
   font-size: 10.5px;
   font-weight: 600;
 }
 
-:where(.lr-message-card.lr-kind-enter, .lr-message-card.lr-kind-interaction) .lr-role-tag,
-:where(.lr-highlight-card.lr-kind-enter, .lr-highlight-card.lr-kind-interaction) .lr-role-tag {
+:where(.lr-message-card.lr-kind-enter, .lr-message-card.lr-kind-interaction)
+  .lr-role-tag,
+:where(.lr-highlight-card.lr-kind-enter, .lr-highlight-card.lr-kind-interaction)
+  .lr-role-tag {
   padding: 0 2px;
   font-size: 7px;
 }
 
-:where(.lr-message-card.lr-kind-enter, .lr-message-card.lr-kind-interaction) .lr-mapping-tag,
-:where(.lr-highlight-card.lr-kind-enter, .lr-highlight-card.lr-kind-interaction) .lr-mapping-tag {
+:where(.lr-message-card.lr-kind-enter, .lr-message-card.lr-kind-interaction)
+  .lr-mapping-tag,
+:where(.lr-highlight-card.lr-kind-enter, .lr-highlight-card.lr-kind-interaction)
+  .lr-mapping-tag {
   display: none;
 }
 
-:where(.lr-message-card.lr-kind-enter, .lr-message-card.lr-kind-interaction) .lr-amount-tag,
-:where(.lr-highlight-card.lr-kind-enter, .lr-highlight-card.lr-kind-interaction) .lr-amount-tag {
+:where(.lr-message-card.lr-kind-enter, .lr-message-card.lr-kind-interaction)
+  .lr-amount-tag,
+:where(.lr-highlight-card.lr-kind-enter, .lr-highlight-card.lr-kind-interaction)
+  .lr-amount-tag {
   font-size: 8.5px;
 }
 
-:where(.lr-message-card.lr-kind-enter, .lr-message-card.lr-kind-interaction) .lr-message-text,
-:where(.lr-highlight-card.lr-kind-enter, .lr-highlight-card.lr-kind-interaction) .lr-message-text {
+:where(.lr-message-card.lr-kind-enter, .lr-message-card.lr-kind-interaction)
+  .lr-message-text,
+:where(.lr-highlight-card.lr-kind-enter, .lr-highlight-card.lr-kind-interaction)
+  .lr-message-text {
   margin: 0;
   color: rgba(255, 255, 255, 0.6);
   font-size: max(11px, calc(var(--lr-font-size) - 6px));
@@ -799,20 +819,33 @@
   background: rgba(255, 255, 255, 0.96);
 }
 
-:where(.lr-theme-light) .lr-message-card:where(.lr-kind-enter, .lr-kind-interaction),
-:where(.lr-theme-light) .lr-highlight-card:where(.lr-kind-enter, .lr-kind-interaction) {
+:where(.lr-theme-light)
+  .lr-message-card:where(.lr-kind-enter, .lr-kind-interaction),
+:where(.lr-theme-light)
+  .lr-highlight-card:where(.lr-kind-enter, .lr-kind-interaction) {
   border: 0;
   background: none;
   box-shadow: none;
 }
 
-:where(.lr-theme-light) :where(.lr-message-card.lr-kind-enter, .lr-message-card.lr-kind-interaction) .lr-event-icon,
-:where(.lr-theme-light) :where(.lr-highlight-card.lr-kind-enter, .lr-highlight-card.lr-kind-interaction) .lr-event-icon {
+:where(.lr-theme-light)
+  :where(.lr-message-card.lr-kind-enter, .lr-message-card.lr-kind-interaction)
+  .lr-event-icon,
+:where(.lr-theme-light)
+  :where(
+    .lr-highlight-card.lr-kind-enter,
+    .lr-highlight-card.lr-kind-interaction
+  )
+  .lr-event-icon {
   border: 0;
   background: none;
 }
 
-:where(.lr-theme-light) .lr-message-card:where(.lr-kind-enter, .lr-kind-interaction) .lr-message-text,
-:where(.lr-theme-light) .lr-highlight-card:where(.lr-kind-enter, .lr-kind-interaction) .lr-message-text {
+:where(.lr-theme-light)
+  .lr-message-card:where(.lr-kind-enter, .lr-kind-interaction)
+  .lr-message-text,
+:where(.lr-theme-light)
+  .lr-highlight-card:where(.lr-kind-enter, .lr-kind-interaction)
+  .lr-message-text {
   color: rgba(15, 23, 42, 0.6);
 }

@@ -1,9 +1,11 @@
-export type Kind = 'message' | 'paid_top' | 'gift' | 'interaction' | 'membership' | 'enter';
-export type ThemePreference = 'auto' | 'light' | 'dark';
-export type Language = 'zh-Hans' | 'zh-Hant' | 'ja' | 'en';
-export type Platform = 'bilibili' | 'kuaishou' | 'acfun' | 'youtube' | 'twitch' | 'demo';
-export type OSCRuleValueType = 'bool' | 'int' | 'float';
-export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
+export type Kind =
+  "message" | "paid_top" | "gift" | "interaction" | "membership" | "enter";
+export type ThemePreference = "auto" | "light" | "dark";
+export type Language = "zh-Hans" | "zh-Hant" | "ja" | "en";
+export type Platform =
+  "bilibili" | "kuaishou" | "acfun" | "youtube" | "twitch" | "demo";
+export type OSCRuleValueType = "bool" | "int" | "float";
+export type LogLevel = "debug" | "info" | "warn" | "error";
 
 export interface AppConfig {
   schema_version: number;
@@ -11,7 +13,7 @@ export interface AppConfig {
     theme: ThemePreference;
     language: Language;
     loglevel: LogLevel;
-    log_output: 'stdout' | 'file';
+    log_output: "stdout" | "file";
     log_dir: string;
     log_max_mb: number;
   };
@@ -32,7 +34,7 @@ export interface AppConfig {
   sources: {
     bilibili: {
       enabled: boolean;
-      method: 'web' | 'official';
+      method: "web" | "official";
       room_id: string;
       cookie: string;
       identity_code: string;
@@ -42,7 +44,7 @@ export interface AppConfig {
     };
     kuaishou: {
       enabled: boolean;
-      method: 'web' | 'companion' | 'relay';
+      method: "web" | "companion" | "relay";
       executable: string;
       inject: boolean;
       room: string;
@@ -52,20 +54,20 @@ export interface AppConfig {
     };
     acfun: {
       enabled: boolean;
-      method: 'anonymous' | 'login';
+      method: "anonymous" | "login";
       room: string;
       cookie: string;
     };
     youtube: {
       enabled: boolean;
-      method: 'official' | 'web';
+      method: "official" | "web";
       target: string;
       api_key: string;
       poll_interval_ms: number;
     };
     twitch: {
       enabled: boolean;
-      method: 'eventsub' | 'irc';
+      method: "eventsub" | "irc";
       channel: string;
       client_id: string;
       client_secret: string;
@@ -153,7 +155,7 @@ export interface OSCRule {
   reset_value: string;
 }
 
-export type VTSRuleAction = 'hotkey' | 'parameter';
+export type VTSRuleAction = "hotkey" | "parameter";
 
 export interface VTSParameter {
   name: string;
@@ -213,7 +215,8 @@ export interface VTSStatus {
   enabled: boolean;
   verified: boolean;
   connected: boolean;
-  connection: 'disabled' | 'unverified' | 'connecting' | 'connected' | 'retrying';
+  connection:
+    "disabled" | "unverified" | "connecting" | "connected" | "retrying";
   target: string;
   rules: number;
   hotkeys: VTSHotkey[];
@@ -233,22 +236,22 @@ export interface VTSStatus {
   last_error?: string;
 }
 
-export type DGLabChannel = 'A' | 'B';
+export type DGLabChannel = "A" | "B";
 export type DGLabWaveform =
-  | ''
-  | 'steady'
-  | 'breathe'
-  | 'tide'
-  | 'pulse'
-  | 'tap'
-  | 'heartbeat'
-  | 'bubble'
-  | 'rhythm'
-  | 'wave'
-  | 'climb'
-  | 'custom1'
-  | 'custom2'
-  | 'custom3';
+  | ""
+  | "steady"
+  | "breathe"
+  | "tide"
+  | "pulse"
+  | "tap"
+  | "heartbeat"
+  | "bubble"
+  | "rhythm"
+  | "wave"
+  | "climb"
+  | "custom1"
+  | "custom2"
+  | "custom3";
 
 export interface DGLabConfig {
   enabled: boolean;
@@ -344,13 +347,20 @@ export interface WebhookRule {
   url: string;
 }
 
-export type RuleScope = 'osc' | 'vts' | 'highlight' | 'dglab' | 'webhook';
+export type RuleScope = "osc" | "vts" | "highlight" | "dglab" | "webhook";
 export type WebRule = OSCRule | VTSRule | WebHighlightRule | WebhookRule;
 export type LocalUndo =
-  | { kind: 'restore-rule'; scope: RuleScope; index: number; previousId: string; nextId: string; rule: WebRule }
-  | { kind: 'remove-rules'; scope: RuleScope; ids: string[] }
   | {
-      kind: 'restore-vts-parameter';
+      kind: "restore-rule";
+      scope: RuleScope;
+      index: number;
+      previousId: string;
+      nextId: string;
+      rule: WebRule;
+    }
+  | { kind: "remove-rules"; scope: RuleScope; ids: string[] }
+  | {
+      kind: "restore-vts-parameter";
       index: number;
       previousName: string;
       nextName: string;
@@ -372,7 +382,8 @@ export interface SourceStatus {
   id: string;
   platform: Platform;
   method: string;
-  state: 'connecting' | 'online' | 'retrying' | 'error' | 'stopped' | 'disabled';
+  state:
+    "connecting" | "online" | "retrying" | "error" | "stopped" | "disabled";
   detail?: string;
   last_error?: string;
   warnings?: string[];
@@ -494,7 +505,7 @@ export interface EngineStats {
 }
 
 export interface UpdateStatus {
-  state: 'up_to_date' | 'available' | 'failed';
+  state: "up_to_date" | "available" | "failed";
   current: string;
   latest: string;
   release_url: string;
@@ -548,10 +559,17 @@ export interface UndoToken {
   expires_in_ms: number;
 }
 
-export type ToastKind = 'success' | 'error' | 'info';
+export type ToastKind = "success" | "error" | "info";
 
-export type NotifyOptions = { undo?: UndoToken | null; localUndo?: LocalUndo | null };
-export type Notify = (kind: ToastKind, text: string, options?: NotifyOptions) => void;
+export type NotifyOptions = {
+  undo?: UndoToken | null;
+  localUndo?: LocalUndo | null;
+};
+export type Notify = (
+  kind: ToastKind,
+  text: string,
+  options?: NotifyOptions,
+) => void;
 
 export interface UndoResult {
   ok: boolean;
@@ -595,7 +613,13 @@ export interface MappingImportResponse {
   undo: UndoToken | null;
 }
 
-export type TransferScope = 'styles' | 'rule:highlight' | 'rule:osc' | 'rule:vts' | 'rule:dglab' | 'rule:webhook';
+export type TransferScope =
+  | "styles"
+  | "rule:highlight"
+  | "rule:osc"
+  | "rule:vts"
+  | "rule:dglab"
+  | "rule:webhook";
 
 export interface TransferData {
   format: string;
@@ -666,5 +690,18 @@ export interface ApiErrorBody {
   error?: { code?: string; message?: string };
 }
 
-export const KINDS: Kind[] = ['message', 'paid_top', 'gift', 'interaction', 'membership', 'enter'];
-export const PLATFORMS = ['bilibili', 'kuaishou', 'acfun', 'youtube', 'twitch'] as const;
+export const KINDS: Kind[] = [
+  "message",
+  "paid_top",
+  "gift",
+  "interaction",
+  "membership",
+  "enter",
+];
+export const PLATFORMS = [
+  "bilibili",
+  "kuaishou",
+  "acfun",
+  "youtube",
+  "twitch",
+] as const;

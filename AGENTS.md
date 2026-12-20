@@ -103,6 +103,7 @@ go test ./...
 go vet ./...
 pnpm --dir web check
 pnpm --dir web test
+pnpm --dir web format:check
 pnpm --dir web build
 
 # 完整构建（前端 + Windows 可执行文件；会重置 dist/config.toml 与 dist/data）
@@ -135,6 +136,7 @@ node scripts/osc-mock.mjs --listen 127.0.0.1:9000
 - [ ] `go vet ./...` 通过。
 - [ ] `pnpm --dir web check` 无错误。
 - [ ] `pnpm --dir web test` 通过。
+- [ ] `pnpm --dir web format:check` 通过。
 - [ ] `pnpm --dir web build` 成功；Go 构建会嵌入最新前端。
 - [ ] 所有新增用户文字在 i18n 字典中，无组件内中文字符串。
 - [ ] 界面新图标来自 Lucide；平台标识来自 simple-icons；应用图标来自 `assets/icon.svg`。

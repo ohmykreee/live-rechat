@@ -57,6 +57,10 @@ jobs:
         working-directory: web
         run: pnpm check
 
+      - name: Check frontend formatting
+        working-directory: web
+        run: pnpm format:check
+
       # Frontend tests run without coverage; only the Go coverage profile is
       # uploaded below.
       - name: Test the frontend

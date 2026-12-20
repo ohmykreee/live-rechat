@@ -11,6 +11,7 @@
 | Go | `go.mod` 中的版本（1.26）或更新 | 编译程序、运行 Go 测试 |
 | Node.js | 26.14.0 | 构建前端、运行单元测试与端到端测试 |
 | pnpm | 12.8.1 | 安装前端依赖、执行前端脚本 |
+| Prettier | 与 `web` 依赖匹配 | 格式化前端源码与测试 |
 | Playwright Chromium | 与 `web` 依赖匹配 | 端到端测试、生成应用图标 |
 
 `web/package.json` 的 `engines` 固定 Node.js 与 pnpm 版本；`web/pnpm-workspace.yaml` 还设置了 `engineStrict` 和 `minimumReleaseAge`。版本不匹配时应升级工具，不要放宽这些策略。
@@ -147,10 +148,11 @@ go test -tags acfun_liveprobe ./internal/source/acfun -run TestLiveProbe -v -tim
 ```powershell
 pnpm --dir web test
 pnpm --dir web check
+pnpm --dir web format:check
 pnpm --dir web build
 ```
 
-`test` 用 Vitest 在 Node 环境运行 `web/src/**/*.test.ts` 中的前端单元测试；`check` 运行 `svelte-check`，`build` 依次构建控制台和弹幕层，输出到 `web/dist` 与 `web/dist/overlay`。Go 构建会嵌入该目录；未构建前端时，`web/dist/.gitkeep` 让 `go:embed` 仍能编译，但程序没有可用界面。
+`test` 用 Vitest 在 Node 环境运行 `web/src/**/*.test.ts` 中的前端单元测试；`check` 运行 `svelte-check`；`format:check` 用 Prettier 和 `prettier-plugin-svelte` 检查格式（使用默认选项，`pnpm --dir web format` 写入）；`build` 依次构建控制台和弹幕层，输出到 `web/dist` 与 `web/dist/overlay`。Go 构建会嵌入该目录；未构建前端时，`web/dist/.gitkeep` 让 `go:embed` 仍能编译，但程序没有可用界面。
 
 ### 端到端测试
 
@@ -195,7 +197,7 @@ node scripts/make-icon.mjs
 `.github/workflows/checks.yml` 是可复用的检查门禁：
 
 - Ubuntu，Go 版本取自 `go.mod`，Node.js `26.14.0`，pnpm `12.8.1`；
-- `pnpm install --frozen-lockfile`、`pnpm check`、`pnpm test`、`pnpm build`；
+- `pnpm install --frozen-lockfile`、`pnpm check`、`pnpm format:check`、`pnpm test`、`pnpm build`；
 - `go vet ./...`、`go test -covermode=atomic -coverprofile=coverage.out ./...`；
 - 安装 `gcc` 与 `libc6-dev` 后运行 `go test -race -count=1 ./...`；常规测试失败时仍会执行竞态检查；
 - 把 `coverage.out` 以 `golang` 格式上传到 Coveralls。
@@ -229,6 +231,7 @@ go test ./...
 go vet ./...
 pnpm --dir web test
 pnpm --dir web check
+pnpm --dir web format:check
 pnpm --dir web build
 ```
 

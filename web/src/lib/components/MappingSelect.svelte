@@ -1,17 +1,17 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
-  import { createVirtualizer } from '@tanstack/svelte-virtual';
-  import type { Mapping } from '$lib/types';
-  import { t } from '$lib/i18n';
-  import { filterMappings, selectableMappings } from '$lib/match-rule';
-  import { Input } from '$lib/components/ui/input';
+  import { untrack } from "svelte";
+  import { createVirtualizer } from "@tanstack/svelte-virtual";
+  import type { Mapping } from "$lib/types";
+  import { t } from "$lib/i18n";
+  import { filterMappings, selectableMappings } from "$lib/match-rule";
+  import { Input } from "$lib/components/ui/input";
   import {
     Select,
     SelectContent,
     SelectItem,
     SelectTrigger,
-    SelectValue
-  } from '$lib/components/ui/select';
+    SelectValue,
+  } from "$lib/components/ui/select";
 
   type Props = {
     id: string;
@@ -24,9 +24,18 @@
     onchange?: (value: string) => void;
   };
 
-  let { id, value = $bindable(''), mappings, platforms, kind, anyLabel, legacyId = '', onchange }: Props = $props();
+  let {
+    id,
+    value = $bindable(""),
+    mappings,
+    platforms,
+    kind,
+    anyLabel,
+    legacyId = "",
+    onchange,
+  }: Props = $props();
   let open = $state(false);
-  let query = $state('');
+  let query = $state("");
 
   // A gift catalog can hold thousands of styles, so the popup keeps only the
   // rows around the visible area mounted and scrolls over the full list height.
@@ -37,23 +46,28 @@
   // that viewport, not the popup shell, owns the scroll offset.
   let scrollEl = $state<HTMLElement | null>(null);
 
-  const options = $derived(uniqueByName(selectableMappings(mappings, platforms, kind)));
+  const options = $derived(
+    uniqueByName(selectableMappings(mappings, platforms, kind)),
+  );
   const filtered = $derived(filterMappings(options, query));
   const rows = $derived([
-    { value: '__any__', label: anyLabel },
-    ...filtered.map((mapping) => ({ value: mapping.name, label: mapping.name }))
+    { value: "__any__", label: anyLabel },
+    ...filtered.map((mapping) => ({
+      value: mapping.name,
+      label: mapping.name,
+    })),
   ]);
   const selectedLabel = $derived(
     mappings.find((mapping) => mapping.name === value)?.name ||
       mappings.find((mapping) => mapping.id === legacyId)?.name ||
-      anyLabel
+      anyLabel,
   );
 
   const virtualizer = createVirtualizer<HTMLElement, HTMLElement>({
     count: 1,
     getScrollElement: () => scrollEl,
     estimateSize: () => ROW_HEIGHT,
-    overscan: OVERSCAN
+    overscan: OVERSCAN,
   });
 
   function uniqueByName(items: Mapping[]): Mapping[] {
@@ -76,7 +90,9 @@
     let cancelled = false;
     const bind = (): void => {
       if (cancelled) return;
-      const viewport = content.querySelector<HTMLElement>('[data-select-viewport]');
+      const viewport = content.querySelector<HTMLElement>(
+        "[data-select-viewport]",
+      );
       if (!viewport) {
         frame = requestAnimationFrame(bind);
         return;
@@ -124,16 +140,21 @@
   });
 
   $effect(() => {
-    if (!open) query = '';
+    if (!open) query = "";
   });
 
   function change(next: string): void {
-    value = next === '__any__' ? '' : next;
+    value = next === "__any__" ? "" : next;
     onchange?.(value);
   }
 </script>
 
-<Select type="single" bind:open value={value || '__any__'} onValueChange={change}>
+<Select
+  type="single"
+  bind:open
+  value={value || "__any__"}
+  onValueChange={change}
+>
   <SelectTrigger {id} class="w-full">
     <SelectValue placeholder={anyLabel}>{selectedLabel}</SelectValue>
   </SelectTrigger>
@@ -142,8 +163,8 @@
       <Input
         class="h-8"
         bind:value={query}
-        placeholder={t('common.searchStyles')}
-        aria-label={t('common.searchStyles')}
+        placeholder={t("common.searchStyles")}
+        aria-label={t("common.searchStyles")}
         onkeydown={(event) => event.stopPropagation()}
       />
     </div>
@@ -163,7 +184,9 @@
       {/each}
     </div>
     {#if filtered.length === 0}
-      <div class="px-2 py-1.5 text-xs text-muted-foreground">{t('common.noMatchingStyles')}</div>
+      <div class="px-2 py-1.5 text-xs text-muted-foreground">
+        {t("common.noMatchingStyles")}
+      </div>
     {/if}
   </SelectContent>
 </Select>
