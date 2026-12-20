@@ -832,11 +832,11 @@ func TestCompileCustomWaveform(t *testing.T) {
 
 func TestQueueClearedDropsPendingOperationsButKeepsProtocolFrames(t *testing.T) {
 	client := &appClient{
-		send: make(chan outboundFrame, actionQueueSize),
+		wake: make(chan struct{}, 1),
 		done: make(chan struct{}),
 	}
 	consumer := &Consumer{clients: map[string]*appClient{"app": client}}
-	if err := client.enqueueOperation([]byte("old-op")); err != nil {
+	if err := client.enqueueOperation("gift", []byte("old-op")); err != nil {
 		t.Fatal(err)
 	}
 	if err := client.enqueue([]byte("hello")); err != nil {
@@ -844,18 +844,72 @@ func TestQueueClearedDropsPendingOperationsButKeepsProtocolFrames(t *testing.T) 
 	}
 
 	consumer.QueueCleared()
-	if err := client.enqueueOperation([]byte("new-op")); err != nil {
+	if err := client.enqueueOperation("gift", []byte("new-op")); err != nil {
 		t.Fatal(err)
 	}
 	kept := make([]string, 0, 2)
-	for len(client.send) > 0 {
-		frame := <-client.send
+	for {
+		frame, ok := client.dequeueFrame()
+		if !ok {
+			break
+		}
 		if client.currentFrame(frame) {
 			kept = append(kept, string(frame.payload))
 		}
 	}
 	if len(kept) != 2 || kept[0] != "hello" || kept[1] != "new-op" {
 		t.Fatalf("unexpected frames after clear: %v", kept)
+	}
+}
+
+func TestQueueClearReleasesCapacityBeforeInFlightOperationFinishes(t *testing.T) {
+	client := &appClient{
+		wake: make(chan struct{}, 1),
+		done: make(chan struct{}),
+	}
+	consumer := &Consumer{clients: map[string]*appClient{"app": client}}
+	if err := client.enqueueOperation("gift", []byte("in-flight")); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := client.dequeueFrame(); !ok {
+		t.Fatal("expected an in-flight operation")
+	}
+	for range actionQueueSize {
+		if err := client.enqueueOperation("gift", []byte("pending")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	consumer.QueueCleared()
+	if err := client.enqueueOperation("gift", []byte("new-op")); err != nil {
+		t.Fatalf("queue capacity was not released by clearing: %v", err)
+	}
+	frame, ok := client.dequeueFrame()
+	if !ok || string(frame.payload) != "new-op" || !client.currentFrame(frame) {
+		t.Fatalf("unexpected frame after clearing the queue: %+v, %t", frame, ok)
+	}
+	if _, ok := client.dequeueFrame(); ok {
+		t.Fatal("cleared operations remained queued")
+	}
+}
+
+func TestDisabledRuleStopsQueuedOperations(t *testing.T) {
+	rule := testRule("gift", config.DGLabWaveformBreathe)
+	consumer := New(testConfig(rule), testLogger())
+	defer consumer.Stop()
+	client := &appClient{consumer: consumer, wake: make(chan struct{}, 1), done: make(chan struct{})}
+	if err := client.enqueueOperation(rule.ID, []byte("operation")); err != nil {
+		t.Fatal(err)
+	}
+	rule.Enabled = false
+	if err := consumer.Apply(testConfig(rule)); err != nil {
+		t.Fatal(err)
+	}
+	frame, ok := client.dequeueFrame()
+	if !ok {
+		t.Fatal("expected a queued operation")
+	}
+	if client.frameAllowed(frame) {
+		t.Fatal("queued operation for a disabled rule was allowed to send")
 	}
 }
 

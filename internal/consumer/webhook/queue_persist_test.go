@@ -300,6 +300,55 @@ func TestQueueClearedEmptiesPersistedPendingDeliveries(t *testing.T) {
 	}
 }
 
+func TestDisabledRuleQueuedDeliveriesStayDroppedAfterRestart(t *testing.T) {
+	dir := t.TempDir()
+	started := make(chan struct{})
+	slow, release := newBlockingWebhookServer(t, sync.OnceFunc(func() { close(started) }))
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer func() {
+		unblock()
+		slow.Close()
+	}()
+	rule := giftRule("gift", slow.URL)
+	cfg := config.WebhookConfig{Enabled: true, TimeoutMS: 5000, Rules: []config.WebhookRule{rule}}
+	consumer := New(cfg, testLogger())
+	if _, err := consumer.EnableQueuePersistence(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	consumer.Consume(domain.Message{ID: "in-flight", Platform: "bilibili", Kind: domain.KindGift, Amount: 15})
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("first delivery did not start")
+	}
+	for seq := uint64(1); seq <= 2; seq++ {
+		consumer.Consume(domain.Message{
+			Seq: seq, Platform: "bilibili", Kind: domain.KindGift, Amount: 15,
+		})
+	}
+	waitFor(t, 2*time.Second, func() bool { return consumer.Snapshot().Queued == 2 })
+	cfg.Rules[0].Enabled = false
+	if err := consumer.Apply(cfg); err != nil {
+		t.Fatal(err)
+	}
+	unblock()
+	waitFor(t, 2*time.Second, func() bool { return consumer.Snapshot().Delivered == 1 })
+	consumer.Stop()
+
+	// Enable the rule again only after persisting the drops. A missing done
+	// record would make the old pending deliveries eligible for delivery.
+	cfg.Rules[0].Enabled = true
+	restored := New(cfg, testLogger())
+	defer restored.Stop()
+	count, err := restored.EnableQueuePersistence(dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("restored %d deliveries for the disabled rule, want 0", count)
+	}
+}
+
 func restoredSequences(t *testing.T, dir, target string) []uint64 {
 	t.Helper()
 	// Keep delivery disabled so the worker cannot drain the restored queue.

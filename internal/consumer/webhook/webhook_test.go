@@ -220,6 +220,67 @@ func TestQueueClearedDropsPendingDeliveries(t *testing.T) {
 	}
 }
 
+func TestDisablingRuleDropsQueuedDeliveries(t *testing.T) {
+	var rec recorder
+	started := make(chan struct{})
+	release := make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rec.handler(w, r)
+		if rec.count() == 1 {
+			close(started)
+			<-release
+		}
+	}))
+	defer server.Close()
+	defer unblock()
+	rule := giftRule("gift", server.URL)
+	consumer := New(config.WebhookConfig{
+		Enabled: true, TimeoutMS: 5000, Rules: []config.WebhookRule{rule},
+	}, testLogger())
+	defer consumer.Stop()
+
+	consumer.Consume(domain.Message{ID: "in-flight", Platform: "bilibili", Kind: domain.KindGift, Amount: 15})
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("first delivery did not start")
+	}
+	for seq := uint64(1); seq <= 3; seq++ {
+		consumer.Consume(domain.Message{
+			Seq: seq, Platform: "bilibili", Kind: domain.KindGift, Amount: 15,
+		})
+	}
+	waitFor(t, 2*time.Second, func() bool { return consumer.Snapshot().Queued == 3 })
+
+	rule.Enabled = false
+	if err := consumer.Apply(config.WebhookConfig{
+		Enabled: true, TimeoutMS: 5000, Rules: []config.WebhookRule{rule},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if status := consumer.Snapshot(); status.Queued != 0 || status.Failed != 0 {
+		t.Fatalf("disabling a rule kept its pending deliveries: %+v", status)
+	}
+	unblock()
+	waitFor(t, 2*time.Second, func() bool { return consumer.Snapshot().Delivered == 1 })
+	if rec.count() != 1 {
+		t.Fatalf("disabled rule deliveries = %d, want only the in-flight request", rec.count())
+	}
+
+	rule.Enabled = true
+	if err := consumer.Apply(config.WebhookConfig{
+		Enabled: true, TimeoutMS: 5000, Rules: []config.WebhookRule{rule},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	consumer.Consume(domain.Message{ID: "after-enable", Platform: "bilibili", Kind: domain.KindGift, Amount: 15})
+	waitFor(t, 2*time.Second, func() bool { return consumer.Snapshot().Delivered == 2 })
+	if rec.count() != 2 || rec.last(t).body.Message.ID != "after-enable" {
+		t.Fatal("new deliveries did not continue after the disabled queue entries were dropped")
+	}
+}
+
 func TestConsumerRecordsFailure(t *testing.T) {
 	rec, target := startRecorder(t)
 	rec.status = http.StatusInternalServerError

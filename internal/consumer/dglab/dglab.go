@@ -189,6 +189,20 @@ func (c *Consumer) isEnabled() bool {
 	return c.enabled
 }
 
+func (c *Consumer) ruleEnabled(ruleID string) bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if !c.enabled {
+		return false
+	}
+	for _, rule := range c.rules {
+		if rule.ID == ruleID && rule.Enabled {
+			return true
+		}
+	}
+	return false
+}
+
 // ServeWS accepts one DG-LAB app connection. Only a client that knows the
 // current pairing id is attached; unknown ids get the documented
 // controller_not_found response before the upgrade.
@@ -225,7 +239,7 @@ func (c *Consumer) ServeWS(w http.ResponseWriter, r *http.Request) {
 		id:       "app-" + newID(6),
 		consumer: c,
 		conn:     conn,
-		send:     make(chan outboundFrame, actionQueueSize),
+		wake:     make(chan struct{}, 1),
 		pong:     make(chan struct{}, 1),
 		done:     make(chan struct{}),
 	}
@@ -360,7 +374,7 @@ func (c *Consumer) fire(rule compiledRule) error {
 			})
 		}
 		for _, op := range ops {
-			if err := c.sendOperation(target.clientID, op); err != nil {
+			if err := c.sendOperation(target.clientID, op, rule.ID); err != nil {
 				return err
 			}
 		}
@@ -373,7 +387,7 @@ func (c *Consumer) fire(rule compiledRule) error {
 	return nil
 }
 
-func (c *Consumer) sendOperation(clientID string, op deviceOp) error {
+func (c *Consumer) sendOperation(clientID string, op deviceOp, ruleID string) error {
 	c.mu.RLock()
 	client := c.clients[clientID]
 	c.mu.RUnlock()
@@ -391,7 +405,7 @@ func (c *Consumer) sendOperation(clientID string, op deviceOp) error {
 	if err != nil {
 		return fmt.Errorf("build dglab request: %w", err)
 	}
-	if err := client.enqueueOperation(raw); err != nil {
+	if err := client.enqueueOperation(ruleID, raw); err != nil {
 		return err
 	}
 	return nil

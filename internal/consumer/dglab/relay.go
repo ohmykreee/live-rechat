@@ -91,7 +91,9 @@ type appClient struct {
 	seq                 int
 	consumer            *Consumer
 	conn                *websocket.Conn
-	send                chan outboundFrame
+	wake                chan struct{}
+	outboxMu            sync.Mutex
+	outbox              []outboundFrame
 	pong                chan struct{}
 	done                chan struct{}
 	closeOnce           sync.Once
@@ -106,6 +108,7 @@ type outboundFrame struct {
 	payload    []byte
 	operation  bool
 	generation uint64
+	ruleID     string
 }
 
 func (a *appClient) close() {
@@ -119,11 +122,12 @@ func (a *appClient) enqueue(payload []byte) error {
 	return a.enqueueFrame(outboundFrame{payload: payload})
 }
 
-func (a *appClient) enqueueOperation(payload []byte) error {
+func (a *appClient) enqueueOperation(ruleID string, payload []byte) error {
 	return a.enqueueFrame(outboundFrame{
 		payload:    payload,
 		operation:  true,
 		generation: a.operationGeneration.Load(),
+		ruleID:     ruleID,
 	})
 }
 
@@ -133,24 +137,61 @@ func (a *appClient) enqueueFrame(frame outboundFrame) error {
 		return errors.New("dglab app disconnected")
 	default:
 	}
-	select {
-	case a.send <- frame:
-		return nil
-	case <-a.done:
-		return errors.New("dglab app disconnected")
-	default:
+	a.outboxMu.Lock()
+	if len(a.outbox) >= actionQueueSize {
+		a.outboxMu.Unlock()
 		return errors.New("dglab app is busy, event skipped")
 	}
+	a.outbox = append(a.outbox, frame)
+	a.outboxMu.Unlock()
+	select {
+	case a.wake <- struct{}{}:
+	default:
+	}
+	return nil
 }
 
-// clearPendingOperations makes queued device operations stale. The writer
-// skips stale operations without dropping protocol frames or the connection.
+func (a *appClient) dequeueFrame() (outboundFrame, bool) {
+	a.outboxMu.Lock()
+	defer a.outboxMu.Unlock()
+	if len(a.outbox) == 0 {
+		return outboundFrame{}, false
+	}
+	frame := a.outbox[0]
+	copy(a.outbox, a.outbox[1:])
+	a.outbox[len(a.outbox)-1] = outboundFrame{}
+	a.outbox = a.outbox[:len(a.outbox)-1]
+	return frame, true
+}
+
+// clearPendingOperations removes queued device operations and invalidates any
+// operation the writer has already taken. Protocol frames stay queued and the
+// freed operation slots are immediately available to new events.
 func (a *appClient) clearPendingOperations() {
 	a.operationGeneration.Add(1)
+	a.outboxMu.Lock()
+	kept := a.outbox[:0]
+	for _, frame := range a.outbox {
+		if !frame.operation {
+			kept = append(kept, frame)
+		}
+	}
+	for i := len(kept); i < len(a.outbox); i++ {
+		a.outbox[i] = outboundFrame{}
+	}
+	a.outbox = kept
+	a.outboxMu.Unlock()
 }
 
 func (a *appClient) currentFrame(frame outboundFrame) bool {
 	return !frame.operation || frame.generation == a.operationGeneration.Load()
+}
+
+func (a *appClient) frameAllowed(frame outboundFrame) bool {
+	if !a.currentFrame(frame) {
+		return false
+	}
+	return !frame.operation || (a.consumer != nil && a.consumer.ruleEnabled(frame.ruleID))
 }
 
 func (a *appClient) run() {
@@ -184,14 +225,20 @@ func (a *appClient) writeLoop() {
 			return
 		case <-a.pong:
 			missed = 0
-		case frame := <-a.send:
-			if !a.currentFrame(frame) {
-				continue
-			}
-			_ = a.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
-			if err := a.conn.WriteMessage(websocket.TextMessage, frame.payload); err != nil {
-				a.close()
-				return
+		case <-a.wake:
+			for {
+				frame, ok := a.dequeueFrame()
+				if !ok {
+					break
+				}
+				if !a.frameAllowed(frame) {
+					continue
+				}
+				_ = a.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+				if err := a.conn.WriteMessage(websocket.TextMessage, frame.payload); err != nil {
+					a.close()
+					return
+				}
 			}
 		case <-heartbeat.C:
 			_ = a.conn.SetWriteDeadline(time.Now().Add(writeTimeout))

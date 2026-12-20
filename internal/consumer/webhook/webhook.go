@@ -127,11 +127,55 @@ func (c *Consumer) Apply(cfg config.WebhookConfig) error {
 	c.client = &http.Client{Timeout: timeoutDuration(cfg.TimeoutMS)}
 	c.status.Enabled = cfg.Enabled
 	c.status.Rules = len(rules)
+	c.pruneDisabledQueuedLocked()
 	if cfg.Enabled {
 		c.signalWakeLocked()
 	}
 	c.mu.Unlock()
 	return nil
+}
+
+// pruneDisabledQueuedLocked drops pending deliveries whose rule is no longer
+// configured or has been disabled. Records already written to the queue log
+// receive a done entry so a restart cannot deliver them again.
+func (c *Consumer) pruneDisabledQueuedLocked() {
+	if len(c.queue) == 0 {
+		return
+	}
+	active := make(map[string]bool, len(c.rules))
+	for _, rule := range c.rules {
+		if rule.Enabled {
+			active[rule.ID] = true
+		}
+	}
+	kept := c.queue[:0]
+	for _, d := range c.queue {
+		if active[d.ruleID] {
+			kept = append(kept, d)
+			continue
+		}
+		if c.queueBytes >= d.recordBytes {
+			c.queueBytes -= d.recordBytes
+		} else {
+			c.queueBytes = 0
+		}
+		if c.queueLog != nil {
+			line, err := encodeWebhookDoneRecord(d.id)
+			if err != nil {
+				c.logger.Warn("webhook queue record encode failed", "id", d.id, "error", err)
+			} else {
+				c.queueLog.Append(line)
+			}
+		}
+	}
+	for i := len(kept); i < len(c.queue); i++ {
+		c.queue[i] = delivery{}
+	}
+	if len(kept) == 0 {
+		c.queue = nil
+	} else {
+		c.queue = kept
+	}
 }
 
 // Stop cancels pending work, waits for the worker to exit, and flushes and
