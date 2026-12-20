@@ -14,7 +14,6 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/ohmykreee/live-rechat/internal/config"
 	"github.com/ohmykreee/live-rechat/internal/domain"
 )
 
@@ -25,15 +24,15 @@ type receivedFrame struct {
 
 func testLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
-func testRule(id, waveform string) config.DGLabRule {
-	return config.DGLabRule{
+func testRule(id, waveform string) Rule {
+	return Rule{
 		ID: id, Name: id, Enabled: true, Platforms: []string{"bilibili"}, Kind: "gift",
 		MinAmount: 10, Channel: "A", Intensity: 20, DurationMS: 2000, Waveform: waveform,
 	}
 }
 
-func testConfig(rules ...config.DGLabRule) config.DGLabConfig {
-	return config.DGLabConfig{Enabled: true, MaxIntensity: 100, Rules: rules}
+func testConfig(rules ...Rule) Config {
+	return Config{Enabled: true, MaxIntensity: 100, Rules: rules}
 }
 
 func giftMessage(amount float64) domain.Message {
@@ -169,7 +168,7 @@ func collectOperations(t *testing.T, conn *websocket.Conn, count int) []deviceOp
 }
 
 func TestUnsupportedDeviceIsNotSelected(t *testing.T) {
-	consumer := New(testConfig(testRule("gift", config.DGLabWaveformBreathe)), testLogger())
+	consumer := New(testConfig(testRule("gift", PresetBreathe)), testLogger())
 	defer consumer.Stop()
 	conn, _ := startPairing(t, consumer)
 	greet(t, conn, consumer)
@@ -192,7 +191,7 @@ func TestUnsupportedDeviceIsNotSelected(t *testing.T) {
 }
 
 func TestExplicitUnsupportedSlotIsSkipped(t *testing.T) {
-	rule := testRule("gift", config.DGLabWaveformBreathe)
+	rule := testRule("gift", PresetBreathe)
 	rule.DeviceSlots = []string{"slot-opossum"}
 	consumer := New(testConfig(rule), testLogger())
 	defer consumer.Stop()
@@ -212,7 +211,7 @@ func TestExplicitUnsupportedSlotIsSkipped(t *testing.T) {
 }
 
 func TestCoyoteWinsOverUnsupportedDevice(t *testing.T) {
-	consumer := New(testConfig(testRule("gift", config.DGLabWaveformSteady)), testLogger())
+	consumer := New(testConfig(testRule("gift", PresetSteady)), testLogger())
 	defer consumer.Stop()
 	conn, _ := startPairing(t, consumer)
 	greet(t, conn, consumer)
@@ -236,7 +235,7 @@ func TestCoyoteWinsOverUnsupportedDevice(t *testing.T) {
 }
 
 func TestPairingRejectsUnknownAndDisabled(t *testing.T) {
-	consumer := New(testConfig(testRule("gift", config.DGLabWaveformBreathe)), testLogger())
+	consumer := New(testConfig(testRule("gift", PresetBreathe)), testLogger())
 	defer consumer.Stop()
 	server := httptest.NewServer(http.HandlerFunc(consumer.ServeWS))
 	defer server.Close()
@@ -248,7 +247,7 @@ func TestPairingRejectsUnknownAndDisabled(t *testing.T) {
 		t.Fatalf("unexpected rejection status: %d", response.StatusCode)
 	}
 
-	if err := consumer.Apply(config.DGLabConfig{Enabled: false, MaxIntensity: 100}); err != nil {
+	if err := consumer.Apply(Config{Enabled: false, MaxIntensity: 100}); err != nil {
 		t.Fatalf("disable: %v", err)
 	}
 	url = "ws" + strings.TrimPrefix(server.URL, "http") + "/dglab?tid=" + consumer.TargetID()
@@ -258,7 +257,7 @@ func TestPairingRejectsUnknownAndDisabled(t *testing.T) {
 }
 
 func TestGiftTriggerSendsPulseAndIntensity(t *testing.T) {
-	consumer := New(testConfig(testRule("gift", config.DGLabWaveformBreathe)), testLogger())
+	consumer := New(testConfig(testRule("gift", PresetBreathe)), testLogger())
 	defer consumer.Stop()
 	conn, _ := startPairing(t, consumer)
 	greet(t, conn, consumer)
@@ -306,8 +305,8 @@ func TestGiftTriggerSendsPulseAndIntensity(t *testing.T) {
 }
 
 func TestRulePriorityAndFilters(t *testing.T) {
-	first := testRule("first", config.DGLabWaveformSteady)
-	second := testRule("second", config.DGLabWaveformPulse)
+	first := testRule("first", PresetSteady)
+	second := testRule("second", PresetPulse)
 	consumer := New(testConfig(first, second), testLogger())
 	defer consumer.Stop()
 	conn, _ := startPairing(t, consumer)
@@ -335,7 +334,7 @@ func TestRulePriorityAndFilters(t *testing.T) {
 }
 
 func TestNoDeviceRecordsMiss(t *testing.T) {
-	consumer := New(testConfig(testRule("gift", config.DGLabWaveformBreathe)), testLogger())
+	consumer := New(testConfig(testRule("gift", PresetBreathe)), testLogger())
 	defer consumer.Stop()
 	consumer.Consume(giftMessage(15))
 	status := consumer.Snapshot()
@@ -348,7 +347,7 @@ func TestNoDeviceRecordsMiss(t *testing.T) {
 }
 
 func TestManualTestNeedsDevice(t *testing.T) {
-	consumer := New(testConfig(testRule("gift", config.DGLabWaveformBreathe)), testLogger())
+	consumer := New(testConfig(testRule("gift", PresetBreathe)), testLogger())
 	defer consumer.Stop()
 	if err := consumer.Test("gift"); err == nil {
 		t.Fatal("test without a device must fail")
@@ -370,7 +369,7 @@ func TestManualTestNeedsDevice(t *testing.T) {
 }
 
 func TestDisabledRuleRejectsManualTest(t *testing.T) {
-	rule := testRule("gift", config.DGLabWaveformBreathe)
+	rule := testRule("gift", PresetBreathe)
 	rule.Enabled = false
 	consumer := New(testConfig(rule), testLogger())
 	defer consumer.Stop()
@@ -470,7 +469,7 @@ func TestSaturatedChannelSkipsBoost(t *testing.T) {
 }
 
 func TestPreferredDeviceAndChannel(t *testing.T) {
-	rule := testRule("gift", config.DGLabWaveformTap)
+	rule := testRule("gift", PresetTap)
 	rule.Channel = "B"
 	rule.DeviceSlots = []string{"slot-b"}
 	consumer := New(testConfig(rule), testLogger())
@@ -499,9 +498,9 @@ func TestPreferredDeviceAndChannel(t *testing.T) {
 }
 
 func TestRulesTargetDifferentDevices(t *testing.T) {
-	gift := testRule("gift", config.DGLabWaveformSteady)
+	gift := testRule("gift", PresetSteady)
 	gift.DeviceSlots = []string{"slot-a"}
-	chat := testRule("chat", config.DGLabWaveformSteady)
+	chat := testRule("chat", PresetSteady)
 	chat.Kind = "message"
 	chat.ContentRegex = "boost"
 	chat.MinAmount = 0
@@ -542,7 +541,7 @@ func TestRulesTargetDifferentDevices(t *testing.T) {
 }
 
 func TestRuleTriggersMultipleDevices(t *testing.T) {
-	rule := testRule("multi", config.DGLabWaveformSteady)
+	rule := testRule("multi", PresetSteady)
 	rule.DeviceSlots = []string{"slot-a", "slot-b"}
 	consumer := New(testConfig(rule), testLogger())
 	defer consumer.Stop()
@@ -583,7 +582,7 @@ func TestRuleTriggersMultipleDevices(t *testing.T) {
 }
 
 func TestMissingSelectedDeviceDoesNotFallBack(t *testing.T) {
-	rule := testRule("missing", config.DGLabWaveformSteady)
+	rule := testRule("missing", PresetSteady)
 	rule.DeviceSlots = []string{"slot-missing"}
 	consumer := New(testConfig(rule), testLogger())
 	defer consumer.Stop()
@@ -716,7 +715,7 @@ func TestRefreshDevicesWithoutApp(t *testing.T) {
 }
 
 func TestSlotPatchUpdatesDeviceState(t *testing.T) {
-	consumer := New(testConfig(testRule("gift", config.DGLabWaveformBreathe)), testLogger())
+	consumer := New(testConfig(testRule("gift", PresetBreathe)), testLogger())
 	defer consumer.Stop()
 	conn, _ := startPairing(t, consumer)
 	greet(t, conn, consumer)
@@ -779,7 +778,7 @@ func TestDevicePatchesAndResponsesUpdateOnlyReportingClient(t *testing.T) {
 }
 
 func TestDisconnectClearsDevices(t *testing.T) {
-	consumer := New(testConfig(testRule("gift", config.DGLabWaveformBreathe)), testLogger())
+	consumer := New(testConfig(testRule("gift", PresetBreathe)), testLogger())
 	defer consumer.Stop()
 	conn, _ := startPairing(t, consumer)
 	greet(t, conn, consumer)
@@ -800,7 +799,7 @@ func TestDisconnectClearsDevices(t *testing.T) {
 func TestApplyRejectsInvalidRule(t *testing.T) {
 	consumer := New(testConfig(), testLogger())
 	defer consumer.Stop()
-	rule := testRule("bad", config.DGLabWaveformBreathe)
+	rule := testRule("bad", PresetBreathe)
 	rule.Channel = "C"
 	if err := consumer.Apply(testConfig(rule)); err == nil {
 		t.Fatal("invalid channel must be rejected")
@@ -893,7 +892,7 @@ func TestQueueClearReleasesCapacityBeforeInFlightOperationFinishes(t *testing.T)
 }
 
 func TestDisabledRuleStopsQueuedOperations(t *testing.T) {
-	rule := testRule("gift", config.DGLabWaveformBreathe)
+	rule := testRule("gift", PresetBreathe)
 	consumer := New(testConfig(rule), testLogger())
 	defer consumer.Stop()
 	client := &appClient{consumer: consumer, wake: make(chan struct{}, 1), done: make(chan struct{})}

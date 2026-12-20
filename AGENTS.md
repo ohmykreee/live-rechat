@@ -79,7 +79,7 @@ internal/queuefile/           队列追加日志：头部类型、缓冲刷盘�
 internal/consumer/web/        网页弹幕消费层、在场名单与 /overlay/ws
 internal/consumer/osc/        VRChat 角色参数触发
 internal/consumer/vts/        VTube Studio 热键与参数触发
-internal/consumer/dglab/      郊狼控制：/dglab 局域网 V4 端点与设备操作
+internal/consumer/dglab/      郊狼控制：/dglab 局域网 V4 端点、设备操作与波形解析
 internal/consumer/webhook/    规则命中时推送完整消息到 HTTP 地址
 internal/server/              HTTP API、静态页面、内嵌界面
 internal/logging/             日志级别、控制台 / 文件输出

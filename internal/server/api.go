@@ -15,7 +15,7 @@ import (
 
 	"github.com/ohmykreee/live-rechat/internal/app"
 	"github.com/ohmykreee/live-rechat/internal/config"
-	"github.com/ohmykreee/live-rechat/internal/dglabwave"
+	"github.com/ohmykreee/live-rechat/internal/consumer/dglab"
 	"github.com/ohmykreee/live-rechat/internal/domain"
 	"github.com/ohmykreee/live-rechat/internal/firewall"
 	"github.com/ohmykreee/live-rechat/internal/source/demo"
@@ -472,13 +472,13 @@ func (s *Server) handleDGLabWaveformPreview(w http.ResponseWriter, r *http.Reque
 		Text     string `json:"text"`
 		Waveform string `json:"waveform"`
 	}
-	limit := int64(dglabwave.MaxBytes) + (64 << 10)
+	limit := int64(dglab.MaxBytes) + (64 << 10)
 	if err := readJSON(w, r, &body, limit); err != nil {
 		writeError(w, http.StatusBadRequest, "bad_json", "invalid waveform preview request body")
 		return
 	}
 	if id := strings.ToLower(strings.TrimSpace(body.Waveform)); id != "" {
-		preview, ok := s.app.DGLab().PreviewPreset(id)
+		preview, ok := dglab.PreviewPreset(id)
 		if !ok {
 			writeError(w, http.StatusBadRequest, "dglab_waveform_unknown", "unknown built-in waveform")
 			return
@@ -491,7 +491,7 @@ func (s *Server) handleDGLabWaveformPreview(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, "missing_waveform", "choose a built-in waveform or paste a .pulse file first")
 		return
 	}
-	waveform, err := dglabwave.Parse(text)
+	waveform, err := dglab.ParseWaveform(text)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "dglab_waveform_invalid", err.Error())
 		return

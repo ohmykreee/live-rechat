@@ -3,13 +3,10 @@ package dglab
 import (
 	"encoding/hex"
 	"testing"
-
-	"github.com/ohmykreee/live-rechat/internal/config"
-	"github.com/ohmykreee/live-rechat/internal/dglabwave"
 )
 
 func TestWaveformFramesCoverDuration(t *testing.T) {
-	for _, id := range config.DGLabWaveforms() {
+	for _, id := range PresetIDs() {
 		frames, err := waveformFrames(id, 1000, nil)
 		if err != nil {
 			t.Fatalf("preset %s: %v", id, err)
@@ -46,7 +43,7 @@ func TestWaveformFramesEdgeCases(t *testing.T) {
 	if _, err := waveformFrames("unknown", 500, nil); err == nil {
 		t.Fatal("unknown preset must fail")
 	}
-	frames, err := waveformFrames(config.DGLabWaveformSteady, 50, nil)
+	frames, err := waveformFrames(PresetSteady, 50, nil)
 	if err != nil {
 		t.Fatalf("short duration: %v", err)
 	}
@@ -83,35 +80,34 @@ func TestPeriodEncoding(t *testing.T) {
 		1000: "F0F0F0F064646464",
 	}
 	for period, want := range cases {
-		if got := dglabwave.EncodeFrame(period, 100); got != want {
+		if got := EncodeFrame(period, 100); got != want {
 			t.Fatalf("EncodeFrame(%d, 100) = %q, want %q", period, got, want)
 		}
 	}
 }
 
 func TestPreviewPreset(t *testing.T) {
-	consumer := &Consumer{}
-	preview, ok := consumer.PreviewPreset(config.DGLabWaveformTide)
+	preview, ok := PreviewPreset(PresetTide)
 	if !ok || preview.Frames != 23 || preview.Sections != 1 || preview.DurationMS != 2300 {
 		t.Fatalf("unexpected tide preview: %+v, %v", preview, ok)
 	}
-	if _, ok := consumer.PreviewPreset("unknown"); ok {
+	if _, ok := PreviewPreset("unknown"); ok {
 		t.Fatal("unknown preset must not preview")
 	}
 }
 
 func TestBuiltInPresetCycles(t *testing.T) {
 	cases := map[string]int{
-		config.DGLabWaveformSteady:    1,
-		config.DGLabWaveformBreathe:   12,
-		config.DGLabWaveformTide:      23,
-		config.DGLabWaveformPulse:     16,
-		config.DGLabWaveformTap:       84,
-		config.DGLabWaveformHeartbeat: 35,
-		config.DGLabWaveformBubble:    2,
-		config.DGLabWaveformRhythm:    13,
-		config.DGLabWaveformWave:      13,
-		config.DGLabWaveformClimb:     6,
+		PresetSteady:    1,
+		PresetBreathe:   12,
+		PresetTide:      23,
+		PresetPulse:     16,
+		PresetTap:       84,
+		PresetHeartbeat: 35,
+		PresetBubble:    2,
+		PresetRhythm:    13,
+		PresetWave:      13,
+		PresetClimb:     6,
 	}
 	for id, want := range cases {
 		if got := len(presets[id]); got != want {
@@ -121,7 +117,7 @@ func TestBuiltInPresetCycles(t *testing.T) {
 }
 
 func TestBuiltInPresetsMatchConfig(t *testing.T) {
-	ids := config.DGLabWaveforms()
+	ids := PresetIDs()
 	if len(presets) != len(ids) {
 		t.Fatalf("presets = %d, config ids = %d", len(presets), len(ids))
 	}

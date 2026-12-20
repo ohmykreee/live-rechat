@@ -121,7 +121,7 @@ APP → ws://<电脑地址>:<端口>/dglab?tid=<配对 ID>
   - `wave` 电波：周期 10→50 ms 后按 10 Hz 通断；
   - `climb` 攀登：频率和幅值同时上升。
   - 这些是近似包络，不保证与 APP 逐帧相同；实际体感以硬件为准。
-- 自定义波形由 `internal/dglabwave` 解析和渲染，按官方 `.pulse` 语义实现：
+- 自定义波形由 `internal/consumer/dglab` 中的波形代码解析和渲染，按官方 `.pulse` 语义实现：
   - 全局头 `<休息>,<速度>,<平衡>=`；休息单位 0.1 秒，速度只接受 1/2/4，平衡值只校验为数字。旧导出省略头部时按休息 0、速度 1 处理。
   - 最多 10 个小节，每小节 2–10000 个形状点，单个文件不超过 128 KB；总长上限 1 小时（含最长 600 秒的休息段）。
   - 四种频率模式都支持：1 固定、2 节内渐变、3 元内渐变、4 元间渐变。
@@ -130,7 +130,7 @@ APP → ws://<电脑地址>:<端口>/dglab?tid=<配对 ID>
   - 每个形状点占 `100 / 倍率` 毫秒，再按 25 毫秒拆成 V3 子帧；不足一帧补零。小节按 `ceil(时长 / 形状点总时长)` 重复，至少播放一遍。
   - 形状点强度按 0–100 处理并四舍五入；类型 0/1 只做合法性校验；频率按 0–83 映射到 10–1000 毫秒，再四舍五入压缩成 10–240 的发送值。
   - 渲染上限 60 秒：规则最长 60000 毫秒，超过 60 秒的波形只播放开头 60 秒，预览也只返回前 60 秒。
-  - 上传时前端先用 `web/src/lib/dglab-pulse.ts` 做同样的校验，并调用预览接口让后端确认；配置加载和保存时 `internal/dglabwave` 再校验一次，错误信息会指出槽位或小节。
+  - 上传时前端先用 `web/src/lib/dglab-pulse.ts` 做同样的校验，并调用预览接口让后端确认；配置加载和保存时 `internal/consumer/dglab` 再校验一次，错误信息会指出槽位或小节。
 - 规则编译阶段把自定义槽位解析成帧并缓存，触发时按规则持续时间循环或截断，与内置预设计算方式一致。
 - 规则持续时间决定帧数，预设循环填充；最大 60000 毫秒即 600 帧，一帧请求体保持在十几 KB，可用一次 `device.op` 发完。
 - 预览弹窗由自定义槽位的「预览」按钮打开。前端调用 `POST /api/consumers/dglab/waveform/preview`，后端用同一解析器返回 25 ms 样本、周期、幅值、小节和渲染长度；弹窗只负责播放和显示，不重新解析波形。样本幅值是脉冲触发时的强度，周期长于 25 ms 时后续样本只更新频率、不单独触发脉冲；预览按周期调度得出每个 25 ms 样本的有效幅值，柱状图和状态栏的幅值都读取这个结果。
@@ -144,7 +144,7 @@ APP → ws://<电脑地址>:<端口>/dglab?tid=<配对 ID>
 - `GET /api/consumers/dglab/pairing` 返回 `target_id`、`urls`、`loopback`、`https`。非回环监听时，地址只使用后端已知的地址：开启 HTTPS 时先列证书中的域名，再列配置的监听 IPv4 地址（监听通配地址时列出所有 IPv4 网卡地址）；不读取请求的 `Host` 或浏览器访问域名。只监听本机时返回回环地址并把 `loopback` 标为 `true`，页面据此提示修改监听地址。
 - `POST /api/consumers/dglab/refresh` 强制刷新连接状态：先向每个应用连接发 ping，关闭没有 pong 的客户端，再向存活的应用请求 `devices.get`，并等待最多 400 毫秒让新设备状态到达；返回 `{ok, clients}`。「已连接的设备」右上角的「刷新设备」调用它，随后重新读取 `/api/state`。
 - `POST /api/consumers/dglab/test` 接收 `{"rule_id":"…"}`，按已保存的规则触发一次。测试要求功能已开启、规则已启用、配置已保存且手机已连接；失败时把可直接处理的原因返回给页面。
-- `POST /api/consumers/dglab/waveform/preview` 接收 `{"text":"…"}` 或 `{"waveform":"tide"}`：前者用与规则编译相同的 `internal/dglabwave` 解析器，后者用内置预设的实际帧；两者返回 `{speed,sections,rest_ms,duration_ms,rendered_ms,frames,truncated,samples}`。`samples` 是 25 ms 样本，包含 `time_ms`、`amplitude`、`period_ms`、`section`（0 表示休息段）；`rendered_ms` 最多 60000。自定义 `.pulse` 的 `rendered_ms` 是实际文件长度（含休息段）；内置预设短于 2 秒时会重复到至少 2 秒，`duration_ms` 仍表示预设周期。解析失败返回 400 和 `dglab_waveform_invalid`；未知内置波形返回 `dglab_waveform_unknown`。错误原因可直接展示。
+- `POST /api/consumers/dglab/waveform/preview` 接收 `{"text":"…"}` 或 `{"waveform":"tide"}`：前者用与规则编译相同的 `internal/consumer/dglab` 解析器，后者用内置预设的实际帧；两者返回 `{speed,sections,rest_ms,duration_ms,rendered_ms,frames,truncated,samples}`。`samples` 是 25 ms 样本，包含 `time_ms`、`amplitude`、`period_ms`、`section`（0 表示休息段）；`rendered_ms` 最多 60000。自定义 `.pulse` 的 `rendered_ms` 是实际文件长度（含休息段）；内置预设短于 2 秒时会重复到至少 2 秒，`duration_ms` 仍表示预设周期。解析失败返回 400 和 `dglab_waveform_invalid`；未知内置波形返回 `dglab_waveform_unknown`。错误原因可直接展示。
 - 没有可用设备或无法下发操作（例如指定设备未连接、队列已满）时，命中事件计入 `missed` 并写入 `last_error`，不逐条写日志。
 
 ## 安全
@@ -156,4 +156,4 @@ APP → ws://<电脑地址>:<端口>/dglab?tid=<配对 ID>
 
 ## 测试
 
-`internal/consumer/dglab/dglab_test.go` 用 `httptest` 和 gorilla WebSocket 模拟应用连接，覆盖 greet 帧、设备上报、增量状态、两条 `device.op` 的字段与顺序、第一条规则命中后停止、最终输出强度上限（基础强度计入、多设备按最高基础值计算、达到上限不再加成）、指定设备与 B 通道、多设备同时触发、指定设备缺失时不回退、强制刷新（请求 devices.get、移除不响应 ping 的客户端）、断开清理和非法配置拒绝。`waves_test.go` 校验帧长度、频率/强度范围、内置预设与配置列表一致、频率压缩取整和自定义槽位渲染。`internal/dglabwave/waveform_test.go` 覆盖官方时长表、`.pulse` 元数据、旧版无头导出、小节、形状点、四种频率模式、休息段、倍率、频率映射、内置帧预览、60 秒渲染上限和各类越界拒绝。`internal/server/server_test.go` 覆盖配对接口、未知配对 ID 的拒绝、状态字段和波形预览接口。
+`internal/consumer/dglab/dglab_test.go` 用 `httptest` 和 gorilla WebSocket 模拟应用连接，覆盖 greet 帧、设备上报、增量状态、两条 `device.op` 的字段与顺序、第一条规则命中后停止、最终输出强度上限（基础强度计入、多设备按最高基础值计算、达到上限不再加成）、指定设备与 B 通道、多设备同时触发、指定设备缺失时不回退、强制刷新（请求 devices.get、移除不响应 ping 的客户端）、断开清理和非法配置拒绝。`presets_test.go` 校验帧长度、频率/强度范围、内置预设列表、频率压缩取整、预设预览和自定义槽位渲染。`waveform_test.go` 覆盖官方时长表、`.pulse` 元数据、旧版无头导出、小节、形状点、四种频率模式、休息段、倍率、频率映射、内置帧预览、60 秒渲染上限和各类越界拒绝。`internal/server/server_test.go` 覆盖配对接口、未知配对 ID 的拒绝、状态字段和波形预览接口。

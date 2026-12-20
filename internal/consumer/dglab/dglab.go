@@ -1,6 +1,7 @@
-// Package dglab controls a Coyote device through the DG-LAB 4 socket protocol.
-// The program hosts the V4 WebSocket endpoint itself, so the app pairs over the
-// LAN and no relay server or cloud service is involved.
+// Package dglab controls a Coyote device through the DG-LAB 4 socket protocol
+// and parses and renders the pulse waveforms sent to it. The program hosts the
+// V4 WebSocket endpoint itself, so the app pairs over the LAN and no relay
+// server or cloud service is involved.
 package dglab
 
 import (
@@ -21,7 +22,6 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/ohmykreee/live-rechat/internal/config"
 	"github.com/ohmykreee/live-rechat/internal/domain"
 	"github.com/ohmykreee/live-rechat/internal/matcher"
 )
@@ -60,7 +60,7 @@ type Consumer struct {
 	logger *slog.Logger
 
 	mu            sync.RWMutex
-	cfg           config.DGLabConfig
+	cfg           Config
 	rules         []compiledRule
 	enabled       bool
 	targetID      string
@@ -74,7 +74,7 @@ type Consumer struct {
 }
 
 type compiledRule struct {
-	config.DGLabRule
+	Rule
 	match     matcher.Rule
 	channel   int
 	frames    []string
@@ -132,7 +132,7 @@ var (
 
 // New creates the consumer and its pairing id. The id stays stable until the
 // process exits so an already paired phone keeps working after a config save.
-func New(cfg config.DGLabConfig, logger *slog.Logger) *Consumer {
+func New(cfg Config, logger *slog.Logger) *Consumer {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -153,7 +153,7 @@ func New(cfg config.DGLabConfig, logger *slog.Logger) *Consumer {
 
 // Apply compiles the rules. An invalid rule keeps the previous set so the
 // consumer never runs with a partially valid configuration.
-func (c *Consumer) Apply(cfg config.DGLabConfig) error {
+func (c *Consumer) Apply(cfg Config) error {
 	rules, err := compileRules(cfg)
 	if err != nil {
 		return err
@@ -635,7 +635,7 @@ func (c *Consumer) closeClients() {
 	}
 }
 
-func compileRules(cfg config.DGLabConfig) ([]compiledRule, error) {
+func compileRules(cfg Config) ([]compiledRule, error) {
 	out := make([]compiledRule, 0, len(cfg.Rules))
 	for _, rule := range cfg.Rules {
 		label := strings.TrimSpace(rule.Name)
@@ -666,11 +666,11 @@ func compileRules(cfg config.DGLabConfig) ([]compiledRule, error) {
 			}
 		}
 		duration := rule.DurationMS
-		if duration < config.DGLabDurationMinMS || duration > config.DGLabDurationMaxMS {
-			return nil, fmt.Errorf("dglab rule \"%s\" duration must be between %d and %d ms", label, config.DGLabDurationMinMS, config.DGLabDurationMaxMS)
+		if duration < DurationMinMS || duration > DurationMaxMS {
+			return nil, fmt.Errorf("dglab rule \"%s\" duration must be between %d and %d ms", label, DurationMinMS, DurationMaxMS)
 		}
-		if rule.Intensity < 0 || rule.Intensity > config.DGLabIntensityMax {
-			return nil, fmt.Errorf("dglab rule \"%s\" intensity must be between 0 and %d", label, config.DGLabIntensityMax)
+		if rule.Intensity < 0 || rule.Intensity > IntensityMax {
+			return nil, fmt.Errorf("dglab rule \"%s\" intensity must be between 0 and %d", label, IntensityMax)
 		}
 		waveform := strings.ToLower(strings.TrimSpace(rule.Waveform))
 		frames, err := waveformFrames(waveform, duration, cfg.CustomWaveforms)
@@ -678,7 +678,7 @@ func compileRules(cfg config.DGLabConfig) ([]compiledRule, error) {
 			return nil, fmt.Errorf("dglab rule \"%s\": %w", label, err)
 		}
 		out = append(out, compiledRule{
-			DGLabRule: rule,
+			Rule:      rule,
 			channel:   channel,
 			frames:    frames,
 			duration:  duration,

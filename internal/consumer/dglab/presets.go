@@ -4,15 +4,35 @@ import (
 	"fmt"
 	"math"
 	"strings"
-
-	"github.com/ohmykreee/live-rechat/internal/config"
-	"github.com/ohmykreee/live-rechat/internal/dglabwave"
 )
 
-// A frame covers 100 ms of output on one channel. The first four bytes are
-// Pulse frequency values (10-240) and the last four are Pulse intensity values
-// (0-100); the app plays one frame per tick.
-const frameMillis = 100
+// Built-in preset identifiers accepted by rule waveform settings.
+const (
+	PresetSteady    = "steady"
+	PresetBreathe   = "breathe"
+	PresetTide      = "tide"
+	PresetPulse     = "pulse"
+	PresetTap       = "tap"
+	PresetHeartbeat = "heartbeat"
+	PresetBubble    = "bubble"
+	PresetRhythm    = "rhythm"
+	PresetWave      = "wave"
+	PresetClimb     = "climb"
+)
+
+// PresetIDs lists the built-in preset identifiers in display order.
+func PresetIDs() []string {
+	return []string{
+		PresetSteady, PresetBreathe, PresetTide, PresetPulse, PresetTap,
+		PresetHeartbeat, PresetBubble, PresetRhythm, PresetWave, PresetClimb,
+	}
+}
+
+// IsPreset reports whether id names a built-in preset.
+func IsPreset(id string) bool {
+	_, ok := presets[id]
+	return ok
+}
 
 // presets are generated from envelopes inspired by the app's built-in
 // waveforms. They keep the same 100 ms frame layout and frequency/amplitude
@@ -21,16 +41,16 @@ var presets = buildPresets()
 
 func buildPresets() map[string][]string {
 	return map[string][]string{
-		config.DGLabWaveformSteady:    steadyCycle(),
-		config.DGLabWaveformBreathe:   breatheCycle(),
-		config.DGLabWaveformTide:      tideCycle(),
-		config.DGLabWaveformPulse:     pulseCycle(),
-		config.DGLabWaveformTap:       tapCycle(),
-		config.DGLabWaveformHeartbeat: heartbeatCycle(),
-		config.DGLabWaveformBubble:    bubbleCycle(),
-		config.DGLabWaveformRhythm:    rhythmCycle(),
-		config.DGLabWaveformWave:      waveCycle(),
-		config.DGLabWaveformClimb:     climbCycle(),
+		PresetSteady:    steadyCycle(),
+		PresetBreathe:   breatheCycle(),
+		PresetTide:      tideCycle(),
+		PresetPulse:     pulseCycle(),
+		PresetTap:       tapCycle(),
+		PresetHeartbeat: heartbeatCycle(),
+		PresetBubble:    bubbleCycle(),
+		PresetRhythm:    rhythmCycle(),
+		PresetWave:      waveCycle(),
+		PresetClimb:     climbCycle(),
 	}
 }
 
@@ -43,7 +63,7 @@ func waveformFrames(id string, durationMS int, custom []string) ([]string, error
 	}
 	cycle, ok := presets[id]
 	if !ok {
-		index, customID := dglabwave.SlotIndex(id)
+		index, customID := SlotIndex(id)
 		if !customID {
 			return nil, fmt.Errorf("unknown waveform preset %q", id)
 		}
@@ -54,17 +74,17 @@ func waveformFrames(id string, durationMS int, custom []string) ([]string, error
 		if text == "" {
 			return nil, fmt.Errorf("custom waveform %q is not set", id)
 		}
-		waveform, err := dglabwave.Parse(text)
+		waveform, err := ParseWaveform(text)
 		if err != nil {
 			return nil, fmt.Errorf("custom waveform %q is invalid: %w", id, err)
 		}
 		return waveform.Frames(durationMS), nil
 	}
-	count := durationMS / frameMillis
+	count := durationMS / FrameMS
 	if count < 1 {
 		count = 1
 	}
-	if maxFrames := dglabwave.MaxRenderMS / frameMillis; count > maxFrames {
+	if maxFrames := MaxRenderMS / FrameMS; count > maxFrames {
 		count = maxFrames
 	}
 	frames := make([]string, count)
@@ -76,18 +96,18 @@ func waveformFrames(id string, durationMS int, custom []string) ([]string, error
 
 // PreviewPreset returns the rendered preview for one built-in preset. It uses
 // the same preset frames a rule would send.
-func (c *Consumer) PreviewPreset(id string) (dglabwave.Preview, bool) {
+func PreviewPreset(id string) (Preview, bool) {
 	cycle, ok := presets[id]
 	if !ok {
-		return dglabwave.Preview{}, false
+		return Preview{}, false
 	}
-	return dglabwave.PreviewFrames(cycle), true
+	return PreviewFrames(cycle), true
 }
 
 // steadyCycle follows the app's shade waveform: a constant 100 % envelope at
 // 10 Hz.
 func steadyCycle() []string {
-	return []string{dglabwave.EncodeFrame(100, 100)}
+	return []string{EncodeFrame(100, 100)}
 }
 
 // breatheCycle ramps up over 0.6 s, holds for 0.2 s, and rests for 0.4 s.
@@ -240,7 +260,7 @@ func cycle(periods, levels []int) []string {
 	}
 	frames := make([]string, len(periods))
 	for i := range periods {
-		frames[i] = dglabwave.EncodeFrame(periods[i], levels[i])
+		frames[i] = EncodeFrame(periods[i], levels[i])
 	}
 	return frames
 }

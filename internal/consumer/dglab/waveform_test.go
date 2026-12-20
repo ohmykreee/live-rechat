@@ -1,4 +1,4 @@
-package dglabwave
+package dglab
 
 import (
 	"strings"
@@ -34,7 +34,7 @@ func TestPeriodTable(t *testing.T) {
 
 func TestParseFixedWaveform(t *testing.T) {
 	text := "Dungeonlab+pulse:35,1,8=0,20,0,1,1/0-1,20-0,40-0,60-0,80-0,100-1,100-1,100-1"
-	waveform, err := Parse(text)
+	waveform, err := ParseWaveform(text)
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -71,7 +71,7 @@ func TestParseFixedWaveform(t *testing.T) {
 
 func TestParseSectionGradient(t *testing.T) {
 	text := "Dungeonlab+pulse:0,1,8=0,32,19,2,1/0-1,100-1"
-	waveform, err := Parse(text)
+	waveform, err := ParseWaveform(text)
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -89,7 +89,7 @@ func TestParseSectionGradient(t *testing.T) {
 
 func TestParseSpeedPacking(t *testing.T) {
 	text := "Dungeonlab+pulse:0,4,8=0,20,0,1,1/0-1,25-1,50-1,100-1"
-	waveform, err := Parse(text)
+	waveform, err := ParseWaveform(text)
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -126,7 +126,7 @@ func TestParseFrequencyModes(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
-			waveform, err := Parse(test.text)
+			waveform, err := ParseWaveform(test.text)
 			if err != nil {
 				t.Fatalf("Parse: %v", err)
 			}
@@ -149,7 +149,7 @@ func TestParseFrequencyModes(t *testing.T) {
 
 func TestParseRestAndPreview(t *testing.T) {
 	text := "Dungeonlab+pulse:35,1,8=0,20,0,1,1/0-1,100-1"
-	waveform, err := Parse(text)
+	waveform, err := ParseWaveform(text)
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -168,7 +168,7 @@ func TestParseRestAndPreview(t *testing.T) {
 
 func TestParseHeaderlessExport(t *testing.T) {
 	text := "Dungeonlab+pulse:0,20,0,1,1/0-1,100-1"
-	waveform, err := Parse(text)
+	waveform, err := ParseWaveform(text)
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -182,7 +182,7 @@ func TestParseHeaderlessExport(t *testing.T) {
 
 func TestParseLongWaveformRendering(t *testing.T) {
 	text := "Dungeonlab+pulse:0,1,8=0,20,99,1,1/0-1,100-1"
-	waveform, err := Parse(text)
+	waveform, err := ParseWaveform(text)
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -211,7 +211,7 @@ func TestPeriodValueRounding(t *testing.T) {
 
 func TestPreviewKeepsCustomLength(t *testing.T) {
 	text := "Dungeonlab+pulse:0,1,8=0,20,0,1,1/0-1,20-0,40-0,60-0,80-0,100-1,100-1,100-1"
-	waveform, err := Parse(text)
+	waveform, err := ParseWaveform(text)
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -272,8 +272,8 @@ func TestParseRejectsUnsupportedInput(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
-			if _, err := Parse(test.text); err == nil {
-				t.Fatalf("Parse(%q) succeeded, want error", test.text)
+			if _, err := ParseWaveform(test.text); err == nil {
+				t.Fatalf("ParseWaveform(%q) succeeded, want error", test.text)
 			}
 		})
 	}
@@ -282,7 +282,7 @@ func TestParseRejectsUnsupportedInput(t *testing.T) {
 	for i := 0; i < MaxSections; i++ {
 		tooMany += "+section+0,20,0,1,1/0-1,100-1"
 	}
-	if _, err := Parse(tooMany); err == nil {
+	if _, err := ParseWaveform(tooMany); err == nil {
 		t.Fatal("more than ten sections must fail")
 	}
 }

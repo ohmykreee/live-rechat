@@ -42,7 +42,7 @@ source.Manager
 | `internal/consumer/web` | 网页弹幕历史、过滤、醒目消息、在场名单与平台统计（保留、过期、清除与人数）、WebSocket |
 | `internal/consumer/osc` | 规则匹配与 OSC UDP 发送 |
 | `internal/consumer/vts` | 单实例 VTube Studio 验证与连接、热键/参数读取与创建、规则匹配 |
-| `internal/consumer/dglab` | 规则匹配、DG-LAB 4 局域网端点、设备操作与内置波形 |
+| `internal/consumer/dglab` | 规则匹配、DG-LAB 4 局域网端点、设备操作、波形解析与内置波形 |
 | `internal/consumer/webhook` | 规则匹配、异步 HTTP 推送与状态 |
 | `internal/server` | 路由、同源检查、静态资源、HTTPS、访问日志 |
 | `internal/browser` | 启动 Chromium 系浏览器并通过调试接口读取登录信息 |

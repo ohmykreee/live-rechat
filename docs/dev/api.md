@@ -84,7 +84,7 @@
 
 `POST /api/consumers/dglab/test` 接受 `{rule_id}`，同步返回是否已下发。功能未开启、配置未保存、没有已连接设备或规则不存在时返回 400 和可操作的英文原因。
 
-`POST /api/consumers/dglab/waveform/preview` 接受 `{text}` 或 `{waveform}`：`text` 用与规则编译相同的 `internal/dglabwave` 解析器，`waveform` 用内置预设的实际帧；两者返回 `{speed, sections, rest_ms, duration_ms, rendered_ms, frames, truncated, samples}`。`samples` 是 25 ms 样本，包含 `time_ms`、`amplitude`、`period_ms`、`section`；`section` 为 0 表示休息段，`rendered_ms` 最多 60000。自定义 `.pulse` 的 `rendered_ms` 是实际文件长度（含休息段）；内置预设短于 2 秒时会重复到至少 2 秒，`duration_ms` 仍表示预设周期。解析失败返回 400 和 `dglab_waveform_invalid`，`message` 指出具体小节或字段；未知内置波形返回 `dglab_waveform_unknown`。该接口不要求郊狼控制已开启。
+`POST /api/consumers/dglab/waveform/preview` 接受 `{text}` 或 `{waveform}`：`text` 用与规则编译相同的 `internal/consumer/dglab` 的解析器，`waveform` 用内置预设的实际帧；两者返回 `{speed, sections, rest_ms, duration_ms, rendered_ms, frames, truncated, samples}`。`samples` 是 25 ms 样本，包含 `time_ms`、`amplitude`、`period_ms`、`section`；`section` 为 0 表示休息段，`rendered_ms` 最多 60000。自定义 `.pulse` 的 `rendered_ms` 是实际文件长度（含休息段）；内置预设短于 2 秒时会重复到至少 2 秒，`duration_ms` 仍表示预设周期。解析失败返回 400 和 `dglab_waveform_invalid`，`message` 指出具体小节或字段；未知内置波形返回 `dglab_waveform_unknown`。该接口不要求郊狼控制已开启。
 
 ### VRChat 互动
 

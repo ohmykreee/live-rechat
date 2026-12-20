@@ -19,7 +19,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/ohmykreee/live-rechat/internal/dglabwave"
+	"github.com/ohmykreee/live-rechat/internal/consumer/dglab"
 	"github.com/ohmykreee/live-rechat/internal/domain"
 	"github.com/ohmykreee/live-rechat/internal/i18n"
 )
@@ -51,15 +51,14 @@ const (
 	webhookTimeoutMin     = 100
 	webhookTimeoutMax     = 60000
 
-	// DG-LAB channel intensity uses the 0-200 device range. A rule may raise
-	// the temporary intensity for at most one minute so a stalled trigger
-	// cannot leave the channel boosted for long.
-	DGLabMaxIntensityDefault = 100
-	DGLabMaxIntensityMax     = 200
-	DGLabIntensityMax        = 200
-	DGLabDurationDefaultMS   = 3000
-	DGLabDurationMinMS       = 100
-	DGLabDurationMaxMS       = 60000
+	// DGLab bounds live with the consumer. These aliases keep config callers on
+	// the configuration package while preserving one definition.
+	DGLabMaxIntensityDefault = dglab.MaxIntensityDefault
+	DGLabMaxIntensityMax     = dglab.MaxIntensityMax
+	DGLabIntensityMax        = dglab.IntensityMax
+	DGLabDurationDefaultMS   = dglab.DurationDefaultMS
+	DGLabDurationMinMS       = dglab.DurationMinMS
+	DGLabDurationMaxMS       = dglab.DurationMaxMS
 
 	// VTube Studio caps custom parameters at 100 per plugin. Rule count stays
 	// unrestricted like the other consumer rule lists; rule names share the
@@ -372,100 +371,15 @@ type WebhookRule struct {
 	URL          string   `toml:"url" json:"url"`
 }
 
-// DG-LAB waveform preset identifiers. The controller generates the Pulse
-// frames for these presets locally, so a rule only stores the preset name.
-const (
-	DGLabWaveformSteady    = "steady"
-	DGLabWaveformBreathe   = "breathe"
-	DGLabWaveformTide      = "tide"
-	DGLabWaveformPulse     = "pulse"
-	DGLabWaveformTap       = "tap"
-	DGLabWaveformHeartbeat = "heartbeat"
-	DGLabWaveformBubble    = "bubble"
-	DGLabWaveformRhythm    = "rhythm"
-	DGLabWaveformWave      = "wave"
-	DGLabWaveformClimb     = "climb"
-)
-
-// DGLabWaveforms lists the built-in preset identifiers in display order.
-func DGLabWaveforms() []string {
-	return []string{
-		DGLabWaveformSteady, DGLabWaveformBreathe, DGLabWaveformTide,
-		DGLabWaveformPulse, DGLabWaveformTap, DGLabWaveformHeartbeat,
-		DGLabWaveformBubble, DGLabWaveformRhythm, DGLabWaveformWave, DGLabWaveformClimb,
-	}
-}
-
-// DGLabWaveformValid reports whether id names a built-in preset.
-func DGLabWaveformValid(id string) bool {
-	return slices.Contains(DGLabWaveforms(), id)
-}
-
 // DGLabCustomWaveformCount is the number of uploadable custom waveform slots.
-const DGLabCustomWaveformCount = dglabwave.SlotCount
+const DGLabCustomWaveformCount = dglab.SlotCount
 
-// DGLabConfig controls a Coyote device through the DG-LAB 4 app. The program
-// hosts the V4 socket endpoint itself, so the app pairs over the LAN without a
-// relay server or an internet connection.
-type DGLabConfig struct {
-	Enabled bool `toml:"enabled" json:"enabled"`
-	// MaxIntensity caps the final channel intensity: the base intensity reported
-	// by the app plus any temporary boost. A channel already at the limit gets
-	// no boost.
-	MaxIntensity int `toml:"max_intensity" json:"max_intensity"`
-	// CustomWaveforms stores the .pulse text for the three upload slots. Rules
-	// reference them as custom1, custom2 and custom3.
-	CustomWaveforms []string    `toml:"custom_waveforms" json:"custom_waveforms"`
-	Rules           []DGLabRule `toml:"rules" json:"rules"`
-}
-
-// DGLabRule mirrors the matching fields of an OSC rule and adds the device
-// action. The first matching rule owns the message, like OSC and webhook.
-type DGLabRule struct {
-	ID           string   `toml:"id" json:"id"`
-	Name         string   `toml:"name" json:"name"`
-	Enabled      bool     `toml:"enabled" json:"enabled"`
-	Platforms    []string `toml:"platforms,omitempty" json:"platforms"`
-	Kind         string   `toml:"kind,omitempty" json:"kind"`
-	ContentRegex string   `toml:"content_regex,omitempty" json:"content_regex"`
-	MappingID    string   `toml:"mapping_id" json:"mapping_id"`
-	MappingName  string   `toml:"mapping_name,omitempty" json:"mapping_name"`
-	MinAmount    float64  `toml:"min_amount" json:"min_amount"`
-	MaxAmount    float64  `toml:"max_amount" json:"max_amount"`
-	// DeviceSlots selects the devices exposed by the app. Empty uses the first
-	// Coyote device that is currently connected.
-	DeviceSlots []string `toml:"device_slots" json:"device_slots"`
-	// Channel is "A" or "B".
-	Channel string `toml:"channel" json:"channel"`
-	// Intensity is the temporary intensity added for DurationMS, clamped so the
-	// final intensity stays within the configured limit. Zero leaves the current
-	// intensity untouched.
-	Intensity int `toml:"intensity" json:"intensity"`
-	// DurationMS is how long the pulse and the temporary intensity stay active.
-	DurationMS int `toml:"duration_ms" json:"duration_ms"`
-	// Waveform is a built-in preset id or custom1-custom3; empty sends no pulse
-	// data.
-	Waveform string `toml:"waveform" json:"waveform"`
-}
-
-// CustomWaveform returns one upload slot, or an empty string when the slot was
-// never normalized.
-func (c DGLabConfig) CustomWaveform(index int) string {
-	if index < 0 || index >= len(c.CustomWaveforms) {
-		return ""
-	}
-	return strings.TrimSpace(c.CustomWaveforms[index])
-}
-
-// WaveformValid reports whether id names a built-in preset or a filled custom
-// slot.
-func (c DGLabConfig) WaveformValid(id string) bool {
-	if DGLabWaveformValid(id) {
-		return true
-	}
-	index, ok := dglabwave.SlotIndex(id)
-	return ok && c.CustomWaveform(index) != ""
-}
+// DGLabConfig and DGLabRule are aliases of the consumer-owned configuration
+// types, which keep the TOML and JSON tags used by the root configuration.
+type (
+	DGLabConfig = dglab.Config
+	DGLabRule   = dglab.Rule
+)
 
 // normalizeCustomWaveforms pads or trims the configured slots to the fixed
 // count so the page always shows three entries.
@@ -1692,23 +1606,23 @@ func (c Config) Validate() error {
 			problems = append(problems, fmt.Sprintf("webhook rule \"%s\" chat messages require a regular expression", label))
 		}
 	}
-	dglab := c.Consumers.DGLab
-	if dglab.MaxIntensity < 1 || dglab.MaxIntensity > DGLabMaxIntensityMax {
+	dglabCfg := c.Consumers.DGLab
+	if dglabCfg.MaxIntensity < 1 || dglabCfg.MaxIntensity > DGLabMaxIntensityMax {
 		problems = append(problems, fmt.Sprintf("dglab maximum intensity must be between 1 and %d", DGLabMaxIntensityMax))
 	}
-	if len(dglab.CustomWaveforms) > DGLabCustomWaveformCount {
+	if len(dglabCfg.CustomWaveforms) > DGLabCustomWaveformCount {
 		problems = append(problems, fmt.Sprintf("dglab accepts at most %d custom waveforms", DGLabCustomWaveformCount))
 	}
-	for index := 0; index < len(dglab.CustomWaveforms) && index < DGLabCustomWaveformCount; index++ {
-		text := strings.TrimSpace(dglab.CustomWaveforms[index])
+	for index := 0; index < len(dglabCfg.CustomWaveforms) && index < DGLabCustomWaveformCount; index++ {
+		text := strings.TrimSpace(dglabCfg.CustomWaveforms[index])
 		if text == "" {
 			continue
 		}
-		if _, err := dglabwave.Parse(text); err != nil {
+		if _, err := dglab.ParseWaveform(text); err != nil {
 			problems = append(problems, fmt.Sprintf("dglab custom waveform %d is invalid: %v", index+1, err))
 		}
 	}
-	for i, rule := range dglab.Rules {
+	for i, rule := range dglabCfg.Rules {
 		label := strings.TrimSpace(rule.Name)
 		if label == "" {
 			label = fmt.Sprintf("rule %d", i+1)
@@ -1725,8 +1639,8 @@ func (c Config) Validate() error {
 		if rule.DurationMS < DGLabDurationMinMS || rule.DurationMS > DGLabDurationMaxMS {
 			problems = append(problems, fmt.Sprintf("dglab rule \"%s\" duration must be between %d and %d ms", label, DGLabDurationMinMS, DGLabDurationMaxMS))
 		}
-		if rule.Waveform != "" && !dglab.WaveformValid(rule.Waveform) {
-			if _, custom := dglabwave.SlotIndex(rule.Waveform); custom {
+		if rule.Waveform != "" && !dglabCfg.WaveformValid(rule.Waveform) {
+			if _, custom := dglab.SlotIndex(rule.Waveform); custom {
 				problems = append(problems, fmt.Sprintf("dglab rule \"%s\" uses custom waveform %q, but that slot is empty", label, rule.Waveform))
 			} else {
 				problems = append(problems, fmt.Sprintf("dglab rule \"%s\" has an unknown waveform preset", label))

@@ -1,12 +1,8 @@
-// Package dglabwave parses the waveform files exported by the DG-LAB app and
-// renders the Pulse frames used by the Coyote V3 protocol.
-//
-// The .pulse text format has no official specification. This package accepts
-// the subset described in docs/dev/dglab.md: all four frequency modes, up to
-// ten sections, shape points limited by MaxPoints, and an optional rest period
-// after the last section. The rendered output is capped at 60 seconds because
-// a rule cannot run longer than that.
-package dglabwave
+// The .pulse parser accepts the subset described in docs/dev/dglab.md: all
+// four frequency modes, up to ten sections, shape points limited by MaxPoints,
+// and an optional rest period after the last section. The rendered output is
+// capped at 60 seconds because a rule cannot run longer than that.
+package dglab
 
 import (
 	"encoding/hex"
@@ -103,8 +99,8 @@ func SlotIndex(id string) (int, bool) {
 	return value - 1, true
 }
 
-// Parse validates and decodes one .pulse text.
-func Parse(text string) (*Waveform, error) {
+// ParseWaveform validates and decodes one .pulse text.
+func ParseWaveform(text string) (*Waveform, error) {
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" {
 		return nil, errors.New("file is empty")
