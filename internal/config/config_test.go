@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"fmt"
 	"math"
 	"math/big"
 	"os"
@@ -1238,5 +1239,123 @@ func TestRuleNameLengthLimitRejectsConfigFile(t *testing.T) {
 		!strings.Contains(err.Error(), "OSC rule") ||
 		!strings.Contains(err.Error(), "name must be at most 100 characters") {
 		t.Fatalf("config file with an overlong rule name returned %v", err)
+	}
+}
+
+type consumerRuleCountCase struct {
+	name     string
+	consumer string
+	set      func(*Config, int)
+}
+
+func consumerRuleCountCases() []consumerRuleCountCase {
+	return []consumerRuleCountCase{
+		{
+			name: "web highlight", consumer: "web highlight",
+			set: func(cfg *Config, count int) {
+				rules := make([]WebHighlightRule, count)
+				for i := range rules {
+					rules[i] = WebHighlightRule{
+						ID: "highlight-rule", Name: "highlight", Enabled: true,
+						Platforms: []string{"bilibili"}, Kind: "gift",
+					}
+				}
+				cfg.Consumers.Web.Highlight.Rules = rules
+			},
+		},
+		{
+			name: "OSC", consumer: "OSC",
+			set: func(cfg *Config, count int) {
+				rules := make([]OSCRule, count)
+				for i := range rules {
+					rules[i] = OSCRule{
+						ID: "osc-rule", Name: "osc", Enabled: true,
+						Platforms: []string{"bilibili"}, Kind: "gift",
+						Param: "GiftTrigger", ValueType: "bool", Value: "true",
+					}
+				}
+				cfg.Consumers.OSC.Rules = rules
+			},
+		},
+		{
+			name: "VTS", consumer: "VTube Studio",
+			set: func(cfg *Config, count int) {
+				rules := make([]VTSRule, count)
+				for i := range rules {
+					rules[i] = VTSRule{
+						ID: "vts-rule", Name: "vts", Enabled: true,
+						Platforms: []string{"bilibili"}, Kind: "gift",
+						Action: "hotkey", HotkeyID: "hk-1",
+					}
+				}
+				cfg.Consumers.VTS.Rules = rules
+			},
+		},
+		{
+			name: "DG-LAB", consumer: "DG-LAB",
+			set: func(cfg *Config, count int) {
+				rules := make([]DGLabRule, count)
+				for i := range rules {
+					rules[i] = DGLabRule{
+						ID: "dglab-rule", Name: "dglab", Enabled: true,
+						Platforms: []string{"bilibili"}, Kind: "gift",
+						Channel: "A", Intensity: 10, DurationMS: 1000, Waveform: "breathe",
+					}
+				}
+				cfg.Consumers.DGLab.Rules = rules
+			},
+		},
+		{
+			name: "webhook", consumer: "webhook",
+			set: func(cfg *Config, count int) {
+				rules := make([]WebhookRule, count)
+				for i := range rules {
+					rules[i] = WebhookRule{
+						ID: "webhook-rule", Name: "webhook", Enabled: true,
+						Platforms: []string{"bilibili"}, Kind: "gift",
+						URL: "https://example.com/hook",
+					}
+				}
+				cfg.Consumers.Webhook.Rules = rules
+			},
+		},
+	}
+}
+
+func TestRuleCountLimitPerConsumer(t *testing.T) {
+	for _, test := range consumerRuleCountCases() {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := Default()
+			test.set(&cfg, MaxRulesPerConsumer)
+			if err := cfg.Validate(); err != nil {
+				t.Fatalf("%d rules should be accepted: %v", MaxRulesPerConsumer, err)
+			}
+
+			cfg = Default()
+			test.set(&cfg, MaxRulesPerConsumer+1)
+			err := cfg.Validate()
+			want := fmt.Sprintf("at most %d rules", MaxRulesPerConsumer)
+			if err == nil || !strings.Contains(err.Error(), test.consumer) || !strings.Contains(err.Error(), want) {
+				t.Fatalf("%d rules returned %v, want %s limit error", MaxRulesPerConsumer+1, err, test.consumer)
+			}
+		})
+	}
+}
+
+func TestRuleCountLimitRejectsConfigFile(t *testing.T) {
+	for _, test := range consumerRuleCountCases() {
+		t.Run(test.name, func(t *testing.T) {
+			path := isolatedConfigPath(t)
+			cfg := Default()
+			test.set(&cfg, MaxRulesPerConsumer+1)
+			if err := Save(path, cfg); err != nil {
+				t.Fatal(err)
+			}
+			_, _, err := Load(Overrides{ConfigPath: path})
+			want := fmt.Sprintf("at most %d rules", MaxRulesPerConsumer)
+			if err == nil || !strings.Contains(err.Error(), test.consumer) || !strings.Contains(err.Error(), want) {
+				t.Fatalf("config file with %d rules returned %v, want %s limit error", MaxRulesPerConsumer+1, err, test.consumer)
+			}
+		})
 	}
 }

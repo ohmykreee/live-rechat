@@ -63,6 +63,8 @@
 
 `POST /api/undo` 接受 `{token}`。成功时按写入类型恢复前像并返回 `{ok, operation, restored, deleted}`；`restored` 是恢复的行数，`deleted` 是撤销导入时删除的新建行数。token 不是当前槽返回 409 `undo_superseded`；窗口已过返回 410 `undo_expired`；没有可撤销的槽返回 410 `undo_unavailable`；如果恢复会覆盖写入之后产生的数据，返回 409 `undo_conflict`，数据库保持原样。撤销本身不会登记为新的可撤销操作。自动创建的样式和礼物目录同步不参与撤销。
 
+`PUT /api/config` 与配置文件加载共用 `config.Config.Validate`。网页醒目区、VRChat OSC、VTube Studio、DG-LAB 和 Webhook 的规则列表各自最多 500 条；已有 500 条时再增加一条，或一次提交超过 500 条的完整配置，返回 400 `invalid_config`，原配置保持不变。规则数量由后端校验，前端不校验；超过上限的配置文件会被拒绝加载。
+
 ### 请求与响应
 
 - 带请求体的写接口使用 JSON。`PUT /api/config` 上限 2 MiB；单条样式编辑 64 KiB，批量样式接口 256 KiB，样式导入 16 MiB；测试、登录和演示接口 16 KiB，撤销接口 4 KiB。配置、样式、撤销、测试和登录接口会拒绝未知字段；保存配置不会接受旧页面拼出的多余字段。

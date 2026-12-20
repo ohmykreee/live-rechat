@@ -28,8 +28,12 @@ const (
 	DefaultConfigName = "config.toml"
 	DefaultPort       = 8420
 
+	// MaxRulesPerConsumer caps every consumer rule list. Backend validation
+	// applies the same limit to saved config files and config API updates.
+	MaxRulesPerConsumer = 500
+
 	// RuleNameMaxRunes bounds names in every rule list so diagnostics and the
-	// console stay readable without limiting how many rules may be defined.
+	// console stay readable.
 	RuleNameMaxRunes = 100
 
 	webHighlightHistoryDefault = 5
@@ -60,9 +64,9 @@ const (
 	DGLabDurationMinMS       = dglab.DurationMinMS
 	DGLabDurationMaxMS       = dglab.DurationMaxMS
 
-	// VTube Studio caps custom parameters at 100 per plugin. Rule count stays
-	// unrestricted like the other consumer rule lists; rule names share the
-	// configuration-wide length limit.
+	// VTube Studio caps custom parameters at 100 per plugin. Rule lists use
+	// MaxRulesPerConsumer, and rule names share the configuration-wide length
+	// limit.
 	VTSDefaultPort         = 8001
 	VTSMaxParameters       = 100
 	VTSExplanationMaxRunes = 255
@@ -1131,6 +1135,13 @@ func validRuleName(name string) bool {
 	return utf8.RuneCountInString(strings.TrimSpace(name)) <= RuleNameMaxRunes
 }
 
+func appendRuleCountProblem(problems []string, consumer string, count int) []string {
+	if count > MaxRulesPerConsumer {
+		problems = append(problems, fmt.Sprintf("%s accepts at most %d rules, remove some rules and try again", consumer, MaxRulesPerConsumer))
+	}
+	return problems
+}
+
 // ValidOSCParamName accepts ASCII identifiers and printable non-ASCII
 // characters. VRChat escapes the latter into \uXXXX sequences when it builds
 // the OSC address, so a Chinese parameter name is usable but still one token.
@@ -1438,6 +1449,7 @@ func (c Config) Validate() error {
 	if highlight.History < 1 || highlight.History > webHighlightHistoryMax {
 		problems = append(problems, fmt.Sprintf("highlight history must be between 1 and %d", webHighlightHistoryMax))
 	}
+	problems = appendRuleCountProblem(problems, "web highlight", len(highlight.Rules))
 	for i, rule := range highlight.Rules {
 		label := strings.TrimSpace(rule.Name)
 		if label == "" {
@@ -1497,6 +1509,7 @@ func (c Config) Validate() error {
 			problems = append(problems, "OSC address prefix must not contain spaces")
 		}
 	}
+	problems = appendRuleCountProblem(problems, "OSC", len(osc.Rules))
 	for i, rule := range osc.Rules {
 		label := strings.TrimSpace(rule.Name)
 		if label == "" {
@@ -1562,6 +1575,7 @@ func (c Config) Validate() error {
 	if webhook.TimeoutMS < webhookTimeoutMin || webhook.TimeoutMS > webhookTimeoutMax {
 		problems = append(problems, fmt.Sprintf("webhook timeout must be between %d and %d ms", webhookTimeoutMin, webhookTimeoutMax))
 	}
+	problems = appendRuleCountProblem(problems, "webhook", len(webhook.Rules))
 	for i, rule := range webhook.Rules {
 		label := strings.TrimSpace(rule.Name)
 		if label == "" {
@@ -1622,6 +1636,7 @@ func (c Config) Validate() error {
 			problems = append(problems, fmt.Sprintf("dglab custom waveform %d is invalid: %v", index+1, err))
 		}
 	}
+	problems = appendRuleCountProblem(problems, "DG-LAB", len(dglabCfg.Rules))
 	for i, rule := range dglabCfg.Rules {
 		label := strings.TrimSpace(rule.Name)
 		if label == "" {
@@ -1735,6 +1750,7 @@ func validateVTS(vts VTSConfig) []string {
 			}
 		}
 	}
+	problems = appendRuleCountProblem(problems, "VTube Studio", len(vts.Rules))
 	for i, rule := range vts.Rules {
 		label := strings.TrimSpace(rule.Name)
 		if label == "" {

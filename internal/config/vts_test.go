@@ -123,20 +123,6 @@ func TestVTSConfigValidationLimits(t *testing.T) {
 	}
 }
 
-func TestVTSConfigHasNoRuleCountLimit(t *testing.T) {
-	cfg := validVTSBase()
-	cfg.Consumers.VTS.Rules = make([]VTSRule, 250)
-	for i := range cfg.Consumers.VTS.Rules {
-		cfg.Consumers.VTS.Rules[i] = VTSRule{
-			ID: "rule", Name: "rule", Enabled: true, Platforms: []string{"bilibili"}, Kind: "gift",
-			Action: "hotkey", HotkeyID: "hk-1",
-		}
-	}
-	if err := cfg.Validate(); err != nil {
-		t.Fatalf("VTS rules should follow the other consumers without a rule count limit: %v", err)
-	}
-}
-
 func TestVTSConfigParameterRuleValid(t *testing.T) {
 	cfg := validVTSBase()
 	cfg.Consumers.VTS.Rules[0] = VTSRule{

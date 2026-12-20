@@ -125,6 +125,8 @@ persist_queue = false
 # 默认 1000；值越大写入越少，程序崩溃时可能丢失的消息也越多。
 persist_queue_fsync_ms = 1000
 
+# 网页醒目区、OSC、VTS、郊狼和 Webhook 的规则列表各自最多 500 条；
+# 超过时程序拒绝保存，配置文件也无法加载。
 [consumers.web]
 enabled = true
 # auto 跟随打开弹幕层时的浏览器设置；light / dark 固定主题。
