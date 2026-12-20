@@ -120,6 +120,8 @@ describe('VTS interaction panel', () => {
     state.vts.dropped = 1;
     state.vts.queued = 2;
     state.vts.failed = 4;
+    state.vts.vtube_studio_version = '1.35.10';
+    state.vts.model_name = 'hijiki';
     await page.route('**/api/state', (route) => route.fulfill({ json: state }));
     await page.goto(`${app.baseURL}/?tab=output`, { waitUntil: 'networkidle' });
     await page.getByRole('tab', { name: 'VTS 互动' }).click();

@@ -622,14 +622,6 @@
         {vtsConnectionLabel}
       </Badge>
       <span>{vtsTarget}</span>
-      {#if vtsStatus?.vtube_studio_version}
-        <span>·</span>
-        <span>VTube Studio {vtsStatus.vtube_studio_version}</span>
-      {/if}
-      {#if vtsConnected && vtsStatus?.model_name}
-        <span>·</span>
-        <span class="truncate">{vtsStatus.model_name}</span>
-      {/if}
       <span>·</span>
       <span>{t('consumers.vts.sentStatus', { count: vtsStatus?.sent ?? 0 })}</span>
       <span>·</span>
