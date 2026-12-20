@@ -1643,7 +1643,7 @@
             <Badge variant={liveState?.osc.enabled ? 'secondary' : 'outline'}>
               {liveState?.osc.enabled ? t('common.enabled') : t('status.disabled')}
             </Badge>
-            <span class="font-mono">{oscStatus?.target || `${config.consumers.osc.host}:${config.consumers.osc.port}`}</span>
+            <span>{oscStatus?.target || `${config.consumers.osc.host}:${config.consumers.osc.port}`}</span>
             <span>·</span>
             <span>{t('consumers.osc.sentStatus', { count: oscStatus?.sent ?? 0 })}</span>
           </div>
@@ -1817,14 +1817,13 @@
             <Badge variant={liveState?.dglab.enabled ? 'secondary' : 'outline'}>
               {liveState?.dglab.enabled ? t('common.enabled') : t('status.disabled')}
             </Badge>
-            <span>·</span>
             <span>{t('consumers.dglab.pairedStatus', { count: dglabStatus?.paired ?? 0 })}</span>
             <span>·</span>
             <span>{t('consumers.dglab.sentStatus', { count: dglabStatus?.sent ?? 0 })}</span>
-            {#if (dglabStatus?.missed ?? 0) > 0}
-              <span>·</span>
-              <span class="text-destructive">{t('consumers.dglab.missedStatus', { count: dglabStatus?.missed ?? 0 })}</span>
-            {/if}
+            <span>·</span>
+            <span class={cn((dglabStatus?.missed ?? 0) > 0 && 'text-destructive')}>
+              {t('consumers.dglab.missedStatus', { count: dglabStatus?.missed ?? 0 })}
+            </span>
           </div>
 
           <div class="rounded-lg border p-4">

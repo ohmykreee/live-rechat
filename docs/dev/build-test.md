@@ -9,7 +9,7 @@
 | 工具 | 版本 | 用途 |
 |---|---|---|
 | Go | `go.mod` 中的版本（1.26）或更新 | 编译程序、运行 Go 测试 |
-| Node.js | 26.14.0 | 构建前端、运行端到端测试 |
+| Node.js | 26.14.0 | 构建前端、运行单元测试与端到端测试 |
 | pnpm | 12.8.1 | 安装前端依赖、执行前端脚本 |
 | Playwright Chromium | 与 `web` 依赖匹配 | 端到端测试、生成应用图标 |
 
@@ -145,31 +145,42 @@ go test -tags acfun_liveprobe ./internal/source/acfun -run TestLiveProbe -v -tim
 ### 前端
 
 ```powershell
+pnpm --dir web test
 pnpm --dir web check
 pnpm --dir web build
 ```
 
-`check` 运行 `svelte-check`，`build` 依次构建控制台和弹幕层，输出到 `web/dist` 与 `web/dist/overlay`。Go 构建会嵌入该目录；未构建前端时，`web/dist/.gitkeep` 让 `go:embed` 仍能编译，但程序没有可用界面。
+`test` 用 Vitest 在 Node 环境运行 `web/src/**/*.test.ts` 中的前端单元测试；`check` 运行 `svelte-check`，`build` 依次构建控制台和弹幕层，输出到 `web/dist` 与 `web/dist/overlay`。Go 构建会嵌入该目录；未构建前端时，`web/dist/.gitkeep` 让 `go:embed` 仍能编译，但程序没有可用界面。
 
 ### 端到端测试
 
-首次先安装 Chromium，并完成一次构建：
+端到端测试由 Vitest 运行、Playwright 驱动 Chromium。首次先安装 Chromium，并完成一次构建：
 
 ```powershell
 pnpm --dir web exec playwright install chromium
 .\scripts\build.ps1
-node scripts/e2e.mjs
+pnpm --dir web test:e2e
 ```
 
-脚本会启动 `dist/live-rechat` 的临时实例，使用临时配置、数据目录和端口，检查：
+`web/tests/e2e/` 按主题分文件存放测试，共用 `harness.ts` 启动 `dist/live-rechat` 的临时实例，使用临时配置、数据目录和端口。测试文件和对应的界面范围：
 
-- 五个一级标签可用，筛选项有可读名称；总览展示六类样式数量、系统状态和赞助等级，空等级不显示，赞助名单组内按名称首字母排序；
+- `overview.test.ts`：五个一级标签、总览、六类样式数量、系统状态、赞助等级与排序、空等级隐藏、平台页和消息样式筛选；
+- `rules.test.ts`：VRChat 互动与 Webhook 规则弹窗的校验、样式搜索、规则复制与提示条层级；
+- `vts-panel.test.ts`：VTS 连接区布局、规则校验、自定义参数的添加、删除与本地撤销；
+- `vts-refresh.test.ts`：VTS 打开规则编辑器时的刷新、手动刷新与编辑器刷新并存、验证期间保留未保存草稿；
+- `overlay.test.ts`：透明弹幕层、同源资源与 WebSocket、CSS 覆写、醒目区、链接参数、清空队列；
+- `web-consumer.test.ts`：网页弹幕链接参数胶囊与自定义 CSS 校验；
+- `settings.test.ts`：设置分栏与界面语言即时切换；
+- `dglab.test.ts`：郊狼控制状态栏的已触发与已跳过计数（使用模拟状态）。
+
+这些测试还会检查：
+
 - 配置页不出现演示数据、模拟接收器或架构术语；
 - 后端演示事件能进入弹幕层，透明背景、CSS 覆写、醒目区和滚动区域正常；弹幕层的同源请求与连接都在 `/overlay/` 下；
 - 浏览器控制台没有错误；
 - 退出时清理临时目录。
 
-`--headed` 显示浏览器，`--keep` 保留临时目录。
+环境变量 `E2E_HEADED=1` 显示浏览器，`E2E_KEEP=1` 保留临时目录，`E2E_SCREENSHOTS=1` 把截图写入 `.tmp-e2e/screenshots/`。
 
 ### 图标
 
@@ -184,12 +195,12 @@ node scripts/make-icon.mjs
 `.github/workflows/checks.yml` 是可复用的检查门禁：
 
 - Ubuntu，Go 版本取自 `go.mod`，Node.js `26.14.0`，pnpm `12.8.1`；
-- `pnpm install --frozen-lockfile`、`pnpm check`、`pnpm build`；
+- `pnpm install --frozen-lockfile`、`pnpm check`、`pnpm test`、`pnpm build`；
 - `go vet ./...`、`go test -covermode=atomic -coverprofile=coverage.out ./...`；
 - 安装 `gcc` 与 `libc6-dev` 后运行 `go test -race -count=1 ./...`；常规测试失败时仍会执行竞态检查；
 - 把 `coverage.out` 以 `golang` 格式上传到 Coveralls。
 
-覆盖率用 `coverallsapp/github-action` 上传，仓库在 coveralls.io 首次收到报告时自动创建；鉴权用 `github.token`（workflow 自动注入，可复用时也是调用方的 token），不需要额外 secret。这份报告只用于趋势，`fail-on-error: false`，Coveralls 不可用时门禁仍只看测试结果。标签推送跳过上传：同一次提交在进入 `main` 时已经报过，否则会多出一个以标签命名的分支。
+覆盖率用 `coverallsapp/github-action` 上传，仓库在 coveralls.io 首次收到报告时自动创建；鉴权用 `github.token`（workflow 自动注入，可复用时也是调用方的 token），不需要额外 secret。这份报告只用于趋势，`fail-on-error: false`，Coveralls 不可用时门禁仍只看测试结果。前端单元测试不收集也不上传覆盖率，Coveralls 只接收 Go 的 `coverage.out`。标签推送跳过上传：同一次提交在进入 `main` 时已经报过，否则会多出一个以标签命名的分支。
 
 `build.yml` 在推送到 `main` 或手动运行时执行 `checks`，再为六个目标各构建一个压缩包并上传 artifact。两个工作流都使用 `fetch-depth: 0`，否则标签信息缺失，正式版会被误判为 nightly。
 
@@ -216,6 +227,7 @@ draft 的作者是仓库自己的 GitHub App `kre3-helper`（Client ID `Iv23likt
 ```powershell
 go test ./...
 go vet ./...
+pnpm --dir web test
 pnpm --dir web check
 pnpm --dir web build
 ```

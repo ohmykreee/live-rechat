@@ -36,6 +36,9 @@
 | `web/src/lib/components/BannerStack.svelte` | 页面级横幅容器：按错误、警告排序，统一图标、正文和下载链接 |
 | `web/src/lib/components/LanguageSelect.svelte` | 语言单选胶囊，固定显示各语言自己的名称；每行 4 个，语言变多时换行 |
 | `web/src/lib/components/TabsScroller.svelte` | 标签条的横向滚动容器：固定外壳加内层滚动、压在留白上的细滚动条 |
+| `web/src/**/*.test.ts` | Vitest 单元测试，与源码同目录 |
+| `web/tests/e2e/` | Vitest 驱动 Playwright 的端到端测试，按界面主题分文件 |
+| `web/vitest.config.ts`、`web/vitest.e2e.config.ts` | 单元测试与端到端测试的 Vitest 配置 |
 
 `web/dist` 是 Vite 构建产物，只提交 `.gitkeep` 作为 `go:embed` 占位；Vite 构建结束时会自动补回。发布前必须构建前端，否则二进制没有可用界面。
 
@@ -146,12 +149,18 @@ VTS 互动页负责单实例验证与连接。实例地址和 API 端口采用�
 
 样式覆写保存在 `consumers.web.css_override`。为空时关闭；有内容时把后端清洗后的文本写入 `<style id="lr-css-override">`，追加到 `document.head` 末尾。弹幕层内置样式在 `web/src/overlay/overlay.css`，是全局、未分层的普通 CSS；元素类名固定为 `lr-` 前缀，Svelte 不会改写。修改类名或元素结构时同步 [`overlay-css.md`](overlay-css.md)。
 
-## 浏览器自动化测试
+## 测试
 
-项目安装了 Playwright（`web/package.json`）。先安装 Chromium 并完成一次构建（Windows 用 `.\scripts\build.ps1`，Linux / macOS 用 `bash scripts/build.sh`），然后运行：
+前端单元测试使用 Vitest，在 Node 环境运行，覆盖校验、排序、脉冲解析、文案字典等纯前端模块：
 
 ```bash
-node scripts/e2e.mjs
+pnpm --dir web test
 ```
 
-脚本会自己启动一个使用临时配置和端口的 `dist/live-rechat`，验证一级标签、可读的下拉选项、配置页不包含演示 / 模拟入口、后端调试事件、透明弹幕层与浏览器控制台错误；退出时清理临时数据。`--headed` 显示浏览器，`--keep` 保留临时目录。完整测试说明见 [`build-test.md`](build-test.md#端到端测试)。
+端到端测试同样由 Vitest 运行，浏览器由 Playwright 驱动。先安装 Chromium 并完成一次构建（Windows 用 `.\scripts\build.ps1`，Linux / macOS 用 `bash scripts/build.sh`），然后运行：
+
+```bash
+pnpm --dir web test:e2e
+```
+
+`web/tests/e2e/` 按主题分文件（总览、规则、VTS、郊狼状态栏、网页弹幕、弹幕层、设置），共用的 `harness.ts` 启动使用临时配置和端口的 `dist/live-rechat`，并检查浏览器控制台错误；退出时清理临时数据。`E2E_HEADED=1` 显示浏览器，`E2E_KEEP=1` 保留临时目录，`E2E_SCREENSHOTS=1` 保存截图。完整测试说明见 [`build-test.md`](build-test.md#端到端测试)。

@@ -60,7 +60,7 @@ main.go ── internal/app ── internal/server ── web/dist（go:embed）
 ```text
 main.go                       CLI 入口：参数、配置定位、启动、浏览器打开
 Dockerfile                    多阶段构建：前端 + Go 交叉编译 → distroless 镜像
-scripts/                      构建、图标生成、开发用 OSC 接收器、Playwright 端到端测试
+scripts/                      构建、图标生成、开发用 OSC 接收器、版本号维护
 internal/app/                 装配、配置应用、登录、诊断
 internal/browser/             浏览器启动与登录信息读取
 internal/firewall/            Windows 临时防火墙规则（WFP 动态会话）
@@ -85,7 +85,7 @@ internal/server/              HTTP API、静态页面、内嵌界面
 internal/logging/             日志级别、控制台 / 文件输出
 internal/matcher/             多处规则共用的匹配语义
 internal/version/             版本元数据
-web/                          Svelte 5 前端源码；web/dist 为 Vite 构建产物
+web/                          Svelte 5 前端源码、Vitest 单元测试与 Playwright 端到端测试；web/dist 为 Vite 构建产物
 assets/                       应用图标源文件、PNG/ICO、VTS 插件图标与 Windows 资源
 .github/workflows/            checks、build 与 release 流程
 docs/dev/                     按领域拆分的开发文档
@@ -102,6 +102,7 @@ Go module 为 `github.com/ohmykreee/live-rechat`。程序为纯 Go，SQLite 使�
 go test ./...
 go vet ./...
 pnpm --dir web check
+pnpm --dir web test
 pnpm --dir web build
 
 # 完整构建（前端 + Windows 可执行文件；会重置 dist/config.toml 与 dist/data）
@@ -110,9 +111,9 @@ pnpm --dir web build
 # Linux / macOS 本地构建
 bash scripts/build.sh
 
-# 浏览器测试（首次先安装 Chromium；先完成构建）
+# 端到端测试（首次先安装 Chromium；先完成构建）
 pnpm --dir web exec playwright install chromium
-node scripts/e2e.mjs
+pnpm --dir web test:e2e
 
 # 交叉构建并打包一个发布目标（Windows zip，其余平台 tar.gz）
 bash scripts/build-ci.sh linux amd64
@@ -133,6 +134,7 @@ node scripts/osc-mock.mjs --listen 127.0.0.1:9000
 - [ ] `go test ./...` 通过；受影响协议有固定样例测试。
 - [ ] `go vet ./...` 通过。
 - [ ] `pnpm --dir web check` 无错误。
+- [ ] `pnpm --dir web test` 通过。
 - [ ] `pnpm --dir web build` 成功；Go 构建会嵌入最新前端。
 - [ ] 所有新增用户文字在 i18n 字典中，无组件内中文字符串。
 - [ ] 界面新图标来自 Lucide；平台标识来自 simple-icons；应用图标来自 `assets/icon.svg`。

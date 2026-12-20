@@ -5,8 +5,8 @@ const avatarProxy = '/overlay/avatar';
 export function avatarSource(src?: string): string {
   const value = src?.trim() ?? '';
   if (!value) return '';
-  if (value.startsWith('data:') || value.startsWith('/')) return value;
   if (value.startsWith('//')) return avatarProxyURL(`https:${value}`);
+  if (value.startsWith('data:') || value.startsWith('/')) return value;
   if (/^https:\/\//i.test(value)) return avatarProxyURL(value);
   return value;
 }

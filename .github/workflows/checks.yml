@@ -57,6 +57,12 @@ jobs:
         working-directory: web
         run: pnpm check
 
+      # Frontend tests run without coverage; only the Go coverage profile is
+      # uploaded below.
+      - name: Test the frontend
+        working-directory: web
+        run: pnpm test
+
       # The Go build embeds web/dist; building it before go test keeps the
       # gate identical to what a release build sees.
       - name: Build the frontend

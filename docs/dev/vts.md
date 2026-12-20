@@ -42,6 +42,7 @@
 ## 状态与接口
 
 - `GET /api/state` 的 `vts` 和 `GET /api/diagnostics` 的 `vts_consumer` 返回同一份状态：功能开关、是否已验证、是否已连接、连接状态（`disabled`、`unverified`、`connecting`、`connected`、`retrying`）、目标地址、规则数、可用热键和参数、模型信息、VTS 版本、计数、更新时间和最近错误。
+- 页面状态栏始终显示 `sent`、`missed`、`dropped`、`queued` 和 `failed` 计数，没有发生时显示 0；`missed`、`dropped`、`failed` 大于 0 时用警示色显示。
 - `POST /api/consumers/vts/connect`：未验证时等待用户批准并保存令牌，已有时立即重连；返回 `{ok, verified, config}`。等待审批最长 120 秒；用户拒绝、超时或 VTS 返回错误会返回可直接展示的原因。
 - `POST /api/consumers/vts/forget`：清除验证并断开，返回 `{ok, config}`。
 - `POST /api/consumers/vts/refresh`：读取当前热键和输入参数，未连接时返回错误。

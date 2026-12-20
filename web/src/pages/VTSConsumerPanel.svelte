@@ -621,7 +621,7 @@
       >
         {vtsConnectionLabel}
       </Badge>
-      <span class="font-mono">{vtsTarget}</span>
+      <span>{vtsTarget}</span>
       {#if vtsStatus?.vtube_studio_version}
         <span>·</span>
         <span>VTube Studio {vtsStatus.vtube_studio_version}</span>
@@ -632,22 +632,20 @@
       {/if}
       <span>·</span>
       <span>{t('consumers.vts.sentStatus', { count: vtsStatus?.sent ?? 0 })}</span>
-      {#if (vtsStatus?.missed ?? 0) > 0}
-        <span>·</span>
-        <span>{t('consumers.vts.missedStatus', { count: vtsStatus?.missed ?? 0 })}</span>
-      {/if}
-      {#if (vtsStatus?.dropped ?? 0) > 0}
-        <span>·</span>
-        <span>{t('consumers.vts.droppedStatus', { count: vtsStatus?.dropped ?? 0 })}</span>
-      {/if}
-      {#if (vtsStatus?.queued ?? 0) > 0}
-        <span>·</span>
-        <span>{t('consumers.vts.queuedStatus', { count: vtsStatus?.queued ?? 0 })}</span>
-      {/if}
-      {#if (vtsStatus?.failed ?? 0) > 0}
-        <span>·</span>
-        <span>{t('consumers.vts.failedStatus', { count: vtsStatus?.failed ?? 0 })}</span>
-      {/if}
+      <span>·</span>
+      <span class={cn((vtsStatus?.missed ?? 0) > 0 && 'text-destructive')}>
+        {t('consumers.vts.missedStatus', { count: vtsStatus?.missed ?? 0 })}
+      </span>
+      <span>·</span>
+      <span class={cn((vtsStatus?.dropped ?? 0) > 0 && 'text-destructive')}>
+        {t('consumers.vts.droppedStatus', { count: vtsStatus?.dropped ?? 0 })}
+      </span>
+      <span>·</span>
+      <span>{t('consumers.vts.queuedStatus', { count: vtsStatus?.queued ?? 0 })}</span>
+      <span>·</span>
+      <span class={cn((vtsStatus?.failed ?? 0) > 0 && 'text-destructive')}>
+        {t('consumers.vts.failedStatus', { count: vtsStatus?.failed ?? 0 })}
+      </span>
     </div>
 
     <BannerStack items={vtsErrorBanners} class="mb-0" />
