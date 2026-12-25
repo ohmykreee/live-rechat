@@ -12,13 +12,28 @@ export type SponsorTiers = {
   platinum: Sponsor[];
   gold: Sponsor[];
 };
+export type SponsorLinks = {
+  afdian: string;
+  patreon: string;
+};
+type SponsorData = {
+  tiers: SponsorTiers;
+  links: SponsorLinks;
+};
 
 export const sponsorState = $state({
   sponsors: null as SponsorTiers | null,
+  links: null as SponsorLinks | null,
   loading: false,
   failed: false,
   attempted: false,
 });
+
+function normalizeSponsorURL(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const trimmed = value.trim();
+  return /^https?:\/\//i.test(trimmed) ? trimmed : "";
+}
 
 function normalizeSponsors(value: unknown): Sponsor[] {
   if (!Array.isArray(value)) return [];
@@ -39,13 +54,69 @@ function normalizeSponsors(value: unknown): Sponsor[] {
   return out;
 }
 
-function normalizeSponsorURL(value: unknown): string {
-  if (typeof value !== "string") return "";
-  const trimmed = value.trim();
-  return /^https?:\/\//i.test(trimmed) ? trimmed : "";
+function normalizeSponsorLinks(value: unknown): SponsorLinks {
+  const record =
+    value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  return {
+    afdian: normalizeSponsorURL(record.afdian),
+    patreon: normalizeSponsorURL(record.patreon),
+  };
 }
 
-async function fetchSponsorTiers(url: string): Promise<SponsorTiers | null> {
+function parseSponsorData(payload: unknown): SponsorData | null {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload))
+    return null;
+  const record = payload as Record<string, unknown>;
+  return {
+    tiers: {
+      diamond: normalizeSponsors(record.diamond),
+      platinum: normalizeSponsors(record.platinum),
+      gold: normalizeSponsors(record.gold),
+    },
+    links: normalizeSponsorLinks(record.links),
+  };
+}
+
+function mergeSponsorData(
+  primary: SponsorData | null,
+  fallback: SponsorData | null,
+): SponsorData {
+  const sortByName = (list: Sponsor[]) =>
+    sortByInitial(list, (sponsor) => sponsor.name);
+  const mergeTier = (first: Sponsor[], second: Sponsor[]): Sponsor[] => {
+    const seen = new Set<string>();
+    const merged: Sponsor[] = [];
+    for (const sponsor of [...first, ...second]) {
+      if (seen.has(sponsor.name)) continue;
+      seen.add(sponsor.name);
+      merged.push(sponsor);
+    }
+    return sortByName(merged);
+  };
+  const mergeLink = (key: keyof SponsorLinks): string =>
+    primary?.links[key] || fallback?.links[key] || "";
+  return {
+    tiers: {
+      diamond: mergeTier(
+        primary?.tiers.diamond ?? [],
+        fallback?.tiers.diamond ?? [],
+      ),
+      platinum: mergeTier(
+        primary?.tiers.platinum ?? [],
+        fallback?.tiers.platinum ?? [],
+      ),
+      gold: mergeTier(primary?.tiers.gold ?? [], fallback?.tiers.gold ?? []),
+    },
+    links: {
+      afdian: mergeLink("afdian"),
+      patreon: mergeLink("patreon"),
+    },
+  };
+}
+
+async function fetchSponsorData(url: string): Promise<SponsorData | null> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 8000);
   try {
@@ -56,42 +127,12 @@ async function fetchSponsorTiers(url: string): Promise<SponsorTiers | null> {
     });
     if (!response.ok) return null;
     const payload: unknown = await response.json();
-    if (!payload || typeof payload !== "object" || Array.isArray(payload))
-      return null;
-    const record = payload as Record<string, unknown>;
-    return {
-      diamond: normalizeSponsors(record.diamond),
-      platinum: normalizeSponsors(record.platinum),
-      gold: normalizeSponsors(record.gold),
-    };
+    return parseSponsorData(payload);
   } catch {
     return null;
   } finally {
     window.clearTimeout(timer);
   }
-}
-
-function mergeSponsorTiers(
-  primary: SponsorTiers | null,
-  fallback: SponsorTiers | null,
-): SponsorTiers {
-  const sortByName = (list: Sponsor[]) =>
-    sortByInitial(list, (sponsor) => sponsor.name);
-  const mergeTier = (first: Sponsor[], second: Sponsor[]): Sponsor[] => {
-    const seen = new Set<string>();
-    const merged: Sponsor[] = [];
-    for (const sponsor of [...(first ?? []), ...(second ?? [])]) {
-      if (seen.has(sponsor.name)) continue;
-      seen.add(sponsor.name);
-      merged.push(sponsor);
-    }
-    return sortByName(merged);
-  };
-  return {
-    diamond: mergeTier(primary?.diamond ?? [], fallback?.diamond ?? []),
-    platinum: mergeTier(primary?.platinum ?? [], fallback?.platinum ?? []),
-    gold: mergeTier(primary?.gold ?? [], fallback?.gold ?? []),
-  };
 }
 
 let pending: Promise<void> | null = null;
@@ -107,8 +148,8 @@ export function loadSponsors(): Promise<void> {
   sponsorState.loading = true;
   sponsorState.failed = false;
   pending = (async () => {
-    let primary: SponsorTiers | null = null;
-    let fallback: SponsorTiers | null = null;
+    let primary: SponsorData | null = null;
+    let fallback: SponsorData | null = null;
     let primarySettled = false;
     let fallbackSettled = false;
 
@@ -116,25 +157,28 @@ export function loadSponsors(): Promise<void> {
       if (!primary && !fallback) {
         if (primarySettled && fallbackSettled) {
           sponsorState.sponsors = null;
+          sponsorState.links = null;
           sponsorState.failed = true;
           sponsorState.loading = false;
         }
         return;
       }
-      sponsorState.sponsors = mergeSponsorTiers(primary, fallback);
+      const merged = mergeSponsorData(primary, fallback);
+      sponsorState.sponsors = merged.tiers;
+      sponsorState.links = merged.links;
       sponsorState.failed = false;
       sponsorState.loading = false;
     };
 
     try {
-      const primaryRequest = fetchSponsorTiers(sponsorSources[0]).then(
+      const primaryRequest = fetchSponsorData(sponsorSources[0]).then(
         (result) => {
           primary = result;
           primarySettled = true;
           if (result || fallbackSettled) apply();
         },
       );
-      const fallbackRequest = fetchSponsorTiers(sponsorSources[1]).then(
+      const fallbackRequest = fetchSponsorData(sponsorSources[1]).then(
         (result) => {
           fallback = result;
           fallbackSettled = true;

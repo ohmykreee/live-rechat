@@ -138,60 +138,75 @@ export async function waitUntil(
   fail(message);
 }
 
-async function mockSponsorSources(context: BrowserContext): Promise<void> {
-  await context.route(
-    "https://sponsor.kre3.net/list/rechat/index.json",
-    (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          diamond: [
-            {
-              name: "Kre3 Sponsor",
-              avatar: "",
-              description: "",
-              url: "https://example.com/kre3",
-            },
-            {
-              name: "E2E Sponsor",
-              avatar: "",
-              description: "Kre3 fixture",
-              url: "https://example.com/sponsor",
-            },
-          ],
-          platinum: [],
-          gold: [],
-        }),
-      }),
-  );
-  await context.route(
+export const sponsorSourceURLs = {
+  kre3: "https://sponsor.kre3.net/list/rechat/index.json",
+  github:
     "https://raw.githubusercontent.com/ohmykreee/live-rechat/main/docs/sponsor/sponsor.json",
-    (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          diamond: [
-            {
-              name: "Zed Studio",
-              avatar: "",
-              description: "",
-              url: "https://example.com/zed",
-            },
-            {
-              name: "E2E Sponsor",
-              avatar: "",
-              description: "Sponsor fixture",
-              url: "https://example.com/sponsor",
-            },
-            { name: "张三工作室", avatar: "", description: "", url: "" },
-            { name: "あい", avatar: "", description: "", url: "" },
-          ],
-          platinum: [],
-          gold: [],
-        }),
-      }),
+};
+
+export const sponsorFixtures = {
+  kre3: {
+    links: {
+      afdian: "https://afdian.com/a/kre3-e2e",
+      patreon: "https://www.patreon.com/kre3-e2e",
+    },
+    diamond: [
+      {
+        name: "Kre3 Sponsor",
+        avatar: "",
+        description: "",
+        url: "https://example.com/kre3",
+      },
+      {
+        name: "E2E Sponsor",
+        avatar: "",
+        description: "Kre3 fixture",
+        url: "https://example.com/sponsor",
+      },
+    ],
+    platinum: [],
+    gold: [],
+  },
+  github: {
+    links: {
+      afdian: "https://afdian.com/a/github-e2e",
+      patreon: "https://www.patreon.com/github-e2e",
+    },
+    diamond: [
+      {
+        name: "Zed Studio",
+        avatar: "",
+        description: "",
+        url: "https://example.com/zed",
+      },
+      {
+        name: "E2E Sponsor",
+        avatar: "",
+        description: "Sponsor fixture",
+        url: "https://example.com/sponsor",
+      },
+      { name: "张三工作室", avatar: "", description: "", url: "" },
+      { name: "あい", avatar: "", description: "", url: "" },
+    ],
+    platinum: [],
+    gold: [],
+  },
+};
+
+async function mockSponsorSources(context: BrowserContext): Promise<void> {
+  await context.route(sponsorSourceURLs.kre3, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(sponsorFixtures.kre3),
+    }),
+  );
+  await context.route(sponsorSourceURLs.github, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(sponsorFixtures.github),
+    }),
   );
 }
 

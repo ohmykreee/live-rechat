@@ -19,6 +19,7 @@
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import Webhook from "@lucide/svelte/icons/webhook";
   import Zap from "@lucide/svelte/icons/zap";
+  import { siAfdian, siPatreon } from "simple-icons";
   import { api } from "$lib/api";
   import { consumerWarning } from "$lib/consumer-status";
   import { t } from "$lib/i18n";
@@ -37,6 +38,7 @@
   import { KINDS, PLATFORMS } from "$lib/types";
   import { initials, shortTime } from "$lib/utils";
   import PlatformIcon from "$lib/components/platform-icon.svelte";
+  import SupportHeart from "$lib/components/support-heart.svelte";
   import { Badge } from "$lib/components/ui/badge";
   import { Button } from "$lib/components/ui/button";
   import {
@@ -73,6 +75,20 @@
       label: "overview.tierGold",
       icon: Medal,
       hoverBorder: "hover:border-amber-400 hover:ring-amber-400/30",
+    },
+  ] as const;
+  const SUPPORT_PLATFORMS = [
+    {
+      key: "afdian",
+      label: "overview.supportAfdian",
+      icon: siAfdian,
+      color: `#${siAfdian.hex}`,
+    },
+    {
+      key: "patreon",
+      label: "overview.supportPatreon",
+      icon: siPatreon,
+      color: `#${siPatreon.hex}`,
     },
   ] as const;
   const KIND_ICONS: Record<Kind, typeof MessageSquare> = {
@@ -125,6 +141,9 @@
           sponsorState.sponsors.platinum.length +
           sponsorState.sponsors.gold.length
       : 0,
+  );
+  const supportPlatforms = $derived(
+    SUPPORT_PLATFORMS.filter((platform) => sponsorState.links?.[platform.key]),
   );
 
   function methodLabel(source: SourceStatus): string {
@@ -447,4 +466,39 @@
       {/if}
     </CardContent>
   </Card>
+
+  {#if supportPlatforms.length > 0}
+    <Card size="sm">
+      <CardContent
+        class="flex-row flex-wrap items-center justify-between gap-x-4 gap-y-3"
+      >
+        <p class="flex min-w-0 items-center gap-2 text-sm font-medium">
+          <SupportHeart />
+          <span class="relative z-10">{t("overview.supportMessage")}</span>
+        </p>
+        <div class="flex flex-wrap items-center gap-2">
+          {#each supportPlatforms as platform (platform.key)}
+            <Button
+              href={sponsorState.links?.[platform.key]}
+              target="_blank"
+              rel="noreferrer"
+              size="sm"
+              class="text-white hover:brightness-110"
+              style="background-color: {platform.color}"
+            >
+              <svg
+                class="size-4"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path d={platform.icon.path} />
+              </svg>
+              {t(platform.label)}
+            </Button>
+          {/each}
+        </div>
+      </CardContent>
+    </Card>
+  {/if}
 </div>

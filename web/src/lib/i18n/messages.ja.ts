@@ -126,6 +126,9 @@ export const messages = {
   "overview.tierPlatinum": "プラチナスポンサー",
   "overview.tierGold": "ゴールドスポンサー",
   "overview.tierCount": "{count} 名",
+  "overview.supportMessage": "開発者を支援して、一緒に歩んでいきましょう。",
+  "overview.supportAfdian": "Afdian",
+  "overview.supportPatreon": "Patreon",
 
   "input.title": "配信プラットフォーム",
   "input.description":

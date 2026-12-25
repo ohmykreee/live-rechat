@@ -120,6 +120,9 @@ export const messages = {
   "overview.tierPlatinum": "鉑金贊助",
   "overview.tierGold": "黃金贊助",
   "overview.tierCount": "{count} 位",
+  "overview.supportMessage": "支持開發者，一起走得更遠。",
+  "overview.supportAfdian": "愛發電",
+  "overview.supportPatreon": "Patreon",
 
   "input.title": "直播平台",
   "input.description":

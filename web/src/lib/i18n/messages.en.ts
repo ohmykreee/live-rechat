@@ -126,6 +126,9 @@ export const messages = {
   "overview.tierPlatinum": "Platinum sponsor",
   "overview.tierGold": "Gold sponsor",
   "overview.tierCount": "{count} sponsors",
+  "overview.supportMessage": "Support the developer and go further together.",
+  "overview.supportAfdian": "Afdian",
+  "overview.supportPatreon": "Patreon",
 
   "input.title": "Platforms",
   "input.description":

@@ -19,7 +19,7 @@
 | `web/overlay.html` | 弹幕层入口 |
 | `web/src/overlay/main.ts` | 弹幕层挂载与样式入口 |
 | `web/src/App.svelte` | 单页外壳、一级标签、保存与状态轮询、登录入口、提示条与撤销 |
-| `web/src/pages/OverviewTab.svelte` | 总览：平台连接、样式数量、消费者开关与赞助名单 |
+| `web/src/pages/OverviewTab.svelte` | 总览：平台连接、样式数量、消费者开关、赞助名单与支持链接 |
 | `web/src/pages/InputTab.svelte` | 直播平台分栏容器，挂载五个平台面板 |
 | `web/src/pages/{Bilibili,Kuaishou,AcFun,Youtube,Twitch}Panel.svelte` | 各直播平台的连接方式、直播间、密钥与登录设置 |
 | `web/src/pages/MiddlewareTab.svelte` | 消息样式列表与消息处理设置 |
@@ -35,15 +35,18 @@
 | `web/src/overlay/avatar.ts` | 头像地址改写：外部 HTTPS 地址走 `/overlay/avatar` 同源代理 |
 | `web/src/overlay/overlay.css` | 弹幕层全局样式与稳定类名 |
 | `web/src/lib/i18n/` | 四种语言的文案字典、`t()` 与当前语言状态 |
-| `web/src/lib/project.ts` | 项目地址、许可证地址与赞助名单地址 |
+| `web/src/lib/project.ts` | 项目地址、许可证地址与赞助数据来源地址 |
 | `web/src/lib/types.ts` | 配置与 API 类型 |
 | `web/src/lib/match-rule.ts` | 五处规则共用的匹配字段校验 |
 | `web/src/lib/rule-summary.ts` | 规则列表摘要的平台、类型、金额与样式名称显示，以及稳定前缀 ID 生成 |
 | `web/src/lib/name-sort.ts` | 赞助名单等名称的首字母排序（拉丁字母、拼音、假名混排） |
+| `web/src/lib/sponsor-list.svelte.ts` | 并发读取赞助来源，解析、合并赞助名单与支持链接并维护总览状态 |
 | `web/src/lib/osc-parameters.ts` | VRChat 参数名搜索：UTF-8 与 `\uXXXX` 转义互转、模糊匹配排序与展示上限 |
 | `web/src/lib/components/BannerStack.svelte` | 页面级横幅容器：按错误、警告排序，统一图标、正文和下载链接 |
 | `web/src/lib/components/LanguageSelect.svelte` | 语言单选胶囊，固定显示各语言自己的名称；每行 4 个，语言变多时换行 |
 | `web/src/lib/components/TabsScroller.svelte` | 标签条的横向滚动容器：固定外壳加内层滚动、压在留白上的细滚动条 |
+| `web/src/lib/components/support-heart.svelte` | 支持卡片的爱心图标，悬停时触发彩带爆开 |
+| `web/src/lib/components/support-heart-burst.svelte` | 支持卡片的彩带粒子：Svelte Tween 驱动，带重力与空气阻力，固定定位裁剪层不改变页面布局，遵循减少动态效果设置 |
 | `web/src/**/*.test.ts` | Vitest 单元测试，与源码同目录 |
 | `web/tests/e2e/` | Vitest 驱动 Playwright 的端到端测试，按界面主题分文件 |
 | `web/vitest.config.ts`、`web/vitest.e2e.config.ts` | 单元测试与端到端测试的 Vitest 配置 |
@@ -60,13 +63,13 @@
 
 五个一级标签面向用户，不暴露架构术语：
 
-1. **总览**：系统总览与赞助名单。系统总览用一行三栏展示平台连接（名称、连接方式、状态，以及最近消息、错误和警告）、六种消息类型各自的样式数量、网页弹幕 / VRChat 互动 / VTS 互动 / 郊狼控制 / Webhook 推送的开关。平台连接信息只在这里展示，直播平台页不再重复。平台状态和消费者开关使用同一种文字状态胶囊，不带图标；消费者已开启但存在无法连接、事件丢弃或发送失败时，使用和平台连接失败相同的红色样式并显示“存在异常”。
+1. **总览**：系统总览、赞助名单与支持链接。系统总览用一行三栏展示平台连接（名称、连接方式、状态，以及最近消息、错误和警告）、六种消息类型各自的样式数量、网页弹幕 / VRChat 互动 / VTS 互动 / 郊狼控制 / Webhook 推送的开关。平台连接信息只在这里展示，直播平台页不再重复。平台状态和消费者开关使用同一种文字状态胶囊，不带图标；消费者已开启但存在无法连接、事件丢弃或发送失败时，使用和平台连接失败相同的红色样式并显示“存在异常”。
 2. **直播平台**：哔哩哔哩 / 快手 / AcFun / YouTube / Twitch。每个平台独占一个标签内容，平台名后的圆点显示当前连接状态。
 3. **消息样式**：样式列表与“消息处理”设置。设置区分为排序等待与保留条数、以及“清空所有消息队列”两段；后者右侧的“清空”按钮调用 `POST /api/queue/clear`，立即清空中间层队列、磁盘副本、弹幕层历史、Webhook 待发送消息、VTS 待发送动作、郊狼待发送操作、在线名单和平台在线数，不需要确认，保留条数、之后收到的消息和已经安排的定时恢复不受影响。列表每页 20 条，使用列表下方的分页控件翻页。每行带复选框；列表上方搜索和筛选控件下方的“全选”按当前搜索、平台和类型选择全部结果，不受分页限制，选中后同一行显示批量修改名称、修改颜色和删除。批量修改只改名称或颜色，保留消息模板；批量删除需要确认。两者分别调用 `PATCH /api/mappings` 和 `DELETE /api/mappings`，整批成功或失败；成功后清空选择并刷新当前页，失败时保留选择供重试。
 4. **显示与互动**：网页弹幕 / VRChat 互动 / VTS 互动 / 郊狼控制 / Webhook 推送。每个消费层独占一个标签内容，标签名后的圆点显示开关状态；已开启但存在无法连接、事件丢弃或发送失败时显示为红色。
 5. **设置**：运行设置 / 连接设置 / 浏览器自动化 / 系统诊断。系统诊断标签内先显示运行状态（含已缓存头像条数），再显示文件位置；进入该标签时自动刷新一次诊断信息和版本检查结果。
 
-总览的六类样式数量取自 `/api/mappings/stats` 的 `kinds`（不含 demo），消息类型使用固定顺序并各带一个图标。总览每次打开时重新读取样式数量。赞助名单由浏览器并发向 `https://sponsor.kre3.net/list/rechat/index.json` 和 `https://raw.githubusercontent.com/ohmykreee/live-rechat/main/docs/sponsor/sponsor.json` 两个来源读取（两者的文件格式相同），任一来源失败时静默跳过；kre3.net 来源先返回时立即展示，GitHub 来源返回后再按等级合并并更新，两份名单在等级内按 `name` 去重，重复条目使用 kre3.net 来源；GitHub 先返回时等待 kre3.net 来源后再一并展示。名单只在页面加载后首次切到总览时读取一次，结果缓存在前端内存中；之后切换标签页或从后台切回前台都不会重新读取，只有刷新页面或点击失败状态的重试按钮才会再次发起请求。按 diamond、platinum、gold 三组从上到下显示，组内按名称首字母排序：拉丁字母取首字母，汉字用 `pinyin-pro` 按拼音归组（姓氏优先），日文假名用 `wanakana` 转罗马字，数字、符号和不支持的文种排在 Z 之后；日文汉字没有读音数据，按中文拼音归组。空组不显示，两个来源都读取失败时才显示重试提示，三组都为空显示空状态。头像请求和图片加载都不携带 Referer，加载失败时显示名称缩写。有 `url` 的赞助者卡片在新标签页打开，卡片悬停时轻微上浮并显示外链图标。文件格式见 [`docs/sponsor/README.md`](../sponsor/README.md)。
+总览的六类样式数量取自 `/api/mappings/stats` 的 `kinds`（不含 demo），消息类型使用固定顺序并各带一个图标。总览每次打开时重新读取样式数量。赞助名单与支持链接由浏览器并发向 `https://sponsor.kre3.net/list/rechat/index.json` 和 `https://raw.githubusercontent.com/ohmykreee/live-rechat/main/docs/sponsor/sponsor.json` 两个来源读取（两者的文件格式相同），任一来源失败时静默跳过；kre3.net 来源先返回时立即展示，GitHub 来源返回后再按等级合并并更新，两份名单在等级内按 `name` 去重，重复条目使用 kre3.net 来源；GitHub 先返回时等待 kre3.net 来源后再一并展示。支持链接读取 `links.afdian` 和 `links.patreon`，合并时每个平台使用 kre3.net 的非空值，否则使用 GitHub 来源的值；值为空或不是 `http://` / `https://` 地址时不显示对应按钮，两个平台都没有可用链接时不显示支持卡片。支持卡片位于“赞助与推广”卡片下方，左侧是粉色爱心图标和“支持开发者，一起走得更远。”，右侧按钮使用 `simple-icons` 的平台标识和平台主题色，在新标签页打开对应链接。悬停爱心时图标轻微跳动并由 Svelte Tween 从中心炸开彩带，彩带粒子带初始速度、重力、空气阻力和旋转，飞出爱心和卡片范围后轻盈回落；粒子画在固定定位并裁剪到视口的独立层中，只更新 `transform` 和 `opacity`，不改变页面尺寸或滚动区域。彩带不依赖悬停状态，鼠标移开后仍会完成整段动画。系统开启减少动态效果时不播放动画。赞助数据只在页面加载后首次切到总览时读取一次，结果缓存在前端内存中；之后切换标签页或从后台切回前台都不会重新读取，只有刷新页面或点击失败状态的重试按钮才会再次发起请求。按 diamond、platinum、gold 三组从上到下显示，组内按名称首字母排序：拉丁字母取首字母，汉字用 `pinyin-pro` 按拼音归组（姓氏优先），日文假名用 `wanakana` 转罗马字，数字、符号和不支持的文种排在 Z 之后；日文汉字没有读音数据，按中文拼音归组。空组不显示，两个来源都读取失败时才显示重试提示，三组都为空显示空状态。头像请求和图片加载都不携带 Referer，加载失败时显示名称缩写。有 `url` 的赞助者卡片在新标签页打开，卡片悬停时轻微上浮并显示外链图标。文件格式见 [`docs/sponsor/README.md`](../sponsor/README.md)。
 
 页面顶栏包含应用名称、当前在线平台数、“打开弹幕层”、“保存”和未保存标记。配置从 `/api/config` 和 `/api/state` 读取，每 2.5 秒刷新一次状态；`dirty` 通过比较 JSON 快照得出；存在未保存修改时，刷新或关闭页面会触发浏览器自带的离开确认。保存发送整份配置，成功后重新同步并显示需要重启的字段。
 
