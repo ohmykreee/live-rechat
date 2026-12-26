@@ -83,8 +83,15 @@
     Math.max(10, Math.round(config.browser.login_timeout_ms / 1000)),
   );
 
+  const overrides = $derived(
+    runtime?.overrides ?? liveState?.server.overrides ?? [],
+  );
   const externalCert = $derived(
-    Boolean(config.server.tls_cert_file || config.server.tls_key_file),
+    overrides.some(
+      (item) =>
+        item.startsWith("server.tls_cert_file") ||
+        item.startsWith("server.tls_key_file"),
+    ),
   );
   const httpsIncomplete = $derived(
     config.server.https &&
@@ -98,9 +105,6 @@
     database: runtime?.database_path ?? liveState?.server.database_path ?? "—",
     executable: runtime?.executable_path ?? "—",
   });
-  const overrides = $derived(
-    runtime?.overrides ?? liveState?.server.overrides ?? [],
-  );
   const firewallFixAvailable = $derived(
     liveState?.server.firewall_fix ?? false,
   );
@@ -582,13 +586,9 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="min-w-0">
                 <p class="text-sm">{t("settings.certLabel")}</p>
-                <p
-                  class="truncate text-xs text-muted-foreground"
-                  class:font-mono={externalCert}
-                  title={config.server.tls_cert_file || undefined}
-                >
+                <p class="truncate text-xs text-muted-foreground">
                   {externalCert
-                    ? config.server.tls_cert_file
+                    ? t("settings.certExternalProvided")
                     : config.server.tls_cert_pem
                       ? certFileName || t("settings.certImported")
                       : t("settings.certNotImported")}
@@ -619,13 +619,9 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="min-w-0">
                 <p class="text-sm">{t("settings.keyLabel")}</p>
-                <p
-                  class="truncate text-xs text-muted-foreground"
-                  class:font-mono={externalCert}
-                  title={config.server.tls_key_file || undefined}
-                >
+                <p class="truncate text-xs text-muted-foreground">
                   {externalCert
-                    ? config.server.tls_key_file
+                    ? t("settings.certExternalProvided")
                     : config.server.tls_key_pem
                       ? keyFileName || t("settings.certImported")
                       : t("settings.certNotImported")}

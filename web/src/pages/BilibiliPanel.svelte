@@ -1,6 +1,5 @@
 <script lang="ts">
   import Circle from "@lucide/svelte/icons/circle";
-  import ExternalLink from "@lucide/svelte/icons/external-link";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import LogIn from "@lucide/svelte/icons/log-in";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
@@ -146,29 +145,16 @@
         </p>
       </div>
     {:else}
-      <div class="grid gap-4 sm:grid-cols-2">
-        <div class="space-y-2 sm:col-span-2">
-          <Label for="bili-identity">{t("input.bilibili.identityCode")}</Label>
-          <SecretInput
-            id="bili-identity"
-            bind:value={config.sources.bilibili.identity_code}
-            placeholder={t("input.bilibili.identityPlaceholder")}
-          />
-          <p class="text-xs text-muted-foreground">
-            {t("input.bilibili.identityCodeHint")}
-          </p>
-        </div>
-        <div class="space-y-2">
-          <Label for="bili-appid">{t("input.bilibili.appId")}</Label>
-          <Input id="bili-appid" bind:value={config.sources.bilibili.app_id} />
-        </div>
-        <div class="space-y-2">
-          <Label for="bili-sign">{t("input.bilibili.signUrl")}</Label>
-          <Input id="bili-sign" bind:value={config.sources.bilibili.sign_url} />
-          <p class="text-xs text-muted-foreground">
-            {t("input.bilibili.signUrlHint")}
-          </p>
-        </div>
+      <div class="space-y-2">
+        <Label for="bili-identity">{t("input.bilibili.identityCode")}</Label>
+        <SecretInput
+          id="bili-identity"
+          bind:value={config.sources.bilibili.identity_code}
+          placeholder={t("input.bilibili.identityPlaceholder")}
+        />
+        <p class="text-xs text-muted-foreground">
+          {t("input.bilibili.identityCodeHint")}
+        </p>
       </div>
     {/if}
     <div
@@ -178,18 +164,6 @@
       <div class="space-y-1">
         <p>{t("input.bilibili.noticeOfficial")}</p>
         <p>{t("input.bilibili.noticeWeb")}</p>
-        <p>
-          {t("input.bilibili.appIdCreditPrefix")}<a
-            class="inline-flex items-center gap-0.5 font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground"
-            href="https://github.com/copyliu/bililive_dm"
-            target="_blank"
-            rel="noreferrer"
-          >
-            {t("input.bilibili.appIdCreditProject")}<ExternalLink
-              class="size-3"
-            />
-          </a>{t("input.bilibili.appIdCreditSuffix")}
-        </p>
       </div>
     </div>
   </CardContent>

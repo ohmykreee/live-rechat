@@ -135,7 +135,7 @@ source.Manager
 6. 收到 Ctrl+C / SIGTERM 后先关闭 HTTP，再停止输入层、引擎与消费层，最后关闭数据库。
 7. Windows 上点击“修复连接设置”时才会启动一个提权助手；助手持有 WFP 动态会话并等待主进程退出。主进程结束时助手关闭会话，动态子层和过滤器由 Windows 自动删除。
 
-`App.UpdateConfig` 校验并写入 TOML，然后应用不需要重启的部分。同一组配置锁内的 `App.PatchConfig` 以最新配置为底合并 JSON 补丁，再走相同的校验、保存和应用流程，避免未提交字段覆盖并发保存。返回的 `restart_required` 包含监听地址、端口、HTTPS / 证书、可信反向代理、日志输出相关字段，以及仅配置文件可改的 `server.avatar_concurrency` 和 `consumers.web.ws_client_limit`。其余配置立即应用：输入层按新指纹重启，消费层热更新，日志级别立即生效。
+`App.UpdateConfig` 校验并写入 TOML，然后应用不需要重启的部分。同一组配置锁内的 `App.PatchConfig` 以最新配置为底合并 JSON 补丁，再走相同的校验、保存和应用流程，避免未提交字段覆盖并发保存。返回的 `restart_required` 包含监听地址、端口、HTTPS / 证书、可信反向代理、日志输出相关字段，仅配置文件可改的 `server.avatar_concurrency` 和 `consumers.web.ws_client_limit`，以及 `storage.data_dir` 和 `storage.database_path`。其余配置立即应用：输入层按新指纹重启，消费层热更新，日志级别立即生效。`schema_version` 由程序维护，保存配置时拒绝与当前值不一致的提交；启动参数或环境变量指定的 TLS 文件路径也不会被配置保存清除。
 
 ## 配置与路径
 
@@ -144,14 +144,15 @@ source.Manager
 - 默认配置名 `config.toml`。先找可执行文件旁；不存在时找当前目录；都没有时在可执行文件旁创建。
 - 默认数据目录是配置目录下的 `data`；数据库默认是数据目录下的 `live-rechat.db`。解析优先级：`--data-dir` / `LIVE_RECHAT_DATA_DIR` > `[storage] data_dir` > 默认数据目录；`--db` / `LIVE_RECHAT_DB_PATH` > `[storage] database_path` > 数据目录下的 `live-rechat.db`。`data_dir` 的相对路径按配置目录解析，`database_path` 的相对路径按数据目录解析。
 - 队列持久化文件固定在数据库所在文件夹下的 `persist/`，只在开启 `middleware.persist_queue` 时创建；它不随 `data_dir` 单独配置。
-- 解析结果只保存在 `Runtime.DataDir` / `Runtime.DatabasePath`。`[storage]` 的两个字段只保留用户写在文件里的内容（默认空），程序和设置页保存都不会把绝对路径或参数、环境变量的值写回 `config.toml`。参数和环境变量只对当次运行生效。
+- 解析结果只保存在 `Runtime.DataDir` / `Runtime.DatabasePath`。`[storage]` 的两个字段只保留用户写在文件里的内容（默认空），程序和设置页保存都不会把绝对路径或参数、环境变量的值写回 `config.toml`。通过配置 API 修改这两个字段会保存到文件并返回重启提示，当前运行的数据目录和数据库不变。参数和环境变量只对当次运行生效。
 - 配置文件使用临时文件 + rename 原子写入，权限为 `0600`。首次启动生成默认文件。
 - `app.language` 保存界面语言：`zh-Hans`、`zh-Hant`、`ja`、`en`。文件里的语言优先；为空时，启动时按系统语言初始化并写回，没有明确对应语言的系统区域使用英文。语言影响控制台、弹幕层、启动 banner、`--help` 和之后新建的消息样式；日志、错误和接口状态仍是英文。已有消息样式保留创建时的语言，切换语言不会重写。
 - 后端语言文案全部放在 `internal/i18n/i18n.go`，以扁平 key 组织；新增文案时四种语言一起补齐，缺少 key 由测试发现。
 - 配置文件出现程序不认识的配置项时启动失败并列出键名，不静默忽略；读取不会改写用户文件。
-- `config.Config` 是配置、API 和 TOML 的唯一结构，JSON 标签与 TOML 标签同时维护；前端类型在 `web/src/lib/types.ts`。不要为接口另建结构。控制台通过 `PATCH /api/config` 只提交改动字段，`configPatch` 依据读取快照生成补丁；凭据在响应中只以存在标记返回，具体字段和合并语义见 [`api.md`](api.md)。
+- 配置文件的 `schema_version` 由程序单独维护，当前为 1，与数据库版本互不读取。加载时缺少该字段按版本 1 处理；小于 1、高于当前版本、类型错误或没有对应迁移的版本都直接拒绝启动，且不改写原文件。旧版本按版本号执行迁移，只有迁移成功并通过校验后才写回新版本。未来进行破坏性字段变更时，先增加迁移再提高版本号。
+- `config.Config` 是配置、API 和 TOML 的唯一结构，JSON 标签与 TOML 标签同时维护；前端类型在 `web/src/lib/types.ts`。不要为接口另建结构。控制台通过 `PATCH /api/config` 只提交改动字段，`configPatch` 依据读取快照生成补丁；凭据在响应中只以存在标记返回，具体字段和合并语义见 [`api.md`](api.md)。提交的 `schema_version` 不一致时拒绝保存；`server.tls_cert_file` 和 `server.tls_key_file` 不进入配置 API。
 - `server.avatar_concurrency`（默认 8，取值 1–64）和 `consumers.web.ws_client_limit`（默认 32，取值 1–1024）是仅配置文件的资源上限：控制台没有输入项，也没有环境变量或启动参数；修改后需要重启，通过 PATCH 保存其他设置时后端保留它们的当前值。头像并发获取和弹幕层 WebSocket 的行为见 [`api.md`](api.md)，郊狼的内部硬上限见 [`dglab.md`](dglab.md)。
-- HTTPS 证书与私钥默认以 PEM 原文保存在 `server.tls_cert_pem` / `server.tls_key_pem`，由设置页导入。启动参数 `--tls-cert` / `--tls-key` 或环境变量 `LIVE_RECHAT_TLS_CERT` / `LIVE_RECHAT_TLS_KEY` 可以改为读取证书文件；对应的 `ServerConfig.TLSCertFile` / `TLSKeyFile` 只存在于运行时（TOML 标签为 `-`），文件优先于内嵌 PEM，且路径不会被写入 `config.toml`。`Config.TLSMaterial` 统一返回最终证书内容，启动时校验配对；配置 API 响应使用 `Config.MaskSecrets` 隐藏返回浏览器的凭据和证书材料，诊断接口使用 `Config.Redacted` 另外隐藏 Webhook 地址。保存请求中的凭据存在标记由 `Config.PreserveMaskedSecrets` 换回当前保存值。
+- HTTPS 证书与私钥默认以 PEM 原文保存在 `server.tls_cert_pem` / `server.tls_key_pem`，由设置页导入。启动参数 `--tls-cert` / `--tls-key` 或环境变量 `LIVE_RECHAT_TLS_CERT` / `LIVE_RECHAT_TLS_KEY` 可以改为读取证书文件；对应的 `ServerConfig.TLSCertFile` / `TLSKeyFile` 只存在于运行时（TOML 和 JSON 标签均为 `-`），文件优先于内嵌 PEM，且路径不会被写入 `config.toml`。配置 API 不能修改或清除这两个启动覆盖，保存其他设置时保留它们的运行值；设置页通过 `Runtime.Overrides` 判断当前是否使用外部证书文件。`Config.TLSMaterial` 统一返回最终证书内容，启动时校验配对；配置 API 响应使用 `Config.MaskSecrets` 隐藏返回浏览器的凭据和证书材料，诊断接口使用 `Config.Redacted` 另外隐藏 Webhook 地址。保存请求中的凭据存在标记由 `Config.PreserveMaskedSecrets` 换回当前保存值。
 - `server.trusted_proxies` 是逗号分隔的 IP / CIDR 列表，只决定是否从转发头解析访客地址；该地址只用于访问日志，不参与访问控制。直接连接地址不在列表中时忽略所有转发头。修改该字段需要重启，HTTP 服务在监听时构建解析器。
 - 配置校验错误要能告诉用户改什么；修改字段时必须同步 `config.example.toml`、前端类型、文档和测试。
 

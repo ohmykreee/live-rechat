@@ -140,12 +140,6 @@ export const messages = {
   "input.bilibili.roomIdHint": "直播間號或連結都可以。",
   "input.bilibili.identityCode": "主播身分碼",
   "input.bilibili.identityCodeHint": "在直播開放平台取得，只用於官方身分碼。",
-  "input.bilibili.signUrl": "身分碼簽章服務",
-  "input.bilibili.signUrlHint": "身分碼會傳送給這個服務，請填寫可信位址。",
-  "input.bilibili.appId": "開放平台應用程式編號",
-  "input.bilibili.appIdCreditPrefix": "預設應用程式編號與簽章服務來自 ",
-  "input.bilibili.appIdCreditProject": "copyliu/bililive_dm",
-  "input.bilibili.appIdCreditSuffix": "，感謝該專案提供的接入參考。",
   "input.bilibili.noticeOfficial":
     "官方身分碼較穩定，但不提供線上人數、關注和分享事件，進場訊息也會限速推送。",
   "input.bilibili.noticeWeb": "直連直播間依賴內部介面，穩定性以實際表現為準。",
@@ -932,6 +926,7 @@ export const messages = {
   "settings.certFileHint": "已有憑證檔案時，也可用啟動參數或環境變數指定。",
   "settings.certExternalHint":
     "憑證和私密金鑰由啟動參數或環境變數提供，頁面匯入已停用。",
+  "settings.certExternalProvided": "由啟動參數或環境變數提供",
   "settings.certReadFailed": "檔案讀取失敗：{message}",
   "settings.certTooLarge": "檔案不能超過 512 KB，請重新選擇。",
   "settings.certInvalid": "憑證不是有效的 PEM 檔案，請重新選擇。",

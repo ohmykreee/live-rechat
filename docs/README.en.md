@@ -135,7 +135,7 @@ Choose one connection method per platform; turn a platform off when you do not n
 ### Bilibili
 
 - **Direct room connection**: enter the room ID or link to receive comments, paid pins, gifts, interactions and entry messages, and show presence and online information.
-- **Official identity code**: enter the streamer identity code to connect through the official open platform. Receives comments, paid pins, gifts, interactions and entry messages, but no viewer count. The identity code is sent to the signing service you enter, so use only an address you trust.
+- **Official identity code**: enter the streamer identity code to connect through the official open platform. Receives comments, paid pins, gifts, interactions and entry messages, but no viewer count.
 - When a login is needed, click "Log in" under "Direct room connection" and finish signing in in the dedicated window that opens. The window closes automatically when login finishes, times out or fails; after success the button changes to "Log in again".
 
 ### Kuaishou
@@ -294,14 +294,14 @@ Access logs record the request method, path, status, duration, direct connection
 - Login uses a separate temporary window and does not read your everyday browser's profile or extensions; the window is closed and that attempt's temporary profile is removed when login ends or fails. When the path is empty, the default browser, Chrome and Edge are tried in order; Firefox and browsers derived from it cannot read login information automatically.
 - The trusted reverse proxy only affects the visitor address in logs; it does not restrict connections or provide access control.
 - The Coyote pairing ID is generated in memory only and is never written to the configuration or logs; the page generates the QR code, and the program itself does not contact any DG-LAB service.
-- The program collects no telemetry. It contacts a platform when you connect to it and when it fetches the gift list; it contacts GitHub Releases to check for a new version; the official identity code is sent to the signing service you enter; VRChat interaction sends OSC to the target address you enter and reads the VRChat parameter list from its OSCQuery service on the local network when you open the rule editor; VTS interaction only connects to the VTube Studio address you enter; and Webhook sends only matching messages to the rule addresses.
+- The program collects no telemetry. It contacts a platform when you connect to it and when it fetches the gift list; it contacts GitHub Releases to check for a new version; the official identity code is sent to the signing service; VRChat interaction sends OSC to the target address you enter and reads the VRChat parameter list from its OSCQuery service on the local network when you open the rule editor; VTS interaction only connects to the VTube Studio address you enter; and Webhook sends only matching messages to the rule addresses.
 
 ## Known limitations
 
 - Kuaishou direct connection may be temporarily unavailable because of platform risk control or web changes. You can log in again, switch networks, or use Live Companion or the relay service.
 - AcFun uses the web connection, so a site change can make it temporarily unavailable; the console shows the reason and retries automatically. Use the anonymous method when you have no account.
 - Kuaishou Live Companion reads only interactions added after connecting; if the companion is not open, not signed in, or its data is unreadable, there are no messages. Injection depends on the companion version, does not provide fan club joins yet, and may be detected by the platform; if it cannot connect after an update, turn injection off and try again.
-- The Bilibili official identity code has no viewer count, follow, or share events, and entry messages are rate-limited by the platform; the identity code is sent to the signing service you enter.
+- The Bilibili official identity code has no viewer count, follow, or share events, and entry messages are rate-limited by the platform.
 - The YouTube official method uses 5 quota units per read, 10,000 per day by default, which may run out during a long stream; Google does not provide a remaining-quota query. The API key can read public chat only; members-only chat is not supported yet. The web method needs no key but depends on the YouTube web page; when the channel is not live there are no messages, and it provides no viewer count.
 - Both Twitch methods need a user access token; some EventSub events also need extra scopes, and the related content is not shown when they are missing. Neither method provides a viewer count, and IRC does not have channel points or follows yet.
 - History is cleared on restart by default; with message queue persistence on, the overlay restores recent messages instead. Message styles and the gift list are stored in the local database.
@@ -348,7 +348,7 @@ When reporting a problem, include the system diagnostics from the Settings page 
 
 ## Acknowledgements
 
-- [copyliu/bililive_dm](https://github.com/copyliu/bililive_dm): reference for the official identity code integration, and the source of the default application ID and signing service.
+- [copyliu/bililive_dm](https://github.com/copyliu/bililive_dm): reference for the official identity code integration.
 - [BanqiJane/Bilibili_Danmuji](https://github.com/BanqiJane/Bilibili_Danmuji): reference for Bilibili web chat integration.
 - [wushuaihua520/BarrageGrab](https://github.com/wushuaihua520/BarrageGrab): reference for the Kuaishou message relay format.
 - [ThemeMasterOS/ThemeMasterChat](https://github.com/ThemeMasterOS/ThemeMasterChat): reference for YouTube web chat integration.

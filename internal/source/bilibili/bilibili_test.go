@@ -720,3 +720,21 @@ func TestDecodeLooseToleratesMislabelledFrames(t *testing.T) {
 		t.Fatalf("unexpected command packets: %+v", packets)
 	}
 }
+
+func TestOfficialSigningDefaultsAndOverrides(t *testing.T) {
+	source := New(Config{Method: "official"}, nil)
+	if got := source.officialAppID(); got != "1800837288258" {
+		t.Fatalf("unexpected built-in app id %q", got)
+	}
+	if got := source.officialSignURL(); got != "https://rechat.kre3.net/sign/bopen" {
+		t.Fatalf("unexpected built-in signing service %q", got)
+	}
+
+	source = New(Config{Method: "official", AppID: " 123456 ", SignURL: " https://signer.example/sign "}, nil)
+	if got := source.officialAppID(); got != "123456" {
+		t.Fatalf("custom app id should override the built-in value, got %q", got)
+	}
+	if got := source.officialSignURL(); got != "https://signer.example/sign" {
+		t.Fatalf("custom signing service should override the built-in value, got %q", got)
+	}
+}

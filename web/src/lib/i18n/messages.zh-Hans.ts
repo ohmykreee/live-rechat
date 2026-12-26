@@ -138,12 +138,6 @@ export const messages = {
   "input.bilibili.roomIdHint": "直播间号或链接都可以。",
   "input.bilibili.identityCode": "主播身份码",
   "input.bilibili.identityCodeHint": "在直播开放平台获取，只用于官方身份码。",
-  "input.bilibili.signUrl": "身份码签名服务",
-  "input.bilibili.signUrlHint": "身份码会发给这个服务，请填写可信地址。",
-  "input.bilibili.appId": "开放平台应用编号",
-  "input.bilibili.appIdCreditPrefix": "默认应用编号与签名服务来自 ",
-  "input.bilibili.appIdCreditProject": "copyliu/bililive_dm",
-  "input.bilibili.appIdCreditSuffix": "，感谢该项目提供的接入参考。",
   "input.bilibili.noticeOfficial":
     "官方身份码更稳定，但不提供在线人数、关注和分享事件，进场消息也会限速推送。",
   "input.bilibili.noticeWeb": "直连直播间依赖内部接口，稳定性以实际表现为准。",
@@ -929,6 +923,7 @@ export const messages = {
   "settings.certFileHint": "已有证书文件时，也可用启动参数或环境变量指定。",
   "settings.certExternalHint":
     "证书和私钥由启动参数或环境变量提供，页面导入已停用。",
+  "settings.certExternalProvided": "由启动参数或环境变量提供",
   "settings.certReadFailed": "文件读取失败：{message}",
   "settings.certTooLarge": "文件不能超过 512 KB，请重新选择。",
   "settings.certInvalid": "证书不是有效的 PEM 文件，请重新选择。",

@@ -570,6 +570,58 @@ func TestUpdateConfigHotApplyAndRestartNotice(t *testing.T) {
 	}
 }
 
+func TestConfigAPIRejectsSchemaVersionMismatchAndHidesTLSFileOverrides(t *testing.T) {
+	ts, application := newTestServer(t)
+	var raw map[string]any
+	getJSON(t, ts.URL+"/api/config", &raw)
+	configMap, ok := raw["config"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing config object: %+v", raw)
+	}
+	if _, ok := configMap["schema_version"]; !ok {
+		t.Fatal("config response should keep schema_version for round trips")
+	}
+	serverMap, ok := configMap["server"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing config.server object: %+v", configMap)
+	}
+	for _, key := range []string{"tls_cert_file", "tls_key_file"} {
+		if _, ok := serverMap[key]; ok {
+			t.Fatalf("config response should omit %s", key)
+		}
+	}
+
+	next := application.Config()
+	next.SchemaVersion++
+	next.Middleware.HistorySize = 321
+	body, err := json.Marshal(map[string]config.Config{"config": next})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPut, "/api/config", bytes.NewReader(body))
+	request.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	ts.Config.Handler.ServeHTTP(w, request)
+	var payload struct {
+		Error struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != http.StatusBadRequest || payload.Error.Code != "invalid_config" || !strings.Contains(payload.Error.Message, "schema_version") {
+		t.Fatalf("unexpected mismatch response: status=%d error=%+v", w.Code, payload.Error)
+	}
+	if got := application.Config().SchemaVersion; got != config.Default().SchemaVersion {
+		t.Fatalf("rejected save changed schema_version to %d", got)
+	}
+	if got := application.Config().Middleware.HistorySize; got != config.Default().Middleware.HistorySize {
+		t.Fatalf("rejected save changed history_size to %d", got)
+	}
+}
+
 func TestInvalidConfigJSONLeavesLiveAndSavedSettingsIntact(t *testing.T) {
 	ts, application := newTestServer(t)
 	path := application.RuntimeInfo().ConfigPath
@@ -592,6 +644,8 @@ func TestInvalidConfigJSONLeavesLiveAndSavedSettingsIntact(t *testing.T) {
 	}{
 		{"fractional timeout", `{"config":{"consumers":{"webhook":{"timeout_ms":100.5}}}}`, "consumers.webhook.timeout_ms"},
 		{"unknown field", `{"config":{"middleware":{"history_sise":80}}}`, "history_sise"},
+		{"runtime cert file", `{"config":{"server":{"tls_cert_file":"/tmp/cert.pem"}}}`, "tls_cert_file"},
+		{"runtime key file", `{"config":{"server":{"tls_key_file":"/tmp/key.pem"}}}`, "tls_key_file"},
 		{"invalid syntax", `{"config":}`, "json"},
 		{"second document", string(raw) + ` {}`, ""},
 		{"over two MiB", strings.Repeat(" ", 2<<20) + string(raw), ""},

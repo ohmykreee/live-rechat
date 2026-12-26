@@ -149,15 +149,6 @@ export const messages = {
   "input.bilibili.identityCode": "配信者コード",
   "input.bilibili.identityCodeHint":
     "ライブ配信のオープンプラットフォームで取得し、公式の配信者コードでのみ使用します。",
-  "input.bilibili.signUrl": "配信者コードの署名サービス",
-  "input.bilibili.signUrlHint":
-    "配信者コードはこのサービスに送信されます。信頼できるアドレスを入力してください。",
-  "input.bilibili.appId": "オープンプラットフォームのアプリ ID",
-  "input.bilibili.appIdCreditPrefix":
-    "デフォルトのアプリ ID と署名サービスの提供元：",
-  "input.bilibili.appIdCreditProject": "copyliu/bililive_dm",
-  "input.bilibili.appIdCreditSuffix":
-    "。このプロジェクトの接続情報に感謝します。",
   "input.bilibili.noticeOfficial":
     "公式の配信者コードはより安定していますが、オンライン人数、フォロー、シェアのイベントは取得できず、入室メッセージも速度制限されます。",
   "input.bilibili.noticeWeb":
@@ -1043,6 +1034,7 @@ export const messages = {
     "証明書ファイルがある場合は、起動引数や環境変数で指定することもできます。",
   "settings.certExternalHint":
     "証明書と秘密鍵は起動引数または環境変数で指定されているため、ページからの読み込みは無効です。",
+  "settings.certExternalProvided": "起動引数または環境変数で指定",
   "settings.certReadFailed": "ファイルを読み込めませんでした：{message}",
   "settings.certTooLarge":
     "ファイルは 512 KB 以下にしてください。選択し直してください。",

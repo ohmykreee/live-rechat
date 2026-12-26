@@ -34,7 +34,7 @@
 
 ### 官方身份码（`method = "official"`）
 
-1. 把身份码和 `app_id` POST 到配置的签名服务，取得签名头。
+1. 把身份码和 `app_id` POST 到签名服务，取得签名头。
 2. 带着签名头请求 `https://live-open.biliapi.com/v2/app/start`，拿到官方弹幕地址、认证体和 `game_id`。
 3. 连接返回地址主机的 TCP `2243`，发送认证体；每 25 秒发送一次认证心跳，每分钟调用一次官方应用心跳。
 4. 解析开放平台长链命令 `LIVE_OPEN_PLATFORM_DM`、`LIVE_OPEN_PLATFORM_SEND_GIFT`、`LIVE_OPEN_PLATFORM_GUARD`、`LIVE_OPEN_PLATFORM_SUPER_CHAT`、`LIVE_OPEN_PLATFORM_LIKE` 和 `LIVE_OPEN_PLATFORM_LIVE_ROOM_ENTER`。开放平台用字符串 `open_id` 标识用户，`uid` 已废弃并固定为 0。跨房弹幕 `LIVE_OPEN_PLATFORM_DM_MIRROR` 不属于本直播间，忽略。
@@ -45,9 +45,9 @@
 
 [官方文档](https://open-live.bilibili.com/document/)为 `LIVE_OPEN_PLATFORM_DM`、`LIVE_OPEN_PLATFORM_SEND_GIFT`、`LIVE_OPEN_PLATFORM_SUPER_CHAT`、`LIVE_OPEN_PLATFORM_LIKE` 和 `LIVE_OPEN_PLATFORM_LIVE_ROOM_ENTER` 提供 `uface`，`LIVE_OPEN_PLATFORM_GUARD` 的头像在 `user_info.uface`。头像直接取自推送，不额外请求用户信息，也不为文档没有头像字段的消息伪造头像。
 
-默认 `app_id = 1651388990835` 和签名服务地址来自 [copyliu/bililive_dm](https://github.com/copyliu/bililive_dm) 的开放平台应用，不是本项目注册的应用。改用自己在哔哩哔哩直播开放平台创建的应用时，必须同时替换 `app_id` 和能使用对应密钥的签名服务地址；只改其中一个无法通过签名。
+内置 `app_id` 和签名服务。`config.toml` 的 `[sources.bilibili]` 中可以用 `app_id` 和 `sign_url` 分别覆盖这两项；配置项缺失或为空时使用内置值。改用自己在哔哩哔哩直播开放平台创建的应用时，必须同时替换 `app_id` 和能使用对应密钥的签名服务地址；只改其中一个无法通过签名。
 
-身份码会发送到配置的签名服务，应使用可信地址。
+身份码会发送到签名服务，应使用可信地址。
 
 ### 登录
 

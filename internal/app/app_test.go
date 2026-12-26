@@ -2,10 +2,17 @@ package app
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"database/sql"
+	"encoding/pem"
 	"fmt"
 	"io"
 	"log/slog"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -345,6 +352,16 @@ func TestUpdateConfigClassifiesRestartRequirements(t *testing.T) {
 			want:  []string{"consumers.web.ws_client_limit"},
 		},
 		{
+			name:  "data directory",
+			apply: func(c *config.Config) { c.Storage.DataDir = "next-data" },
+			want:  []string{"storage.data_dir"},
+		},
+		{
+			name:  "database path",
+			apply: func(c *config.Config) { c.Storage.DatabasePath = "next.db" },
+			want:  []string{"storage.database_path"},
+		},
+		{
 			name: "hot settings",
 			apply: func(c *config.Config) {
 				c.App.Language = "ja"
@@ -377,6 +394,101 @@ func TestUpdateConfigClassifiesRestartRequirements(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestUpdateConfigPreservesStartupTLSFilesAndRejectsSchemaVersionMismatch(t *testing.T) {
+	dir := t.TempDir()
+	cfg := config.Default()
+	certPath, keyPath := writeAppTestCertificate(t, dir)
+	cfg.Server.TLSCertFile = certPath
+	cfg.Server.TLSKeyFile = keyPath
+	rt := config.Runtime{
+		ConfigPath:   filepath.Join(dir, "config.toml"),
+		DataDir:      dir,
+		DatabasePath: filepath.Join(dir, "test.db"),
+	}
+	application, err := New(cfg, rt, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(application.Stop)
+
+	next := application.Config()
+	next.Server.TLSCertFile = ""
+	next.Server.TLSKeyFile = ""
+	restart, err := application.UpdateConfig(next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(restart) != 0 {
+		t.Fatalf("runtime TLS file overrides should not trigger a restart, got %v", restart)
+	}
+	applied := application.Config()
+	if applied.Server.TLSCertFile != cfg.Server.TLSCertFile || applied.Server.TLSKeyFile != cfg.Server.TLSKeyFile {
+		t.Fatalf("startup TLS file overrides were cleared: %+v", applied.Server)
+	}
+	var persisted config.Config
+	if _, err := toml.DecodeFile(rt.ConfigPath, &persisted); err != nil {
+		t.Fatal(err)
+	}
+	if persisted.Server.TLSCertFile != "" || persisted.Server.TLSKeyFile != "" {
+		t.Fatalf("TLS file overrides were persisted: %+v", persisted.Server)
+	}
+
+	next = application.Config()
+	next.SchemaVersion = 99
+	next.Middleware.HistorySize = 321
+	if _, err := application.UpdateConfig(next); err == nil || !strings.Contains(err.Error(), "schema_version") {
+		t.Fatalf("mismatched schema_version should be rejected, got %v", err)
+	}
+	if got := application.Config().SchemaVersion; got != cfg.SchemaVersion {
+		t.Fatalf("rejected save changed schema_version to %d", got)
+	}
+	if got := application.Config().Middleware.HistorySize; got != cfg.Middleware.HistorySize {
+		t.Fatalf("rejected save changed history_size to %d", got)
+	}
+	if _, err := toml.DecodeFile(rt.ConfigPath, &persisted); err != nil {
+		t.Fatal(err)
+	}
+	if persisted.SchemaVersion != cfg.SchemaVersion || persisted.Middleware.HistorySize != cfg.Middleware.HistorySize {
+		t.Fatalf("rejected save changed the saved config: schema_version=%d history_size=%d", persisted.SchemaVersion, persisted.Middleware.HistorySize)
+	}
+}
+
+func writeAppTestCertificate(t *testing.T, dir string) (string, string) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "example.com"},
+		DNSNames:     []string{"example.com"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	certDER, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certPath := filepath.Join(dir, "cert.pem")
+	keyPath := filepath.Join(dir, "key.pem")
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certDER})
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
+	if err := os.WriteFile(certPath, certPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyPath, keyPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return certPath, keyPath
 }
 
 func TestFailedConfigSaveKeepsRunningConsumerSettings(t *testing.T) {

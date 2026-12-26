@@ -25,8 +25,6 @@ export interface AppConfig {
     https: boolean;
     tls_cert_pem: string;
     tls_key_pem: string;
-    tls_cert_file: string;
-    tls_key_file: string;
     trusted_proxies: string;
     // Avatar concurrency and the overlay WebSocket client limit are edited in
     // config.toml only and need a restart; the console just round-trips them.

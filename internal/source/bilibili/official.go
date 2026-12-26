@@ -17,6 +17,11 @@ import (
 	"github.com/ohmykreee/live-rechat/internal/source"
 )
 
+const (
+	defaultOfficialAppID   = "1800837288258"
+	defaultOfficialSignURL = "https://rechat.kre3.net/sign/bopen"
+)
+
 type openStartResponse struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
@@ -161,11 +166,25 @@ func openCommand(body []byte) string {
 	return envelope.Cmd
 }
 
+func (s *Source) officialAppID() string {
+	if value := strings.TrimSpace(s.cfg.AppID); value != "" {
+		return value
+	}
+	return defaultOfficialAppID
+}
+
+func (s *Source) officialSignURL() string {
+	if value := strings.TrimSpace(s.cfg.SignURL); value != "" {
+		return value
+	}
+	return defaultOfficialSignURL
+}
+
 func (s *Source) fetchOfficialStart(ctx context.Context, client *http.Client) (openStartResponse, error) {
 	var out openStartResponse
 	payload := map[string]any{
 		"code":   strings.TrimSpace(s.cfg.IdentityCode),
-		"app_id": s.cfg.AppID,
+		"app_id": s.officialAppID(),
 	}
 	signHeaders, err := s.sign(ctx, client, payload)
 	if err != nil {
@@ -206,10 +225,7 @@ func (s *Source) fetchOfficialStart(ctx context.Context, client *http.Client) (o
 }
 
 func (s *Source) sign(ctx context.Context, client *http.Client, payload map[string]any) (http.Header, error) {
-	signURL := strings.TrimSpace(s.cfg.SignURL)
-	if signURL == "" {
-		return nil, errors.New("signature service URL is empty, set it in settings")
-	}
+	signURL := s.officialSignURL()
 	raw, _ := json.Marshal(payload)
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, signURL, bytes.NewReader(raw))
 	if err != nil {
@@ -302,7 +318,7 @@ func (s *Source) endOfficialGame(client *http.Client, gameID string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	payload := map[string]any{"app_id": s.cfg.AppID, "game_id": gameID}
+	payload := map[string]any{"app_id": s.officialAppID(), "game_id": gameID}
 	headers, err := s.sign(ctx, client, payload)
 	if err != nil {
 		return

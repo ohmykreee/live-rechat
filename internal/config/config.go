@@ -28,6 +28,10 @@ const (
 	DefaultConfigName = "config.toml"
 	DefaultPort       = 8420
 
+	// schemaVersion belongs to the configuration layout alone. The database
+	// keeps its own schema version; the two are maintained independently.
+	schemaVersion = 1
+
 	// MaxRulesPerConsumer caps every consumer rule list. Backend validation
 	// applies the same limit to saved config files and config API updates.
 	MaxRulesPerConsumer = 500
@@ -126,11 +130,11 @@ type ServerConfig struct {
 	HTTPS      bool   `toml:"https" json:"https"`
 	TLSCertPEM string `toml:"tls_cert_pem" json:"tls_cert_pem"`
 	TLSKeyPEM  string `toml:"tls_key_pem" json:"tls_key_pem"`
-	// TLSCertFile and TLSKeyFile are runtime-only overrides; they are never
-	// written to config.toml. When set, they take precedence over the inline PEM
-	// values so external certificate files stay outside the portable app.
-	TLSCertFile string `toml:"-" json:"tls_cert_file"`
-	TLSKeyFile  string `toml:"-" json:"tls_key_file"`
+	// TLSCertFile and TLSKeyFile are startup-only overrides. They are never
+	// written to config.toml or exposed by the config API, and take precedence
+	// over the inline PEM values so external files stay outside the app folder.
+	TLSCertFile string `toml:"-" json:"-"`
+	TLSKeyFile  string `toml:"-" json:"-"`
 	// TrustedProxies is a comma-separated IP/CIDR list. It only enables reading
 	// forwarded headers for access logging; it never grants or denies access.
 	TrustedProxies string `toml:"trusted_proxies" json:"trusted_proxies"`
@@ -165,9 +169,11 @@ type BilibiliConfig struct {
 	RoomID       string `toml:"room_id" json:"room_id"`
 	Cookie       string `toml:"cookie" json:"cookie"`
 	IdentityCode string `toml:"identity_code" json:"identity_code"`
-	AppID        string `toml:"app_id" json:"app_id"`
-	SignURL      string `toml:"sign_url" json:"sign_url"`
-	UserAgent    string `toml:"user_agent,omitempty" json:"user_agent"`
+	// AppID and SignURL override the built-in open platform application and
+	// identity-code signing service. Empty values use the built-in defaults.
+	AppID     string `toml:"app_id,omitempty" json:"app_id"`
+	SignURL   string `toml:"sign_url,omitempty" json:"sign_url"`
+	UserAgent string `toml:"user_agent,omitempty" json:"user_agent"`
 }
 
 type KuaishouConfig struct {
@@ -440,7 +446,7 @@ type Overrides struct {
 
 func Default() Config {
 	return Config{
-		SchemaVersion: 1,
+		SchemaVersion: schemaVersion,
 		App:           AppConfig{Theme: "auto", LogLevel: "info", LogOutput: "file", LogMaxMB: 20},
 		Server: ServerConfig{
 			Host:              "127.0.0.1",
@@ -450,12 +456,10 @@ func Default() Config {
 		Storage: StorageConfig{},
 		Sources: SourcesConfig{
 			Bilibili: BilibiliConfig{
-				Method:  "web",
-				AppID:   "1651388990835",
-				SignURL: "https://soft.ceve-market.org/bopen/sign",
+				Method: "official",
 			},
 			Kuaishou: KuaishouConfig{
-				Method:   "web",
+				Method:   "companion",
 				RelayURL: "ws://127.0.0.1:8888",
 			},
 			AcFun: AcFunConfig{
@@ -489,29 +493,76 @@ func Default() Config {
 				Filters:           defaultFilters(),
 				Highlight: WebHighlightConfig{
 					History: webHighlightHistoryDefault,
-					Rules:   []WebHighlightRule{},
+					Rules: []WebHighlightRule{{
+						ID:        "highlight-gift",
+						Name:      "礼物",
+						Enabled:   false,
+						Platforms: []string{"bilibili", "kuaishou"},
+						Kind:      "gift",
+					}},
 				},
 			},
 			OSC: OSCConfig{
 				Host:          "127.0.0.1",
 				Port:          9000,
 				AddressPrefix: "/avatar/parameters/",
-				Rules:         []OSCRule{},
+				Rules: []OSCRule{{
+					ID:           "rule-gift-trigger",
+					Name:         "礼物触发",
+					Enabled:      false,
+					Platforms:    []string{"bilibili", "kuaishou"},
+					Kind:         "gift",
+					Param:        "GiftTrigger",
+					ValueType:    "bool",
+					Value:        "true",
+					ResetAfterMS: 1000,
+					ResetValue:   "false",
+				}},
 			},
 			VTS: VTSConfig{
 				Host:       "127.0.0.1",
 				Port:       VTSDefaultPort,
 				Parameters: []VTSParameter{},
-				Rules:      []VTSRule{},
+				Rules: []VTSRule{{
+					ID:            "vts-gift",
+					Name:          "礼物触发 VTS",
+					Enabled:       false,
+					Platforms:     []string{"bilibili", "kuaishou"},
+					Kind:          "gift",
+					Action:        "parameter",
+					ParameterName: "FaceAngleX",
+					Value:         0.5,
+					ResetAfterMS:  1000,
+				}},
 			},
 			DGLab: DGLabConfig{
 				MaxIntensity:    DGLabMaxIntensityDefault,
 				CustomWaveforms: make([]string, DGLabCustomWaveformCount),
-				Rules:           []DGLabRule{},
+				Rules: []DGLabRule{{
+					ID:          "dglab-gift",
+					Name:        "礼物触发",
+					Enabled:     false,
+					Platforms:   []string{"bilibili", "kuaishou"},
+					Kind:        "gift",
+					MinAmount:   10,
+					DeviceSlots: []string{},
+					Channel:     "A",
+					Intensity:   20,
+					DurationMS:  3000,
+					Waveform:    "breathe",
+				}},
 			},
 			Webhook: WebhookConfig{
 				TimeoutMS: webhookTimeoutDefault,
-				Rules:     []WebhookRule{},
+				Rules: []WebhookRule{{
+					ID:        "webhook-gift",
+					Name:      "礼物推送",
+					Enabled:   false,
+					Platforms: []string{"bilibili", "kuaishou"},
+					Kind:      "gift",
+					MinAmount: 10,
+					URL:       "https://example.com/live-rechat/webhook",
+				}},
 			},
 		},
 		Browser: BrowserConfig{
@@ -558,21 +609,34 @@ func Load(overrides Overrides) (Config, Runtime, error) {
 
 	cfg := Default()
 	created := false
-	var languageSnapshot *Config
+	var rewriteSnapshot *Config
 	if _, statErr := os.Stat(configPath); statErr == nil {
-		if meta, err := toml.DecodeFile(configPath, &cfg); err != nil {
+		meta, err := toml.DecodeFile(configPath, &cfg)
+		if err != nil {
 			return Config{}, rt, fmt.Errorf("cannot read config file %s: %w", configPath, err)
-		} else if err := unknownKeysError(configPath, meta); err != nil {
+		}
+		// A file without a version predates config schema tracking and belongs
+		// to the original layout, matching how the database treats its own
+		// missing version entry.
+		if !meta.IsDefined("schema_version") {
+			cfg.SchemaVersion = 1
+		}
+		migrated, err := migrateConfig(&cfg)
+		if err != nil {
+			return Config{}, rt, fmt.Errorf("config file %s: %w", configPath, err)
+		}
+		if err := unknownKeysError(configPath, meta); err != nil {
 			return Config{}, rt, err
 		}
 		// Resolve the language in memory and keep a snapshot taken before env
 		// and CLI overrides. The snapshot is written back only after validation
-		// succeeds, so a rejected configuration is never rewritten.
+		// succeeds, so a rejected configuration is never rewritten. A successful
+		// schema migration is persisted through the same snapshot.
 		previousLanguage := cfg.App.Language
 		cfg.ResolveLanguage()
-		if cfg.App.Language != previousLanguage {
+		if migrated || cfg.App.Language != previousLanguage {
 			snapshot := cloneConfig(cfg)
-			languageSnapshot = &snapshot
+			rewriteSnapshot = &snapshot
 		}
 	} else if errors.Is(statErr, os.ErrNotExist) {
 		created = true
@@ -631,13 +695,36 @@ func Load(overrides Overrides) (Config, Runtime, error) {
 	if err := cfg.Validate(); err != nil {
 		return Config{}, rt, err
 	}
-	// Persist the detected or canonical language once from the pre-override
-	// snapshot, so startup overrides are never pinned to the file. A read-only
-	// config keeps the resolved language in memory for this run.
-	if languageSnapshot != nil {
-		_ = Save(configPath, *languageSnapshot)
+	// Persist the detected or canonical language and any migrated layout once
+	// from the pre-override snapshot, so startup overrides are never pinned to
+	// the file. A read-only config keeps these values in memory for this run.
+	if rewriteSnapshot != nil {
+		_ = Save(configPath, *rewriteSnapshot)
 	}
 	return cfg, rt, nil
+}
+
+// migrateConfig upgrades a decoded configuration in place to schemaVersion.
+// It reports whether a migration ran so the caller can persist the result
+// after validation succeeds. A schema change that cannot be applied in place
+// must add a versioned migration here before schemaVersion is increased.
+func migrateConfig(cfg *Config) (bool, error) {
+	if cfg.SchemaVersion < 1 {
+		return false, fmt.Errorf("invalid schema_version %d, this build requires %d; fix or restore a compatible config file and restart", cfg.SchemaVersion, schemaVersion)
+	}
+	if cfg.SchemaVersion > schemaVersion {
+		return false, fmt.Errorf("schema_version %d is newer than this build supports (%d); upgrade the program or restore a compatible config file", cfg.SchemaVersion, schemaVersion)
+	}
+	migrated := false
+	for cfg.SchemaVersion < schemaVersion {
+		switch cfg.SchemaVersion {
+		// Add a case for each historical version before increasing
+		// schemaVersion. Every migration must update cfg.SchemaVersion.
+		default:
+			return false, fmt.Errorf("schema_version %d has no migration to %d in this build; restore a compatible config file or upgrade the program", cfg.SchemaVersion, schemaVersion)
+		}
+	}
+	return migrated, nil
 }
 
 // cloneConfig deep-copies the collection fields so a snapshot taken before
@@ -956,9 +1043,6 @@ func normalizeCollections(cfg *Config) {
 // already populated from Default before decoding, so explicit out-of-range
 // values are left for Validate to report instead of being silently replaced.
 func normalize(cfg *Config) {
-	if cfg.SchemaVersion <= 0 {
-		cfg.SchemaVersion = 1
-	}
 	normalizeCollections(cfg)
 	defaults := defaultFilters()
 	for _, platform := range domain.AllPlatforms {
@@ -994,16 +1078,12 @@ func normalize(cfg *Config) {
 		cfg.Server.Host = "127.0.0.1"
 	}
 	if cfg.Sources.Bilibili.Method == "" {
-		cfg.Sources.Bilibili.Method = "web"
+		cfg.Sources.Bilibili.Method = "official"
 	}
-	if cfg.Sources.Bilibili.AppID == "" {
-		cfg.Sources.Bilibili.AppID = "1651388990835"
-	}
-	if cfg.Sources.Bilibili.SignURL == "" {
-		cfg.Sources.Bilibili.SignURL = "https://soft.ceve-market.org/bopen/sign"
-	}
+	cfg.Sources.Bilibili.AppID = strings.TrimSpace(cfg.Sources.Bilibili.AppID)
+	cfg.Sources.Bilibili.SignURL = strings.TrimSpace(cfg.Sources.Bilibili.SignURL)
 	if cfg.Sources.Kuaishou.Method == "" {
-		cfg.Sources.Kuaishou.Method = "web"
+		cfg.Sources.Kuaishou.Method = "companion"
 	}
 	cfg.Sources.Kuaishou.Executable = strings.TrimSpace(cfg.Sources.Kuaishou.Executable)
 	if cfg.Sources.Kuaishou.RelayURL == "" {
@@ -1262,6 +1342,9 @@ func finiteAmounts(values ...float64) bool {
 // Validate returns actionable configuration errors.
 func (c Config) Validate() error {
 	var problems []string
+	if c.SchemaVersion != schemaVersion {
+		problems = append(problems, fmt.Sprintf("schema_version must be %d, got %d; reload the page and try again", schemaVersion, c.SchemaVersion))
+	}
 	if c.Server.Port < 1 || c.Server.Port > 65535 {
 		problems = append(problems, "server port must be between 1 and 65535")
 	}
@@ -1389,8 +1472,10 @@ func (c Config) Validate() error {
 			problems = append(problems, "enter the streamer identity code before enabling Bilibili official mode")
 		}
 		if bili.Method == "official" {
-			if _, err := url.ParseRequestURI(bili.SignURL); err != nil {
-				problems = append(problems, "the Bilibili identity code signing service URL is invalid")
+			if signURL := strings.TrimSpace(bili.SignURL); signURL != "" {
+				if _, err := url.ParseRequestURI(signURL); err != nil {
+					problems = append(problems, "the Bilibili identity code signing service URL is invalid")
+				}
 			}
 		}
 	}

@@ -12,6 +12,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -504,6 +505,154 @@ func TestExampleConfig(t *testing.T) {
 	}
 	if cfg.Server.Port != DefaultPort {
 		t.Fatalf("unexpected example port %d", cfg.Server.Port)
+	}
+	example, err := os.ReadFile(filepath.Join("..", "..", "config.example.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"app_id", "sign_url"} {
+		if strings.Contains(string(example), key) {
+			t.Fatalf("example config should omit %s", key)
+		}
+	}
+}
+
+func TestDefaultConfigMatchesExample(t *testing.T) {
+	cfg := Default()
+	normalize(&cfg)
+	var example Config
+	if _, err := toml.DecodeFile(filepath.Join("..", "..", "config.example.toml"), &example); err != nil {
+		t.Fatal(err)
+	}
+	normalize(&example)
+	if !reflect.DeepEqual(cfg, example) {
+		t.Fatalf("default config differs from the example config:\ndefault: %+v\nexample: %+v", cfg, example)
+	}
+}
+
+func TestConfigSchemaVersionLoad(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		body string
+	}{
+		{"explicit current", "schema_version = 1\n\n[app]\n  language = \"en\"\n"},
+		{"missing version", "[app]\n  language = \"en\"\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "config.toml")
+			if err := os.WriteFile(path, []byte(test.body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cfg, _, err := Load(Overrides{ConfigPath: path, DataDir: filepath.Join(dir, "data")})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.SchemaVersion != schemaVersion {
+				t.Fatalf("schema_version = %d, want %d", cfg.SchemaVersion, schemaVersion)
+			}
+		})
+	}
+
+	for _, test := range []struct {
+		name string
+		body string
+	}{
+		{"zero", "schema_version = 0\n"},
+		{"negative", "schema_version = -1\n"},
+		{"newer", "schema_version = 2\n"},
+		{"far future", "schema_version = 99\n"},
+		{"wrong type", "schema_version = \"1\"\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "config.toml")
+			body := test.body + "\n[app]\n  language = \"en\"\n"
+			if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, _, err := Load(Overrides{ConfigPath: path, DataDir: filepath.Join(dir, "data")})
+			if err == nil || !strings.Contains(err.Error(), "schema_version") {
+				t.Fatalf("expected a schema_version error, got %v", err)
+			}
+			after, readErr := os.ReadFile(path)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			if string(after) != body {
+				t.Fatalf("rejected load rewrote the config file:\n%s", after)
+			}
+		})
+	}
+}
+
+func TestConfigSchemaVersionIsNotNormalized(t *testing.T) {
+	for _, version := range []int{0, -1, 2} {
+		cfg := Default()
+		cfg.SchemaVersion = version
+		normalize(&cfg)
+		if cfg.SchemaVersion != version {
+			t.Fatalf("normalize changed schema_version from %d to %d", version, cfg.SchemaVersion)
+		}
+		if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "schema_version") {
+			t.Fatalf("schema_version %d should fail validation, got %v", version, err)
+		}
+	}
+}
+
+func TestGeneratedDefaultConfigOmitsBilibiliOfficialOverrides(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	cfg, _, err := Load(Overrides{ConfigPath: path, DataDir: filepath.Join(dir, "data")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Sources.Bilibili.AppID != "" || cfg.Sources.Bilibili.SignURL != "" {
+		t.Fatalf("new config should leave official overrides empty: %+v", cfg.Sources.Bilibili)
+	}
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"app_id", "sign_url"} {
+		if strings.Contains(string(body), key) {
+			t.Fatalf("generated config should omit %s", key)
+		}
+	}
+}
+
+func TestBilibiliOfficialConfigAcceptsDefaultAndOverrideValues(t *testing.T) {
+	cfg := Default()
+	cfg.Sources.Bilibili.Enabled = true
+	cfg.Sources.Bilibili.Method = "official"
+	cfg.Sources.Bilibili.IdentityCode = "test-identity-code"
+	normalize(&cfg)
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("empty official overrides should use the built-in values: %v", err)
+	}
+
+	cfg.Sources.Bilibili.AppID = " 123456 "
+	cfg.Sources.Bilibili.SignURL = " https://signer.example/sign "
+	normalize(&cfg)
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("custom official overrides should be valid: %v", err)
+	}
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	var loaded Config
+	if _, err := toml.DecodeFile(path, &loaded); err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Sources.Bilibili.AppID != "123456" || loaded.Sources.Bilibili.SignURL != "https://signer.example/sign" {
+		t.Fatalf("custom official overrides were not saved: %+v", loaded.Sources.Bilibili)
+	}
+
+	cfg.Sources.Bilibili.SignURL = "not a url"
+	normalize(&cfg)
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "signing service URL is invalid") {
+		t.Fatalf("invalid custom signing service URL should fail validation, got %v", err)
 	}
 }
 

@@ -463,6 +463,11 @@ func (a *App) updateConfigWithSnapshotLocked(next config.Config) (config.Config,
 // updateConfigWithSnapshotUnlocked applies and persists a configuration while
 // the caller holds a.mu and the VTS operation lock.
 func (a *App) updateConfigWithSnapshotUnlocked(next config.Config) (config.Config, []string, error) {
+	// Certificate file overrides come from startup options rather than the
+	// config API. Keep their running values so a full-config save cannot clear
+	// them.
+	next.Server.TLSCertFile = a.cfg.Server.TLSCertFile
+	next.Server.TLSKeyFile = a.cfg.Server.TLSKeyFile
 	// Configuration responses only expose credential presence. Preserve the
 	// stored values when a client sends the masked fields back unchanged.
 	next.PreserveMaskedSecrets(a.cfg)
@@ -496,6 +501,12 @@ func (a *App) updateConfigWithSnapshotUnlocked(next config.Config) (config.Confi
 	}
 	if next.Server.AvatarConcurrency != a.cfg.Server.AvatarConcurrency {
 		restart = append(restart, "server.avatar_concurrency")
+	}
+	if next.Storage.DataDir != a.cfg.Storage.DataDir {
+		restart = append(restart, "storage.data_dir")
+	}
+	if next.Storage.DatabasePath != a.cfg.Storage.DatabasePath {
+		restart = append(restart, "storage.database_path")
 	}
 	if next.App.LogOutput != a.cfg.App.LogOutput || next.App.LogDir != a.cfg.App.LogDir || next.App.LogMaxMB != a.cfg.App.LogMaxMB {
 		restart = append(restart, "app.log")

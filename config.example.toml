@@ -52,9 +52,6 @@ room_id = ""
 # 可选。遇到消息读取受限时，可在设置页的“直播平台”中登录获取。
 cookie = ""
 identity_code = ""
-app_id = "1651388990835"
-# 身份码会发送到这个签名服务。请使用你信任的服务。
-sign_url = "https://soft.ceve-market.org/bopen/sign"
 user_agent = ""
 
 [sources.kuaishou]

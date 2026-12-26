@@ -66,6 +66,8 @@
 
 `PUT` 与 `PATCH /api/config` 同配置文件加载共用 `config.Config.Validate`。网页醒目区、VRChat OSC、VTube Studio、DG-LAB 和 Webhook 的规则列表各自最多 500 条；保存后的列表超过 500 条，返回 400 `invalid_config`，原配置保持不变。规则数量由后端校验，前端不校验；超过上限的配置文件会被拒绝加载。
 
+`GET /api/config` 的 `config.schema_version` 是只读字段；`PUT` 或 `PATCH /api/config` 中提交的值与后端当前值不一致时返回 400 `invalid_config`，原配置和配置文件保持不变。`server.tls_cert_file` 和 `server.tls_key_file` 不进入配置 API，提交这两个字段会按未知字段返回 400；通过启动参数或环境变量提供的证书文件仍会保留。
+
 `GET /api/config`、`PUT` / `PATCH /api/config` 的响应以及 VTS 连接和忘记验证接口响应中的 `config`，不返回这些凭据的原值：哔哩哔哩、快手和 AcFun 的登录 Cookie、哔哩哔哩身份码、快手转发令牌、YouTube API 密钥、Twitch Client Secret / Access Token / Refresh Token、`server.tls_cert_pem`、`server.tls_key_pem` 和 `consumers.vts.authentication_token`。非空值替换为 `configured`，空值保持空字符串。Webhook 规则地址不属于这套配置响应的隐藏范围，诊断接口仍会隐藏它。上述凭据字段在 `PUT` / `PATCH` 中收到 `configured` 表示保留当前已保存值，收到空字符串表示清除，收到其他值表示替换，因此读取到的脱敏配置可以安全回传。
 
 `PATCH /api/config` 以最新配置为底按 JSON Merge Patch 合并：对象递归合并，数组和标量整体替换，`null` 删除对象成员，省略字段保持不变。合并、校验和保存都在配置锁内完成，未提交字段不会被并发保存覆盖。删除整个规则或参数列表时保存为空列表，缺少的网页筛选项按默认值处理；字段名区分大小写，未知字段以及未知的平台或消息类型筛选项会被拒绝。前端比较读取快照和当前草稿，只发送改变的字段；未改动的凭据标记不会出现在请求中，对象键顺序变化不算修改。

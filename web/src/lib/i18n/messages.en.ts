@@ -150,15 +150,6 @@ export const messages = {
   "input.bilibili.identityCode": "Streamer identity code",
   "input.bilibili.identityCodeHint":
     "Get it from the live open platform; used only with the official identity code.",
-  "input.bilibili.signUrl": "Identity code signing service",
-  "input.bilibili.signUrlHint":
-    "The identity code is sent to this service, so enter an address you trust.",
-  "input.bilibili.appId": "Open platform app ID",
-  "input.bilibili.appIdCreditPrefix":
-    "The default app ID and signing service come from ",
-  "input.bilibili.appIdCreditProject": "copyliu/bililive_dm",
-  "input.bilibili.appIdCreditSuffix":
-    ", with thanks to that project for the integration reference.",
   "input.bilibili.noticeOfficial":
     "The official identity code is more stable, but it provides no viewer counts, follow events, or share events, and entry messages are rate-limited.",
   "input.bilibili.noticeWeb":
@@ -1033,6 +1024,8 @@ export const messages = {
     "If you already have certificate files, you can also specify them with a startup argument or environment variable.",
   "settings.certExternalHint":
     "The certificate and private key come from a startup argument or environment variable, so importing on this page is disabled.",
+  "settings.certExternalProvided":
+    "Provided by a startup argument or environment variable",
   "settings.certReadFailed": "Could not read the file: {message}",
   "settings.certTooLarge":
     "The file must be 512 KB or smaller. Choose another file.",

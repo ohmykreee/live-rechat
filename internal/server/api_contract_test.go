@@ -63,6 +63,7 @@ func TestMappingListLimitOutsideRangeFallsBackToDefault(t *testing.T) {
 
 func TestConfigUpdateRejectsMoreThanMaxRulesPerConsumer(t *testing.T) {
 	ts, application := newTestServer(t)
+	initialRules := len(application.Config().Consumers.Webhook.Rules)
 	rule := config.WebhookRule{
 		ID: "webhook-rule", Name: "webhook", Enabled: true,
 		Platforms: []string{"bilibili"}, Kind: "gift",
@@ -116,7 +117,7 @@ func TestConfigUpdateRejectsMoreThanMaxRulesPerConsumer(t *testing.T) {
 	if status != http.StatusBadRequest || code != "invalid_config" || !strings.Contains(message, wantMessage) {
 		t.Fatalf("one-shot over-limit update returned status=%d code=%q message=%q", status, code, message)
 	}
-	if got := len(application.Config().Consumers.Webhook.Rules); got != 0 {
+	if got := len(application.Config().Consumers.Webhook.Rules); got != initialRules {
 		t.Fatalf("rejected over-limit update changed saved rules to %d", got)
 	}
 
