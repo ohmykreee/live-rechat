@@ -10,7 +10,7 @@
 |---|---|---|
 | Go | `go.mod` 中的版本（1.26）或更新 | 编译程序、运行 Go 测试 |
 | Node.js | 26.14.0 | 构建前端、运行单元测试与端到端测试 |
-| pnpm | 12.8.1 | 安装前端依赖、执行前端脚本 |
+| pnpm | 12.31.0 | 安装前端依赖、执行前端脚本 |
 | Prettier | 与 `web` 依赖匹配 | 格式化前端源码与测试 |
 | Playwright Chromium | 与 `web` 依赖匹配 | 端到端测试、生成应用图标 |
 
@@ -71,7 +71,7 @@ bash scripts/build-ci.sh linux amd64
 
 `Dockerfile` 是多阶段构建，只产出 Linux amd64 / arm64：
 
-- `web`：`node:26.14.0-trixie-slim`，用 `npm install -g pnpm@12.8.1` 安装锁定版本，执行 `pnpm install --frozen-lockfile` 与 `pnpm build`。
+- `web`：`node:26.14.0-trixie-slim`，用 `npm install -g pnpm@12.31.0` 安装锁定版本，执行 `pnpm install --frozen-lockfile` 与 `pnpm build`。
 - `build`：`golang:1.26-trixie`，把 `web/dist` 复制进源码，用 `CGO_ENABLED=0` 交叉编译到 `$TARGETARCH`；版本信息由 `VERSION`、`CHANNEL`、`COMMIT`、`BUILT` 四个 build arg 写入。
 - 最终阶段：`gcr.io/distroless/static-debian13:nonroot`，应用文件只有静态二进制、`LICENSE` 与 `TRADEMARK.md`，另加归 UID 65532 所有的 `/config` 与 `/data`。
 
@@ -196,7 +196,7 @@ node scripts/make-icon.mjs
 
 `.github/workflows/checks.yml` 是可复用的检查门禁：
 
-- Ubuntu，Go 版本取自 `go.mod`，Node.js `26.14.0`，pnpm `12.8.1`；
+- Ubuntu，Go 版本取自 `go.mod`，Node.js `26.14.0`，pnpm `12.31.0`；
 - `pnpm install --frozen-lockfile`、`pnpm check`、`pnpm format:check`、`pnpm test`、`pnpm build`；
 - `go vet ./...`、`go test -covermode=atomic -coverprofile=coverage.out ./...`；
 - 安装 `gcc` 与 `libc6-dev` 后运行 `go test -race -count=1 ./...`；常规测试失败时仍会执行竞态检查；

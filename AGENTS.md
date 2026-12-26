@@ -126,7 +126,7 @@ node scripts/make-icon.mjs
 node scripts/osc-mock.mjs --listen 127.0.0.1:9000
 ```
 
-构建与 CI 固定使用 Go 1.26（由 `go.mod` 决定）、Node.js 26.14.0、pnpm 12.8.1。
+构建与 CI 固定使用 Go 1.26（由 `go.mod` 决定）、Node.js 26.14.0、pnpm 12.31.0。
 
 `.gitattributes` 将所有文本文件固定为 LF；不要提交 CRLF 文本。根目录 `dist/`、配置、数据目录、本地登录信息、构建时生成的 `*.syso` 和 `web/dist` 构建产物都由 `.gitignore` 排除；`web/dist` 只保留 `.gitkeep`，让 `go:embed` 在未构建前端时也能编译。
 

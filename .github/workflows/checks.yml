@@ -44,7 +44,7 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
         with:
-          version: 12.8.1
+          version: 12.31.0
 
       # `pnpm-workspace.yaml` sets `engineStrict` and `minimumReleaseAge`; an
       # install on a mismatched toolchain fails here instead of producing a

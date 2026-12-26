@@ -106,7 +106,7 @@ ReChat 先接收不同平台的直播互动，统一消息样式和匹配规则�
 
 ### 从源码构建
 
-需要 Go 1.26 及以上、Node.js 26.14.0 和 pnpm 12.8.1。
+需要 Go 1.26 及以上、Node.js 26.14.0 和 pnpm 12.31.0。
 
 ```powershell
 .\scripts\build.ps1

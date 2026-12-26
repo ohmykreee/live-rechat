@@ -102,7 +102,7 @@ If startup fails, the window stays on the error message; press Enter to exit (te
 
 ### Build from source
 
-Requires Go 1.26 or later, Node.js 26.14.0 and pnpm 12.8.1.
+Requires Go 1.26 or later, Node.js 26.14.0 and pnpm 12.31.0.
 
 ```powershell
 .\scripts\build.ps1

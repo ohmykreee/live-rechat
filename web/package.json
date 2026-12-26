@@ -6,7 +6,7 @@
   "//engines": "The toolchain CI installs and the one used locally: Node 26 LTS and pnpm 12, pinned exactly so the compiler and its lib types cannot drift between a runner and a local run.",
   "engines": {
     "node": "26.14.0",
-    "pnpm": "12.8.1"
+    "pnpm": "12.31.0"
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",

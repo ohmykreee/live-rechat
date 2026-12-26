@@ -20,7 +20,7 @@ FROM --platform=$BUILDPLATFORM node:26.14.0-trixie-slim AS web
 
 # Node 26 images no longer ship corepack; install the pnpm version that the
 # frontend's `engines` field requires.
-RUN npm install --global pnpm@12.8.1
+RUN npm install --global pnpm@12.31.0
 
 WORKDIR /src/web
 COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
