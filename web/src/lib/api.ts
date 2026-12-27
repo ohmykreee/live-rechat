@@ -23,6 +23,7 @@ import type {
   VTSRule,
   WebhookRule,
 } from "./types";
+import type { ConfigPatch } from "./config-patch";
 import { t } from "./i18n";
 
 export class ApiError extends Error {
@@ -71,12 +72,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   state: () => request<StateResponse>("/api/state"),
   config: () => request<ConfigResponse>("/api/config"),
-  saveConfig: (config: AppConfig) =>
+  patchConfig: (patch: ConfigPatch) =>
     request<{ ok: boolean; restart_required: string[]; config: AppConfig }>(
       "/api/config",
       {
-        method: "PUT",
-        body: JSON.stringify({ config }),
+        method: "PATCH",
+        body: JSON.stringify({ config: patch }),
       },
     ),
   diagnostics: () => request<Diagnostics>("/api/diagnostics"),

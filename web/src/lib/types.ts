@@ -8,6 +8,8 @@ export type OSCRuleValueType = "bool" | "int" | "float";
 export type LogLevel = "debug" | "info" | "warn" | "error";
 
 export interface AppConfig {
+  // The configuration API returns stored credentials only as the presence
+  // marker "configured" (or ""), never as their real values.
   schema_version: number;
   app: {
     theme: ThemePreference;

@@ -57,7 +57,7 @@ func (s *Server) handleState(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) handleGetConfig(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"config":  s.app.Config(),
+		"config":  s.app.Config().MaskSecrets(),
 		"runtime": s.app.RuntimeInfo(),
 	})
 }
@@ -86,8 +86,64 @@ func (s *Server) handlePutConfig(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":               true,
 		"restart_required": restart,
-		"config":           applied,
+		"config":           applied.MaskSecrets(),
 	})
+}
+
+func (s *Server) handlePatchConfig(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Config json.RawMessage `json:"config"`
+	}
+	if err := readJSON(w, r, &body, 2<<20); err != nil {
+		field, message := describeConfigDecodeError(err)
+		args := []any{"error", err}
+		if field != "" {
+			args = append(args, "field", field)
+		}
+		s.logger.Warn("config patch failed: bad json", args...)
+		writeError(w, http.StatusBadRequest, "bad_json", message)
+		return
+	}
+	trimmed := strings.TrimSpace(string(body.Config))
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		s.logger.Warn("config patch failed: config is not an object")
+		writeError(w, http.StatusBadRequest, "bad_json", "config must be a JSON object, refresh the page and try again")
+		return
+	}
+	applied, restart, err := s.app.PatchConfig([]byte(trimmed))
+	if err != nil && isConfigDecodeError(err) {
+		field, message := describeConfigDecodeError(err)
+		args := []any{"error", err}
+		if field != "" {
+			args = append(args, "field", field)
+		}
+		s.logger.Warn("config patch failed: bad json", args...)
+		writeError(w, http.StatusBadRequest, "bad_json", message)
+		return
+	}
+	if err != nil {
+		s.logger.Warn("config patch failed: validation", "error", err)
+		writeError(w, http.StatusBadRequest, "invalid_config", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":               true,
+		"restart_required": restart,
+		"config":           applied.MaskSecrets(),
+	})
+}
+
+func isConfigDecodeError(err error) bool {
+	var typeErr *json.UnmarshalTypeError
+	if errors.As(err, &typeErr) {
+		return true
+	}
+	var syntaxErr *json.SyntaxError
+	if errors.As(err, &syntaxErr) {
+		return true
+	}
+	return err.Error() == "config patch must be a JSON object" ||
+		strings.HasPrefix(err.Error(), "json: unknown field ")
 }
 
 func (s *Server) handleDiagnostics(w http.ResponseWriter, _ *http.Request) {
@@ -397,7 +453,7 @@ func (s *Server) handleVTSConnect(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "vts_connect_failed", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "verified": true, "config": cfg})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "verified": true, "config": cfg.MaskSecrets()})
 }
 
 func (s *Server) handleVTSForget(w http.ResponseWriter, _ *http.Request) {
@@ -406,7 +462,7 @@ func (s *Server) handleVTSForget(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusBadRequest, "vts_forget_failed", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "config": cfg})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "config": cfg.MaskSecrets()})
 }
 
 func (s *Server) handleVTSRefresh(w http.ResponseWriter, r *http.Request) {

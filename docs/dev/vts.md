@@ -12,7 +12,7 @@
 - 首次验证的 `AuthenticationTokenRequest` 携带 `pluginIcon`，内容是 [`assets/vts-plugin-icon.png`](../../assets/vts-plugin-icon.png)（由应用图标生成的 128×128 PNG）的 Base64 编码，VTube Studio 在授权弹窗中显示它；`AuthenticationRequest` 不重复发送图标。
 - “忘记验证”清除配置中的令牌并关闭当前连接，之后可以修改地址并重新验证。VTube Studio 侧撤销该插件后，令牌验证会失败并显示需要忘记验证后重连；程序不会悄悄重新申请令牌或弹出窗口。
 - 连接断开后从 2 秒开始按倍率退避重连，上限 30 秒；稳定连接 30 秒后重新从 2 秒开始。连接被禁用或没有验证时不会连接。
-- 消费层只保留一个活动 WebSocket；连接前先关闭旧连接。验证阶段的临时连接在返回令牌前关闭。令牌只保存在本机配置，诊断接口把它替换为 `configured`，日志不输出令牌。
+- 消费层只保留一个活动 WebSocket；连接前先关闭旧连接。验证阶段的临时连接在返回令牌前关闭。令牌只保存在本机配置，配置 API 和诊断接口都把它替换为 `configured`，日志不输出令牌。
 - 连接后订阅 `ModelLoadedEvent`；模型加载或卸载时重新读取热键和参数。也可以手动刷新；每次打开 VTS 规则编辑窗口时还会静默刷新一次，不阻塞窗口。
 
 ## 热键与参数
@@ -47,7 +47,7 @@
 - `POST /api/consumers/vts/forget`：清除验证并断开，返回 `{ok, config}`。
 - `POST /api/consumers/vts/refresh`：读取当前热键和输入参数，未连接时返回错误。
 - `POST /api/consumers/vts/test`：接受 `{rule_id}`，按已保存规则测试一次。
-- 上述写接口和其它配置保存互斥，避免验证弹窗期间保存了另一组目标地址。`PUT /api/config` 在已保存验证时修改实例地址或端口会被拒绝，错误提示先忘记验证。
+- 上述写接口和其它配置保存互斥，避免验证弹窗期间保存了另一组目标地址。`PUT` 与 `PATCH /api/config` 在已保存验证时修改实例地址或端口会被拒绝，错误提示先忘记验证。
 
 ## 测试
 

@@ -197,7 +197,7 @@
 
 ## Twitch
 
-两种方式都需要用户访问令牌，程序启动时调用 `https://id.twitch.tv/oauth2/validate` 获取账号和权限；配置了 Client ID、Client Secret 和刷新令牌时会在令牌临近过期或被拒绝时自动续期，并把新令牌写回本机配置。只验证用户令牌；应用访问令牌不能用于 EventSub WebSocket。续期后的令牌会写回 `config.toml`；控制台页面打开过久时，保存设置前先刷新页面，避免用旧令牌覆盖新令牌。
+两种方式都需要用户访问令牌，程序启动时调用 `https://id.twitch.tv/oauth2/validate` 获取账号和权限；配置了 Client ID、Client Secret 和刷新令牌时会在令牌临近过期或被拒绝时自动续期，并把新令牌写回本机配置。只验证用户令牌；应用访问令牌不能用于 EventSub WebSocket。续期后的令牌会写回 `config.toml`；配置 API 只向页面返回存在标记，保存设置时未修改的凭据不会提交，因此不会覆盖这段时间内自动续期的新令牌。只有页面填入新令牌或清除凭据时才会改变它。
 
 ### EventSub（`method = "eventsub"`）
 

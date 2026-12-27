@@ -925,12 +925,52 @@ func (c *Config) ResolveLanguage() {
 	}
 }
 
+// normalizeCollections fills missing filter defaults and makes empty rule and
+// parameter lists non-nil, so an explicit empty list also stays empty across a
+// save and reload instead of inheriting a default from the next load.
+func normalizeCollections(cfg *Config) {
+	if cfg.Consumers.Web.Filters == nil {
+		cfg.Consumers.Web.Filters = defaultFilters()
+	}
+	if cfg.Consumers.Web.Highlight.Rules == nil {
+		cfg.Consumers.Web.Highlight.Rules = []WebHighlightRule{}
+	}
+	if cfg.Consumers.OSC.Rules == nil {
+		cfg.Consumers.OSC.Rules = []OSCRule{}
+	}
+	if cfg.Consumers.VTS.Parameters == nil {
+		cfg.Consumers.VTS.Parameters = []VTSParameter{}
+	}
+	if cfg.Consumers.VTS.Rules == nil {
+		cfg.Consumers.VTS.Rules = []VTSRule{}
+	}
+	if cfg.Consumers.Webhook.Rules == nil {
+		cfg.Consumers.Webhook.Rules = []WebhookRule{}
+	}
+	if cfg.Consumers.DGLab.Rules == nil {
+		cfg.Consumers.DGLab.Rules = []DGLabRule{}
+	}
+}
+
 // normalize fills semantic defaults for empty fields. Numeric settings are
 // already populated from Default before decoding, so explicit out-of-range
 // values are left for Validate to report instead of being silently replaced.
 func normalize(cfg *Config) {
 	if cfg.SchemaVersion <= 0 {
 		cfg.SchemaVersion = 1
+	}
+	normalizeCollections(cfg)
+	defaults := defaultFilters()
+	for _, platform := range domain.AllPlatforms {
+		if cfg.Consumers.Web.Filters[platform] == nil {
+			cfg.Consumers.Web.Filters[platform] = defaults[platform]
+			continue
+		}
+		for _, kind := range domain.AllKinds {
+			if _, exists := cfg.Consumers.Web.Filters[platform][string(kind)]; !exists {
+				cfg.Consumers.Web.Filters[platform][string(kind)] = defaults[platform][string(kind)]
+			}
+		}
 	}
 	if cfg.App.Theme == "" {
 		cfg.App.Theme = "auto"
@@ -988,25 +1028,6 @@ func normalize(cfg *Config) {
 	cfg.Sources.Twitch.AccessToken = strings.TrimSpace(cfg.Sources.Twitch.AccessToken)
 	cfg.Sources.Twitch.RefreshToken = strings.TrimSpace(cfg.Sources.Twitch.RefreshToken)
 	cfg.Consumers.Web.CSSOverride = SanitizeCSSOverride(cfg.Consumers.Web.CSSOverride)
-	defaults := defaultFilters()
-	if cfg.Consumers.Web.Filters == nil {
-		cfg.Consumers.Web.Filters = defaults
-	} else {
-		for _, platform := range domain.AllPlatforms {
-			if cfg.Consumers.Web.Filters[platform] == nil {
-				cfg.Consumers.Web.Filters[platform] = defaults[platform]
-				continue
-			}
-			for _, kind := range domain.AllKinds {
-				if _, exists := cfg.Consumers.Web.Filters[platform][string(kind)]; !exists {
-					cfg.Consumers.Web.Filters[platform][string(kind)] = defaults[platform][string(kind)]
-				}
-			}
-		}
-	}
-	if cfg.Consumers.Web.Highlight.Rules == nil {
-		cfg.Consumers.Web.Highlight.Rules = []WebHighlightRule{}
-	}
 	for i := range cfg.Consumers.Web.Highlight.Rules {
 		rule := &cfg.Consumers.Web.Highlight.Rules[i]
 		if rule.ID == "" {
@@ -1021,9 +1042,6 @@ func normalize(cfg *Config) {
 	}
 	if cfg.Consumers.OSC.AddressPrefix == "" {
 		cfg.Consumers.OSC.AddressPrefix = "/avatar/parameters/"
-	}
-	if cfg.Consumers.OSC.Rules == nil {
-		cfg.Consumers.OSC.Rules = []OSCRule{}
 	}
 	for i := range cfg.Consumers.OSC.Rules {
 		rule := &cfg.Consumers.OSC.Rules[i]
@@ -1046,16 +1064,10 @@ func normalize(cfg *Config) {
 		vts.Host = "127.0.0.1"
 	}
 	vts.AuthenticationToken = strings.TrimSpace(vts.AuthenticationToken)
-	if vts.Parameters == nil {
-		vts.Parameters = []VTSParameter{}
-	}
 	for i := range vts.Parameters {
 		parameter := &vts.Parameters[i]
 		parameter.Name = strings.TrimSpace(parameter.Name)
 		parameter.Explanation = strings.TrimSpace(parameter.Explanation)
-	}
-	if vts.Rules == nil {
-		vts.Rules = []VTSRule{}
 	}
 	for i := range vts.Rules {
 		rule := &vts.Rules[i]
@@ -1072,9 +1084,6 @@ func normalize(cfg *Config) {
 		rule.HotkeyID = strings.TrimSpace(rule.HotkeyID)
 		rule.ParameterName = strings.TrimSpace(rule.ParameterName)
 	}
-	if cfg.Consumers.Webhook.Rules == nil {
-		cfg.Consumers.Webhook.Rules = []WebhookRule{}
-	}
 	for i := range cfg.Consumers.Webhook.Rules {
 		rule := &cfg.Consumers.Webhook.Rules[i]
 		if rule.ID == "" {
@@ -1086,9 +1095,6 @@ func normalize(cfg *Config) {
 		rule.URL = strings.TrimSpace(rule.URL)
 	}
 	cfg.Consumers.DGLab.CustomWaveforms = normalizeCustomWaveforms(cfg.Consumers.DGLab.CustomWaveforms)
-	if cfg.Consumers.DGLab.Rules == nil {
-		cfg.Consumers.DGLab.Rules = []DGLabRule{}
-	}
 	for i := range cfg.Consumers.DGLab.Rules {
 		rule := &cfg.Consumers.DGLab.Rules[i]
 		if rule.ID == "" {
@@ -1832,65 +1838,81 @@ func (c Config) BaseURL() string {
 
 // FiltersFor reports whether the web consumer may display platform/kind.
 func (c Config) FiltersFor(platform string, kind domain.Kind) bool {
+	fallback := kind != domain.KindInteraction
 	if c.Consumers.Web.Filters == nil {
-		return true
+		return fallback
 	}
 	byKind, ok := c.Consumers.Web.Filters[platform]
 	if !ok {
-		return true
+		return fallback
 	}
 	value, ok := byKind[string(kind)]
 	if !ok {
-		return true
+		return fallback
 	}
 	return value
 }
 
-// Redacted returns a copy safe for diagnostics. It is not a security boundary;
-// the local configuration API still needs real values for editing.
-func (c Config) Redacted() Config {
+// SecretMarker replaces a stored credential in browser-facing configuration
+// responses. The browser can tell whether a value is saved without receiving it.
+const SecretMarker = "configured"
+
+// MaskSecrets returns a copy with credentials replaced by their presence marker.
+// The configuration API uses this for responses sent to the browser.
+func (c Config) MaskSecrets() Config {
 	copy := c
-	if copy.Sources.Bilibili.Cookie != "" {
-		copy.Sources.Bilibili.Cookie = "configured"
+	mask := func(value *string) {
+		if *value != "" {
+			*value = SecretMarker
+		}
 	}
-	if copy.Sources.Bilibili.IdentityCode != "" {
-		copy.Sources.Bilibili.IdentityCode = "configured"
+	mask(&copy.Sources.Bilibili.Cookie)
+	mask(&copy.Sources.Bilibili.IdentityCode)
+	mask(&copy.Sources.Kuaishou.Cookie)
+	mask(&copy.Sources.Kuaishou.RelayToken)
+	mask(&copy.Sources.AcFun.Cookie)
+	mask(&copy.Sources.YouTube.APIKey)
+	mask(&copy.Sources.Twitch.ClientSecret)
+	mask(&copy.Sources.Twitch.AccessToken)
+	mask(&copy.Sources.Twitch.RefreshToken)
+	mask(&copy.Server.TLSCertPEM)
+	mask(&copy.Server.TLSKeyPEM)
+	mask(&copy.Consumers.VTS.AuthenticationToken)
+	return copy
+}
+
+// PreserveMaskedSecrets restores the previous value wherever a masked
+// configuration response was sent back unchanged. An empty value still clears
+// the credential, and a real replacement value still replaces it.
+func (c *Config) PreserveMaskedSecrets(previous Config) {
+	restore := func(value *string, previous string) {
+		if *value == SecretMarker {
+			*value = previous
+		}
 	}
-	if copy.Sources.Kuaishou.Cookie != "" {
-		copy.Sources.Kuaishou.Cookie = "configured"
-	}
-	if copy.Sources.Kuaishou.RelayToken != "" {
-		copy.Sources.Kuaishou.RelayToken = "configured"
-	}
-	if copy.Sources.AcFun.Cookie != "" {
-		copy.Sources.AcFun.Cookie = "configured"
-	}
-	if copy.Sources.YouTube.APIKey != "" {
-		copy.Sources.YouTube.APIKey = "configured"
-	}
-	if copy.Sources.Twitch.ClientSecret != "" {
-		copy.Sources.Twitch.ClientSecret = "configured"
-	}
-	if copy.Sources.Twitch.AccessToken != "" {
-		copy.Sources.Twitch.AccessToken = "configured"
-	}
-	if copy.Sources.Twitch.RefreshToken != "" {
-		copy.Sources.Twitch.RefreshToken = "configured"
-	}
-	if copy.Server.TLSCertPEM != "" {
-		copy.Server.TLSCertPEM = "configured"
-	}
-	if copy.Server.TLSKeyPEM != "" {
-		copy.Server.TLSKeyPEM = "configured"
-	}
-	if copy.Consumers.VTS.AuthenticationToken != "" {
-		copy.Consumers.VTS.AuthenticationToken = "configured"
-	}
+	restore(&c.Sources.Bilibili.Cookie, previous.Sources.Bilibili.Cookie)
+	restore(&c.Sources.Bilibili.IdentityCode, previous.Sources.Bilibili.IdentityCode)
+	restore(&c.Sources.Kuaishou.Cookie, previous.Sources.Kuaishou.Cookie)
+	restore(&c.Sources.Kuaishou.RelayToken, previous.Sources.Kuaishou.RelayToken)
+	restore(&c.Sources.AcFun.Cookie, previous.Sources.AcFun.Cookie)
+	restore(&c.Sources.YouTube.APIKey, previous.Sources.YouTube.APIKey)
+	restore(&c.Sources.Twitch.ClientSecret, previous.Sources.Twitch.ClientSecret)
+	restore(&c.Sources.Twitch.AccessToken, previous.Sources.Twitch.AccessToken)
+	restore(&c.Sources.Twitch.RefreshToken, previous.Sources.Twitch.RefreshToken)
+	restore(&c.Server.TLSCertPEM, previous.Server.TLSCertPEM)
+	restore(&c.Server.TLSKeyPEM, previous.Server.TLSKeyPEM)
+	restore(&c.Consumers.VTS.AuthenticationToken, previous.Consumers.VTS.AuthenticationToken)
+}
+
+// Redacted returns a copy safe for diagnostics. It also hides Webhook addresses
+// that the configuration API returns for editing.
+func (c Config) Redacted() Config {
+	copy := c.MaskSecrets()
 	if len(copy.Consumers.Webhook.Rules) > 0 {
 		rules := append([]WebhookRule(nil), copy.Consumers.Webhook.Rules...)
 		for i := range rules {
 			if rules[i].URL != "" {
-				rules[i].URL = "configured"
+				rules[i].URL = SecretMarker
 			}
 		}
 		copy.Consumers.Webhook.Rules = rules

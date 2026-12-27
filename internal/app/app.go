@@ -380,6 +380,20 @@ func (a *App) UpdateConfigWithSnapshot(next config.Config) (config.Config, []str
 	return a.updateConfigWithSnapshotLocked(next)
 }
 
+// PatchConfig merges a JSON Merge Patch with the latest configuration under the
+// config locks, so omitted fields keep changes saved by other requests.
+func (a *App) PatchConfig(patch []byte) (config.Config, []string, error) {
+	a.vtsOpMu.Lock()
+	defer a.vtsOpMu.Unlock()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	next, err := config.PatchConfig(a.cfg, patch)
+	if err != nil {
+		return config.Config{}, nil, err
+	}
+	return a.updateConfigWithSnapshotUnlocked(next)
+}
+
 // ConnectVTS verifies a new VTube Studio instance when no token is saved.
 // With an existing verification it simply reconnects to that same target.
 func (a *App) ConnectVTS(ctx context.Context) (config.Config, error) {
@@ -449,6 +463,9 @@ func (a *App) updateConfigWithSnapshotLocked(next config.Config) (config.Config,
 // updateConfigWithSnapshotUnlocked applies and persists a configuration while
 // the caller holds a.mu and the VTS operation lock.
 func (a *App) updateConfigWithSnapshotUnlocked(next config.Config) (config.Config, []string, error) {
+	// Configuration responses only expose credential presence. Preserve the
+	// stored values when a client sends the masked fields back unchanged.
+	next.PreserveMaskedSecrets(a.cfg)
 	next.ResolveLanguage()
 	if err := next.Validate(); err != nil {
 		return config.Config{}, nil, err

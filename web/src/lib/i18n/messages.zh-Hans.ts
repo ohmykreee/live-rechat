@@ -60,6 +60,8 @@ export const messages = {
   "common.relogin": "重新登录",
   "common.loggedIn": "已登录",
   "common.loggedOut": "未登录",
+  "common.secretConfigured": "已配置，输入新值可替换",
+  "common.clearSecret": "清除已配置的值",
   "common.restartSource": "重新连接",
   "common.closeDialog": "关闭弹窗",
 

@@ -66,6 +66,8 @@ export const messages = {
   "common.relogin": "Log in again",
   "common.loggedIn": "Logged in",
   "common.loggedOut": "Not logged in",
+  "common.secretConfigured": "Configured. Enter a new value to replace it.",
+  "common.clearSecret": "Clear configured value",
   "common.restartSource": "Reconnect",
   "common.closeDialog": "Close dialog",
 

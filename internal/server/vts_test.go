@@ -218,8 +218,11 @@ func TestVTSConnectAndForgetEndpoints(t *testing.T) {
 	if err := json.Unmarshal(payload, &connectResult); err != nil {
 		t.Fatal(err)
 	}
-	if !connectResult.OK || !connectResult.Verified || connectResult.Config.Consumers.VTS.AuthenticationToken != fake.token {
+	if !connectResult.OK || !connectResult.Verified || connectResult.Config.Consumers.VTS.AuthenticationToken != config.SecretMarker {
 		t.Fatalf("connect did not return the verified config: %+v", connectResult)
+	}
+	if got := application.Config().Consumers.VTS.AuthenticationToken; got != fake.token {
+		t.Fatalf("verified token was not stored: %q", got)
 	}
 	fake.mu.Lock()
 	tokenRequests := fake.tokenRequest
@@ -251,8 +254,8 @@ func TestVTSConnectAndForgetEndpoints(t *testing.T) {
 		Config config.Config `json:"config"`
 	}
 	getJSON(t, ts.URL+"/api/config", &configResponse)
-	if configResponse.Config.Consumers.VTS.AuthenticationToken != fake.token {
-		t.Fatalf("saved token missing from config response: %+v", configResponse.Config.Consumers.VTS)
+	if configResponse.Config.Consumers.VTS.AuthenticationToken != config.SecretMarker {
+		t.Fatalf("config response did not hide the saved token: %+v", configResponse.Config.Consumers.VTS)
 	}
 
 	status, payload = postJSONResponse(t, ts.URL+"/api/consumers/vts/connect", map[string]any{})

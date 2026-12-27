@@ -18,6 +18,7 @@
   import { Input } from "$lib/components/ui/input";
   import { Label } from "$lib/components/ui/label";
   import { Switch } from "$lib/components/ui/switch";
+  import SecretInput from "$lib/components/SecretInput.svelte";
 
   type Props = {
     config: AppConfig;
@@ -112,10 +113,8 @@
 
     <div class="space-y-2">
       <Label for="tw-token">{t("input.twitch.accessToken")}</Label>
-      <Input
+      <SecretInput
         id="tw-token"
-        type="password"
-        autocomplete="off"
         bind:value={config.sources.twitch.access_token}
       />
       <p class="text-xs text-muted-foreground">
@@ -136,10 +135,8 @@
         </div>
         <div class="space-y-2">
           <Label for="tw-secret">{t("input.twitch.clientSecret")}</Label>
-          <Input
+          <SecretInput
             id="tw-secret"
-            type="password"
-            autocomplete="off"
             bind:value={config.sources.twitch.client_secret}
           />
           <p class="text-xs text-muted-foreground">
@@ -149,10 +146,8 @@
       </div>
       <div class="space-y-2">
         <Label for="tw-refresh">{t("input.twitch.refreshToken")}</Label>
-        <Input
+        <SecretInput
           id="tw-refresh"
-          type="password"
-          autocomplete="off"
           bind:value={config.sources.twitch.refresh_token}
         />
         <p class="text-xs text-muted-foreground">
@@ -180,10 +175,8 @@
           </div>
           <div class="space-y-2">
             <Label for="tw-secret">{t("input.twitch.clientSecret")}</Label>
-            <Input
+            <SecretInput
               id="tw-secret"
-              type="password"
-              autocomplete="off"
               bind:value={config.sources.twitch.client_secret}
             />
             <p class="text-xs text-muted-foreground">
@@ -193,10 +186,8 @@
         </div>
         <div class="space-y-2">
           <Label for="tw-refresh">{t("input.twitch.refreshToken")}</Label>
-          <Input
+          <SecretInput
             id="tw-refresh"
-            type="password"
-            autocomplete="off"
             bind:value={config.sources.twitch.refresh_token}
           />
           <p class="text-xs text-muted-foreground">

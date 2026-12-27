@@ -14,8 +14,9 @@
 |---|---|---|
 | GET | `/api/health` | 返回 `{ok, time}`，不需要认证 |
 | GET | `/api/state` | 源状态、处理统计、网页 / OSC / VTS / 郊狼 / Webhook 状态、版本检查、路径与覆盖项 |
-| GET | `/api/config` | `{config, runtime}`；包含登录信息、证书私钥等敏感字段 |
-| PUT | `/api/config` | 应用并保存整份配置 |
+| GET | `/api/config` | `{config, runtime}`；凭据字段只返回存在标记 `configured`，未设置为空字符串 |
+| PUT | `/api/config` | 用提交的整份配置替换并保存；凭据的 `configured` 标记表示保留原值 |
+| PATCH | `/api/config` | 按 JSON Merge Patch 部分更新并保存；省略字段不变，凭据的 `configured` 标记表示保留原值 |
 | GET | `/api/diagnostics` | 诊断信息；配置为脱敏副本；含头像缓存条数与上限 |
 | POST | `/api/update/check` | 立即检查 GitHub 最新 release，返回版本检查结果 |
 | GET | `/api/mappings` | 样式列表；支持 `platform`、`kind`、`q`、`limit`、`offset`、`include_demo` |
@@ -63,16 +64,20 @@
 
 `POST /api/undo` 接受 `{token}`。成功时按写入类型恢复前像并返回 `{ok, operation, restored, deleted}`；`restored` 是恢复的行数，`deleted` 是撤销导入时删除的新建行数。token 不是当前槽返回 409 `undo_superseded`；窗口已过返回 410 `undo_expired`；没有可撤销的槽返回 410 `undo_unavailable`；如果恢复会覆盖写入之后产生的数据，返回 409 `undo_conflict`，数据库保持原样。撤销本身不会登记为新的可撤销操作。自动创建的样式和礼物目录同步不参与撤销。
 
-`PUT /api/config` 与配置文件加载共用 `config.Config.Validate`。网页醒目区、VRChat OSC、VTube Studio、DG-LAB 和 Webhook 的规则列表各自最多 500 条；已有 500 条时再增加一条，或一次提交超过 500 条的完整配置，返回 400 `invalid_config`，原配置保持不变。规则数量由后端校验，前端不校验；超过上限的配置文件会被拒绝加载。
+`PUT` 与 `PATCH /api/config` 同配置文件加载共用 `config.Config.Validate`。网页醒目区、VRChat OSC、VTube Studio、DG-LAB 和 Webhook 的规则列表各自最多 500 条；保存后的列表超过 500 条，返回 400 `invalid_config`，原配置保持不变。规则数量由后端校验，前端不校验；超过上限的配置文件会被拒绝加载。
+
+`GET /api/config`、`PUT` / `PATCH /api/config` 的响应以及 VTS 连接和忘记验证接口响应中的 `config`，不返回这些凭据的原值：哔哩哔哩、快手和 AcFun 的登录 Cookie、哔哩哔哩身份码、快手转发令牌、YouTube API 密钥、Twitch Client Secret / Access Token / Refresh Token、`server.tls_cert_pem`、`server.tls_key_pem` 和 `consumers.vts.authentication_token`。非空值替换为 `configured`，空值保持空字符串。Webhook 规则地址不属于这套配置响应的隐藏范围，诊断接口仍会隐藏它。上述凭据字段在 `PUT` / `PATCH` 中收到 `configured` 表示保留当前已保存值，收到空字符串表示清除，收到其他值表示替换，因此读取到的脱敏配置可以安全回传。
+
+`PATCH /api/config` 以最新配置为底按 JSON Merge Patch 合并：对象递归合并，数组和标量整体替换，`null` 删除对象成员，省略字段保持不变。合并、校验和保存都在配置锁内完成，未提交字段不会被并发保存覆盖。删除整个规则或参数列表时保存为空列表，缺少的网页筛选项按默认值处理；字段名区分大小写，未知字段以及未知的平台或消息类型筛选项会被拒绝。前端比较读取快照和当前草稿，只发送改变的字段；未改动的凭据标记不会出现在请求中，对象键顺序变化不算修改。
 
 ### 请求与响应
 
-- 带请求体的写接口使用 JSON。`PUT /api/config` 上限 2 MiB；单条样式编辑 64 KiB，批量样式接口 256 KiB，样式导入 16 MiB；测试、登录和演示接口 16 KiB，撤销接口 4 KiB。配置、样式、撤销、测试和登录接口会拒绝未知字段；保存配置不会接受旧页面拼出的多余字段。
+- 带请求体的写接口使用 JSON。`PUT` 与 `PATCH /api/config` 上限 2 MiB；单条样式编辑 64 KiB，批量样式接口 256 KiB，样式导入 16 MiB；测试、登录和演示接口 16 KiB，撤销接口 4 KiB。配置、样式、撤销、测试和登录接口会拒绝未知字段；保存配置不会接受旧页面拼出的多余字段。
 - 写接口检查 `Origin`：存在且与 `Host` 不同源时返回 403；没有 `Origin` 的请求放行。这是给非浏览器调用方的兼容口，不是完整的 CSRF 防护。
 - JSON 响应为 `{...}`；失败响应为 `{error: {code, message}}`，`message` 用英文，且必须能指导用户下一步操作。
 - API 和 `/overlay/ws` 响应带 `Cache-Control: no-store`。
-- `PUT /api/config` 返回 `{ok, restart_required, config}`。`restart_required` 非空时界面显示重启提示；配置仍然已保存。`config` 是本次保存并应用的配置快照，并发保存时不会返回另一次保存的值。
-- `PUT /api/config` 的 JSON 类型错误会指出具体字段和收到的值（如 `config field consumers.webhook.timeout_ms has the wrong type: expected int, got number 100.5`），并同时写入日志；配置校验失败返回后端给出的英文原因。
+- `PUT` 与 `PATCH /api/config` 返回 `{ok, restart_required, config}`。`restart_required` 非空时界面显示重启提示；配置仍然已保存。`config` 是本次保存并应用的配置快照，其中凭据只保留存在标记；并发保存时不会返回另一次保存的值。
+- `PUT` 与 `PATCH /api/config` 的 JSON 类型错误会指出具体字段和收到的值（如 `config field consumers.webhook.timeout_ms has the wrong type: expected int, got number 100.5`），并同时写入日志；配置校验失败返回后端给出的英文原因。
 - `POST /api/browser/login` 是同步接口，默认最多等待 120 秒；成功、超时、取消或失败后返回，程序会关闭本次启动的登录窗口并清理临时资料。成功时只更新对应平台的登录字段，不覆盖页面中其他未保存修改。
 - `POST /api/gifts/refresh` 在没有已开启且支持礼物目录的平台时返回 400；否则同步尝试刷新各平台，返回 `{ok, platforms, failures}`。`platforms` 是刷新成功的平台，`failures` 的每项包含 `{platform, message}`，`ok` 仅在全部成功时为 `true`；一个平台失败不影响其他平台。刷新不会中断当前平台连接。
 - `GET /api/state` 的 `update` 是程序启动时后台检查 GitHub 最新 release 的结果，首次检查完成前为 `null`。`POST /api/update/check` 同步重新检查，返回相同的结构；检查失败也返回 200，用 `state: "failed"` 和英文 `error` 表示。
@@ -98,7 +103,7 @@
 - `GET /api/state` 的 `vts` 与诊断接口的 `vts_consumer` 使用同一个状态结构：`enabled`、`verified`、`connected`、`connection`（`disabled` / `unverified` / `connecting` / `connected` / `retrying`）、`target`、`rules`、`hotkeys`、`parameters`、模型信息、`vtube_studio_version`、`sent` / `missed` / `dropped` / `failed` / `queued`、更新时间和 `last_error`。`hotkeys` 每项包含 `hotkey_id`、`name`、`type`、`description`、`file?`；`parameters` 每项包含 `name`、`added_by`、`value`、`min`、`max`、`default_value`、`custom`。列表始终是数组，断开连接时变空。
 - `POST /api/consumers/vts/connect` 不需要请求体，返回 `{ok, verified, config}`。功能未开启时返回 400 `vts_connect_failed`。未保存验证时，接口同步等待用户在 VTube Studio 中允许插件弹窗（最多 120 秒），验证通过后把令牌和目标地址保存到配置并开始连接；这段等待期间其它配置保存会等待，避免目标地址被并发修改。已有验证时立即请求重新连接，不重新申请令牌，也不弹出授权窗口。
 - `POST /api/consumers/vts/forget` 不需要请求体，返回 `{ok, config}`；清除验证令牌、关闭当前连接并释放实例地址，之后才能连接另一个实例。
-- `PUT /api/config` 在已有验证令牌且新配置仍保留令牌时，如果修改了 `consumers.vts.host` 或 `consumers.vts.port`，返回 400 和提示先忘记验证的错误。令牌只保存在本机配置，诊断副本把 `authentication_token` 替换为 `configured`，日志和状态不返回令牌。
+- `PUT` 与 `PATCH /api/config` 在已有验证令牌且新配置仍保留令牌时，如果修改了 `consumers.vts.host` 或 `consumers.vts.port`，返回 400 和提示先忘记验证的错误。令牌只保存在本机配置，配置 API 和诊断副本把 `authentication_token` 替换为 `configured`，日志和状态不返回令牌。
 - `POST /api/consumers/vts/refresh` 让当前连接重新读取当前模型的热键和输入参数；未开启或未连接时返回 400 `vts_refresh_failed` 及可操作原因。
 - `POST /api/consumers/vts/test` 接受 `{rule_id}`，同步按已保存规则触发一次热键或参数注入；功能未开启、未保存、未连接、规则不存在或 VTube Studio 返回错误时返回 400 `vts_test_failed`。协议、参数上限与规则语义见 [`vts.md`](vts.md)。
 

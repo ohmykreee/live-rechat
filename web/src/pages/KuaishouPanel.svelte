@@ -22,6 +22,7 @@
   import { Input } from "$lib/components/ui/input";
   import { Label } from "$lib/components/ui/label";
   import { Switch } from "$lib/components/ui/switch";
+  import SecretInput from "$lib/components/SecretInput.svelte";
 
   type Props = {
     config: AppConfig;
@@ -229,10 +230,8 @@
         </div>
         <div class="space-y-2">
           <Label for="ks-token">{t("input.kuaishou.relayToken")}</Label>
-          <Input
+          <SecretInput
             id="ks-token"
-            type="password"
-            autocomplete="off"
             bind:value={config.sources.kuaishou.relay_token}
           />
         </div>

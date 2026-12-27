@@ -15,7 +15,7 @@ afterAll(async () => {
 describe("Coyote control status bar", () => {
   test("shows sent and skipped counters", async () => {
     const { page, baseURL } = app;
-    await app.putConfig((config) => {
+    await app.patchConfig((config) => {
       config.consumers.dglab.enabled = true;
     });
     const state = (await (

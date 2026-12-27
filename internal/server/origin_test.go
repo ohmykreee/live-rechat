@@ -48,6 +48,14 @@ func TestMutationOriginMustMatchRequestHost(t *testing.T) {
 		t.Fatalf("a rejected request changed history size from %d to %d", before.Middleware.HistorySize, got)
 	}
 
+	rejectedPatch := request(http.MethodPatch, "/api/config", "console.test:8420", "https://attacker.test", []byte(`{"config":{"middleware":{"history_size":999}}}`))
+	if rejectedPatch.Code != http.StatusForbidden {
+		t.Fatalf("foreign origin PATCH = %d, want 403", rejectedPatch.Code)
+	}
+	if got := application.Config().Middleware.HistorySize; got != before.Middleware.HistorySize {
+		t.Fatalf("a rejected PATCH changed history size from %d to %d", before.Middleware.HistorySize, got)
+	}
+
 	allowed := request(http.MethodPut, "/api/config", "Console.Test:8420", "https://console.test:8420", body)
 	if allowed.Code != http.StatusOK {
 		t.Fatalf("same-host update = %d, body=%s", allowed.Code, allowed.Body.String())

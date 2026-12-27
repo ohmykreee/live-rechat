@@ -297,8 +297,11 @@ func TestHealthConfigAndDiagnostics(t *testing.T) {
 	}
 	getJSON(t, ts.URL+"/api/config", &configResponse)
 	rules = configResponse.Config.Consumers.Webhook.Rules
-	if configResponse.Config.Sources.Bilibili.Cookie != "sample-cookie" || len(rules) != 1 || rules[0].URL != target {
-		t.Fatal("reading diagnostics changed the editable settings")
+	if configResponse.Config.Sources.Bilibili.Cookie != "configured" || len(rules) != 1 || rules[0].URL != target {
+		t.Fatal("config response should hide the cookie but keep editable fields")
+	}
+	if got := application.Config().Sources.Bilibili.Cookie; got != "sample-cookie" {
+		t.Fatalf("reading diagnostics or config changed the stored cookie: %q", got)
 	}
 	var state map[string]any
 	getJSON(t, ts.URL+"/api/state", &state)

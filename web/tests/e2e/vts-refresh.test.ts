@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, test } from "vitest";
 import type { Page, Route } from "playwright";
+import { CONFIG_SECRET_MARKER } from "../../src/lib/config-secrets";
 import type { AppConfig, StateResponse } from "../../src/lib/types";
 import { fail, startTestApp, waitUntil, type TestApp } from "./harness";
 
@@ -117,7 +118,7 @@ describe("VTS refresh and approval flows", () => {
   });
 
   test("keeps unsaved parameter edits while VTS approval is pending", async () => {
-    await app.putConfig((config) => {
+    await app.patchConfig((config) => {
       config.consumers.vts.enabled = true;
       config.consumers.vts.rules = [
         {
@@ -144,7 +145,7 @@ describe("VTS refresh and approval flows", () => {
     const { config: approvedConfig } = (await (
       await fetch(`${app.baseURL}/api/config`)
     ).json()) as { config: AppConfig };
-    approvedConfig.consumers.vts.authentication_token = "test-approval";
+    approvedConfig.consumers.vts.authentication_token = CONFIG_SECRET_MARKER;
     const draftState = (await (
       await fetch(`${app.baseURL}/api/state`)
     ).json()) as StateResponse;

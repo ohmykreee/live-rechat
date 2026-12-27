@@ -18,6 +18,7 @@
   import Undo2 from "@lucide/svelte/icons/undo-2";
   import X from "@lucide/svelte/icons/x";
   import { api, ApiError } from "$lib/api";
+  import { applyConfigPatch, configPatch } from "$lib/config-patch";
   import { hasUnsafeCSSOverride } from "$lib/css-override";
   import { setLanguage, t } from "$lib/i18n";
   import { licenseURL, projectURL } from "$lib/project";
@@ -326,8 +327,15 @@
     saving = true;
     restartRequired = [];
     try {
-      const response = await api.saveConfig(config);
-      config = response.config;
+      const previous = JSON.parse(original) as AppConfig;
+      const submitted = JSON.parse(JSON.stringify(config)) as AppConfig;
+      const patch = configPatch(previous, submitted);
+      const response = await api.patchConfig(patch);
+      const latest = JSON.parse(JSON.stringify(config)) as AppConfig;
+      config = applyConfigPatch(
+        response.config,
+        configPatch(submitted, latest),
+      );
       original = JSON.stringify(response.config);
       restartRequired = response.restart_required;
       await pollState();

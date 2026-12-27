@@ -65,6 +65,8 @@ export const messages = {
   "common.relogin": "再ログイン",
   "common.loggedIn": "ログイン済み",
   "common.loggedOut": "未ログイン",
+  "common.secretConfigured": "設定済みです。新しい値で置き換えられます",
+  "common.clearSecret": "設定済みの値を削除",
   "common.restartSource": "再接続",
   "common.closeDialog": "ダイアログを閉じる",
 

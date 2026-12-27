@@ -12,6 +12,7 @@ import {
   type Locator,
   type Page,
 } from "playwright";
+import { configPatch } from "../../src/lib/config-patch";
 import type { AppConfig } from "../../src/lib/types";
 
 const webRoot = fileURLToPath(new URL("../..", import.meta.url));
@@ -83,18 +84,21 @@ async function stopProcess(child: ChildProcess): Promise<void> {
   if (child.exitCode === null) child.kill("SIGKILL");
 }
 
-export async function putConfig(
+export async function patchConfig(
   baseURL: string,
   mutate: (config: AppConfig) => void,
 ): Promise<void> {
   const current = (await (await fetch(`${baseURL}/api/config`)).json()) as {
     config: AppConfig;
   };
+  const previous = structuredClone(current.config);
   mutate(current.config);
   const response = await fetch(`${baseURL}/api/config`, {
-    method: "PUT",
+    method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ config: current.config }),
+    body: JSON.stringify({
+      config: configPatch(previous, current.config),
+    }),
   });
   if (!response.ok)
     fail(
@@ -217,7 +221,7 @@ export type TestApp = {
   page: Page;
   errors: string[];
   newPage(): Promise<Page>;
-  putConfig(mutate: (config: AppConfig) => void): Promise<void>;
+  patchConfig(mutate: (config: AppConfig) => void): Promise<void>;
   demoEvent(index: number): Promise<void>;
   screenshot(
     page: Page,
@@ -278,7 +282,7 @@ export async function startTestApp(): Promise<TestApp> {
 
     // The console follows the saved language; pin it so selectors stay stable
     // regardless of the system locale of the test machine.
-    await putConfig(baseURL, (current) => {
+    await patchConfig(baseURL, (current) => {
       current.app.language = "zh-Hans";
     });
 
@@ -303,7 +307,7 @@ export async function startTestApp(): Promise<TestApp> {
       page,
       errors,
       newPage: () => ctx.newPage(),
-      putConfig: (mutate) => putConfig(baseURL, mutate),
+      patchConfig: (mutate) => patchConfig(baseURL, mutate),
       demoEvent: (index) => demoEvent(baseURL, index),
       async screenshot(target, name, options = {}) {
         if (!saveScreenshots) return;

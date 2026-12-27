@@ -18,6 +18,7 @@
   import { Input } from "$lib/components/ui/input";
   import { Label } from "$lib/components/ui/label";
   import { Switch } from "$lib/components/ui/switch";
+  import SecretInput from "$lib/components/SecretInput.svelte";
 
   type Props = {
     config: AppConfig;
@@ -124,10 +125,8 @@
       <div class="grid gap-4 sm:grid-cols-2">
         <div class="space-y-2">
           <Label for="yt-key">{t("input.youtube.apiKey")}</Label>
-          <Input
+          <SecretInput
             id="yt-key"
-            type="password"
-            autocomplete="off"
             bind:value={config.sources.youtube.api_key}
           />
           <p class="text-xs text-muted-foreground">

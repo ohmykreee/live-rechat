@@ -72,7 +72,7 @@ describe("overlay", () => {
     }
     await app.screenshot(overlay, "overlay.png", { omitBackground: true });
 
-    await app.putConfig((config) => {
+    await app.patchConfig((config) => {
       config.consumers.web.css_override = ".lr-chat-text { font-size: 30px; }";
     });
     await overlay
@@ -85,27 +85,29 @@ describe("overlay", () => {
     if (overriddenFont !== "30px")
       fail(`CSS override had no effect: ${overriddenFont}`);
 
-    const unsafeConfig = (await (await fetch(`${baseURL}/api/config`)).json())
-      .config;
-    unsafeConfig.consumers.web.css_override =
-      "</style><script>alert(1)</script>";
     const unsafeResponse = await fetch(`${baseURL}/api/config`, {
-      method: "PUT",
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ config: unsafeConfig }),
+      body: JSON.stringify({
+        config: {
+          consumers: {
+            web: { css_override: "</style><script>alert(1)</script>" },
+          },
+        },
+      }),
     });
     if (unsafeResponse.status !== 400) {
       fail(`unsafe CSS override was not rejected: ${unsafeResponse.status}`);
     }
 
-    await app.putConfig((config) => {
+    await app.patchConfig((config) => {
       config.consumers.web.css_override = "";
     });
     await overlay
       .locator("#lr-css-override")
       .waitFor({ state: "detached", timeout: 5000 });
 
-    await app.putConfig((config) => {
+    await app.patchConfig((config) => {
       config.consumers.web.highlight = {
         enabled: true,
         history: 20,
@@ -210,7 +212,7 @@ describe("overlay", () => {
       fail("the software info bar should only show with show_info.");
     }
 
-    await app.putConfig((config) => {
+    await app.patchConfig((config) => {
       config.consumers.web.highlight.enabled = false;
     });
     await overlay
