@@ -10,7 +10,7 @@ import {
 
 let app: TestApp;
 
-type SponsorLinks = { afdian: string; patreon: string };
+type SponsorLinks = { afdian: string; kofi: string; patreon: string };
 
 async function mockSponsorLinks(
   page: Page,
@@ -97,6 +97,11 @@ describe("console overview and primary pages", () => {
         color: "rgb(148, 108, 230)",
       },
       {
+        name: "Ko-fi",
+        href: sponsorFixtures.kre3.links.kofi,
+        color: "rgb(255, 100, 51)",
+      },
+      {
         name: "Patreon",
         href: sponsorFixtures.kre3.links.patreon,
         color: "rgb(0, 0, 0)",
@@ -120,6 +125,15 @@ describe("console overview and primary pages", () => {
         fail(`${expected.name} button should use its platform theme color.`);
       }
     }
+    const supportCard = page.locator('[data-slot="card"]').filter({
+      hasText: "支持开发者，一起走得更远。",
+    });
+    const supportButtonNames = await supportCard
+      .getByRole("link")
+      .allInnerTexts();
+    if (supportButtonNames.join("|") !== "爱发电|Ko-fi|Patreon") {
+      fail("support buttons should follow Afdian, Ko-fi, Patreon order.");
+    }
     const bodyText = await page.locator("body").innerText();
     for (const forbidden of [
       "输入层",
@@ -139,9 +153,14 @@ describe("console overview and primary pages", () => {
     const page = await app.newPage();
     await mockSponsorLinks(
       page,
-      { afdian: "https://afdian.com/a/kre3-only", patreon: "" },
+      {
+        afdian: "https://afdian.com/a/kre3-only",
+        kofi: "https://ko-fi.com/kre3-only",
+        patreon: "",
+      },
       {
         afdian: "https://afdian.com/a/github-only",
+        kofi: "https://ko-fi.com/github-only",
         patreon: "https://www.patreon.com/github-only",
       },
     );
@@ -152,6 +171,10 @@ describe("console overview and primary pages", () => {
       (await afdian.getAttribute("href")) !== "https://afdian.com/a/kre3-only"
     ) {
       fail("kre3.net should win when both sources set the afdian link.");
+    }
+    const kofi = page.getByRole("link", { name: "Ko-fi" });
+    if ((await kofi.getAttribute("href")) !== "https://ko-fi.com/kre3-only") {
+      fail("kre3.net should win when both sources set the Ko-fi link.");
     }
     const patreon = page.getByRole("link", { name: "Patreon" });
     if (
@@ -167,24 +190,27 @@ describe("console overview and primary pages", () => {
     const page = await app.newPage();
     await mockSponsorLinks(
       page,
-      { afdian: "https://afdian.com/a/kre3-only", patreon: "" },
-      { afdian: "", patreon: "" },
+      { afdian: "https://afdian.com/a/kre3-only", kofi: "", patreon: "" },
+      { afdian: "", kofi: "", patreon: "" },
     );
     await page.goto(app.baseURL, { waitUntil: "networkidle" });
     await page.getByText("E2E Sponsor", { exact: true }).waitFor();
     await page.getByRole("link", { name: "爱发电" }).waitFor();
+    if ((await page.getByRole("link", { name: "Ko-fi" }).count()) !== 0) {
+      fail("a platform with an empty link should be hidden.");
+    }
     if ((await page.getByRole("link", { name: "Patreon" }).count()) !== 0) {
       fail("a platform with an empty link should be hidden.");
     }
     await page.close();
   });
 
-  test("hides the support card when both platform links are empty", async () => {
+  test("hides the support card when all platform links are empty", async () => {
     const page = await app.newPage();
     await mockSponsorLinks(
       page,
-      { afdian: "", patreon: "" },
-      { afdian: "", patreon: "" },
+      { afdian: "", kofi: "", patreon: "" },
+      { afdian: "", kofi: "", patreon: "" },
     );
     await page.goto(app.baseURL, { waitUntil: "networkidle" });
     await page.getByText("E2E Sponsor", { exact: true }).waitFor();
@@ -193,7 +219,7 @@ describe("console overview and primary pages", () => {
         .getByText("支持开发者，一起走得更远。", { exact: true })
         .count()) !== 0
     ) {
-      fail("the support card should be hidden when both links are empty.");
+      fail("the support card should be hidden when all links are empty.");
     }
     await page.close();
   });

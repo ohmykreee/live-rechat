@@ -19,7 +19,7 @@
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import Webhook from "@lucide/svelte/icons/webhook";
   import Zap from "@lucide/svelte/icons/zap";
-  import { siAfdian, siPatreon } from "simple-icons";
+  import { siAfdian, siKofi, siPatreon } from "simple-icons";
   import { api } from "$lib/api";
   import { consumerWarning } from "$lib/consumer-status";
   import { t } from "$lib/i18n";
@@ -83,6 +83,12 @@
       label: "overview.supportAfdian",
       icon: siAfdian,
       color: `#${siAfdian.hex}`,
+    },
+    {
+      key: "kofi",
+      label: "overview.supportKofi",
+      icon: siKofi,
+      color: `#${siKofi.hex}`,
     },
     {
       key: "patreon",

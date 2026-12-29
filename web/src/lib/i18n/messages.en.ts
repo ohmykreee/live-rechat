@@ -130,6 +130,7 @@ export const messages = {
   "overview.tierCount": "{count} sponsors",
   "overview.supportMessage": "Support the developer and go further together.",
   "overview.supportAfdian": "Afdian",
+  "overview.supportKofi": "Ko-fi",
   "overview.supportPatreon": "Patreon",
 
   "input.title": "Platforms",

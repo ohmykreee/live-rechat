@@ -122,6 +122,7 @@ export const messages = {
   "overview.tierCount": "{count} 位",
   "overview.supportMessage": "支持开发者，一起走得更远。",
   "overview.supportAfdian": "爱发电",
+  "overview.supportKofi": "Ko-fi",
   "overview.supportPatreon": "Patreon",
 
   "input.title": "直播平台",

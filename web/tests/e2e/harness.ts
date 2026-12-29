@@ -152,6 +152,7 @@ export const sponsorFixtures = {
   kre3: {
     links: {
       afdian: "https://afdian.com/a/kre3-e2e",
+      kofi: "https://ko-fi.com/kre3-e2e",
       patreon: "https://www.patreon.com/kre3-e2e",
     },
     diamond: [
@@ -174,6 +175,7 @@ export const sponsorFixtures = {
   github: {
     links: {
       afdian: "https://afdian.com/a/github-e2e",
+      kofi: "https://ko-fi.com/github-e2e",
       patreon: "https://www.patreon.com/github-e2e",
     },
     diamond: [

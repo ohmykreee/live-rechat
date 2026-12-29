@@ -14,6 +14,7 @@ export type SponsorTiers = {
 };
 export type SponsorLinks = {
   afdian: string;
+  kofi: string;
   patreon: string;
 };
 type SponsorData = {
@@ -61,6 +62,7 @@ function normalizeSponsorLinks(value: unknown): SponsorLinks {
       : {};
   return {
     afdian: normalizeSponsorURL(record.afdian),
+    kofi: normalizeSponsorURL(record.kofi),
     patreon: normalizeSponsorURL(record.patreon),
   };
 }
@@ -111,6 +113,7 @@ function mergeSponsorData(
     },
     links: {
       afdian: mergeLink("afdian"),
+      kofi: mergeLink("kofi"),
       patreon: mergeLink("patreon"),
     },
   };

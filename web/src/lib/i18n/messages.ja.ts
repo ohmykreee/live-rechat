@@ -130,6 +130,7 @@ export const messages = {
   "overview.tierCount": "{count} 名",
   "overview.supportMessage": "開発者を支援して、一緒に歩んでいきましょう。",
   "overview.supportAfdian": "Afdian",
+  "overview.supportKofi": "Ko-fi",
   "overview.supportPatreon": "Patreon",
 
   "input.title": "配信プラットフォーム",
