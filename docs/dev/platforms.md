@@ -36,7 +36,7 @@
 
 1. 把身份码和 `app_id` POST 到签名服务，取得签名头。
 2. 带着签名头请求 `https://live-open.biliapi.com/v2/app/start`，拿到官方弹幕地址、认证体和 `game_id`。
-3. 连接返回地址主机的 TCP `2243`，发送认证体；每 25 秒发送一次认证心跳，每分钟调用一次官方应用心跳。
+3. 连接返回地址主机的 TCP `2243`，发送认证体；每 25 秒发送一次认证心跳，每分钟调用一次官方应用心跳。长链心跳写入失败会关闭连接并立即触发重连；应用心跳返回 `7003`（心跳过期或场次已关闭）时结束当前连接，由重连流程重新 `start` 获取新的 `game_id`，不复用旧场次。
 4. 解析开放平台长链命令 `LIVE_OPEN_PLATFORM_DM`、`LIVE_OPEN_PLATFORM_SEND_GIFT`、`LIVE_OPEN_PLATFORM_GUARD`、`LIVE_OPEN_PLATFORM_SUPER_CHAT`、`LIVE_OPEN_PLATFORM_LIKE` 和 `LIVE_OPEN_PLATFORM_LIVE_ROOM_ENTER`。开放平台用字符串 `open_id` 标识用户，`uid` 已废弃并固定为 0。跨房弹幕 `LIVE_OPEN_PLATFORM_DM_MIRROR` 不属于本直播间，忽略。
 5. 礼物金额在 `paid` 为真时按单价（`r_price`，缺失时用 `price`）乘数量除以 1000 折算为 CNY；免费礼物金额为 0。大航海取 `price / 1000`，醒目留言取 `rmb`。
 6. 进场消息由平台限速推送（最低 10 QPS），在场名单据此更新。开放平台长链命令未提供在线人数、关注和分享事件。

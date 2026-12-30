@@ -22,6 +22,16 @@ const (
 	defaultOfficialSignURL = "https://rechat.kre3.net/sign/bopen"
 )
 
+var (
+	officialStartURL     = "https://live-open.biliapi.com/v2/app/start"
+	officialHeartbeatURL = "https://live-open.biliapi.com/v2/app/heartbeat"
+	officialEndURL       = "https://live-open.biliapi.com/v2/app/end"
+)
+
+// errOfficialSessionExpired ends the current long-link connection so the
+// supervisor opens a new session with a new game_id.
+var errOfficialSessionExpired = errors.New("bilibili official room heartbeat expired (7003), reconnecting")
+
 type openStartResponse struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
@@ -94,41 +104,36 @@ func (s *Source) runOfficial(ctx context.Context, rt source.Runtime) error {
 
 	done := make(chan struct{})
 	defer close(done)
+	sessionCtx, cancelSession := context.WithCancelCause(ctx)
+	defer cancelSession(nil)
 	go func() {
 		select {
-		case <-ctx.Done():
+		case <-sessionCtx.Done():
 			_ = conn.Close()
 		case <-done:
 		}
 	}()
-	heartbeatCtx, cancelHeartbeat := context.WithCancel(ctx)
-	defer cancelHeartbeat()
+	go s.officialLongLinkHeartbeat(sessionCtx, 25*time.Second, func() error {
+		return write(3, opHeartbeat, authBody)
+	}, func() {
+		_ = conn.Close()
+	})
 	go func() {
-		ticker := time.NewTicker(25 * time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-heartbeatCtx.Done():
-				return
-			case <-ticker.C:
-				if err := write(3, opHeartbeat, authBody); err != nil {
-					return
-				}
-			}
+		if err := s.officialPlatformHeartbeat(sessionCtx, client, info.Data.GameInfo.GameID, rt, 60*time.Second); err != nil {
+			cancelSession(err)
 		}
 	}()
-	go s.officialPlatformHeartbeat(heartbeatCtx, client, info.Data.GameInfo.GameID, rt)
 
 	decoder := newParser("official")
 	for {
 		_ = conn.SetReadDeadline(time.Now().Add(90 * time.Second))
-		if ctx.Err() != nil {
-			return ctx.Err()
+		if cause := context.Cause(sessionCtx); cause != nil {
+			return cause
 		}
 		frame, err := readFrame(conn)
 		if err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
+			if cause := context.Cause(sessionCtx); cause != nil {
+				return cause
 			}
 			s.logger.Warn("bilibili official read failed", "error", err)
 			return errors.New("bilibili official danmaku connection lost, reconnecting")
@@ -149,6 +154,26 @@ func (s *Source) runOfficial(ctx context.Context, rt source.Runtime) error {
 			s.logger.Debug("bilibili official payload", "payload", truncate(string(pkt.body), 800))
 			for _, event := range decoder.parseRaw(pkt.body) {
 				rt.Emit(event)
+			}
+		}
+	}
+}
+
+// officialLongLinkHeartbeat sends the protocol heartbeat until the session
+// ends. A write failure closes the connection so the reader stops waiting for
+// the platform to drop it.
+func (s *Source) officialLongLinkHeartbeat(ctx context.Context, interval time.Duration, send func() error, onFailure func()) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := send(); err != nil {
+				s.logger.Warn("bilibili official long-link heartbeat failed", "error", err)
+				onFailure()
+				return
 			}
 		}
 	}
@@ -191,7 +216,7 @@ func (s *Source) fetchOfficialStart(ctx context.Context, client *http.Client) (o
 		return out, err
 	}
 	raw, _ := json.Marshal(payload)
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://live-open.biliapi.com/v2/app/start", bytes.NewReader(raw))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, officialStartURL, bytes.NewReader(raw))
 	if err != nil {
 		return out, errors.New("cannot prepare the bilibili official room request")
 	}
@@ -262,29 +287,31 @@ func (s *Source) sign(ctx context.Context, client *http.Client, payload map[stri
 	return headers, nil
 }
 
-func (s *Source) officialPlatformHeartbeat(ctx context.Context, client *http.Client, gameID string, rt source.Runtime) {
+// officialPlatformHeartbeat keeps the open-platform session alive. It returns
+// errOfficialSessionExpired when the platform reports that the session is gone.
+func (s *Source) officialPlatformHeartbeat(ctx context.Context, client *http.Client, gameID string, rt source.Runtime, interval time.Duration) error {
 	if strings.TrimSpace(gameID) == "" {
-		return
+		return nil
 	}
-	ticker := time.NewTicker(60 * time.Second)
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	failed := false
 	for {
 		select {
 		case <-ctx.Done():
-			return
+			return nil
 		case <-ticker.C:
 			payload := map[string]any{"game_id": gameID}
 			headers, err := s.sign(ctx, client, payload)
 			if err != nil {
 				if !failed {
-					rt.Warn("the official room heartbeat could not be renewed; reconnect if messages stop")
+					rt.Warn("the official room heartbeat could not be renewed; retrying")
 					failed = true
 				}
 				continue
 			}
 			raw, _ := json.Marshal(payload)
-			request, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://live-open.biliapi.com/v2/app/heartbeat", bytes.NewReader(raw))
+			request, err := http.NewRequestWithContext(ctx, http.MethodPost, officialHeartbeatURL, bytes.NewReader(raw))
 			if err != nil {
 				continue
 			}
@@ -298,13 +325,28 @@ func (s *Source) officialPlatformHeartbeat(ctx context.Context, client *http.Cli
 			response, err := client.Do(request)
 			if err != nil {
 				if !failed {
-					rt.Warn("the official room heartbeat could not be renewed; reconnect if messages stop")
+					rt.Warn("the official room heartbeat could not be renewed; retrying")
 					failed = true
 				}
 				continue
 			}
+			body, readErr := io.ReadAll(io.LimitReader(response.Body, 1<<20))
 			_ = response.Body.Close()
-			failed = false
+			var result struct {
+				Code int `json:"code"`
+			}
+			decoded := readErr == nil && json.Unmarshal(body, &result) == nil
+			if response.StatusCode == http.StatusOK && decoded && result.Code == 0 {
+				failed = false
+				continue
+			}
+			if decoded && result.Code == 7003 {
+				return errOfficialSessionExpired
+			}
+			if !failed {
+				rt.Warn("the official room heartbeat could not be renewed; retrying")
+				failed = true
+			}
 		}
 	}
 }
@@ -324,7 +366,7 @@ func (s *Source) endOfficialGame(client *http.Client, gameID string) {
 		return
 	}
 	raw, _ := json.Marshal(payload)
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://live-open.biliapi.com/v2/app/end", bytes.NewReader(raw))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, officialEndURL, bytes.NewReader(raw))
 	if err != nil {
 		return
 	}
