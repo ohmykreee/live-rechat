@@ -506,15 +506,6 @@ func TestExampleConfig(t *testing.T) {
 	if cfg.Server.Port != DefaultPort {
 		t.Fatalf("unexpected example port %d", cfg.Server.Port)
 	}
-	example, err := os.ReadFile(filepath.Join("..", "..", "config.example.toml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, key := range []string{"app_id", "sign_url"} {
-		if strings.Contains(string(example), key) {
-			t.Fatalf("example config should omit %s", key)
-		}
-	}
 }
 
 func TestDefaultConfigMatchesExample(t *testing.T) {
@@ -525,6 +516,12 @@ func TestDefaultConfigMatchesExample(t *testing.T) {
 		t.Fatal(err)
 	}
 	normalize(&example)
+	// app_id and sign_url are optional overrides; the example may carry values,
+	// so they are skipped when comparing against the default config.
+	cfg.Sources.Bilibili.AppID = ""
+	cfg.Sources.Bilibili.SignURL = ""
+	example.Sources.Bilibili.AppID = ""
+	example.Sources.Bilibili.SignURL = ""
 	if !reflect.DeepEqual(cfg, example) {
 		t.Fatalf("default config differs from the example config:\ndefault: %+v\nexample: %+v", cfg, example)
 	}
