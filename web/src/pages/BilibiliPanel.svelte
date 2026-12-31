@@ -35,6 +35,10 @@
   const bilibiliLoggedIn = $derived(
     config.sources.bilibili.cookie.trim() !== "",
   );
+  const hasSigningOverride = $derived(
+    config.sources.bilibili.app_id.trim() !== "" ||
+      config.sources.bilibili.sign_url.trim() !== "",
+  );
   let restarting = $state(false);
 
   async function restart(): Promise<void> {
@@ -145,16 +149,37 @@
         </p>
       </div>
     {:else}
-      <div class="space-y-2">
-        <Label for="bili-identity">{t("input.bilibili.identityCode")}</Label>
-        <SecretInput
-          id="bili-identity"
-          bind:value={config.sources.bilibili.identity_code}
-          placeholder={t("input.bilibili.identityPlaceholder")}
-        />
-        <p class="text-xs text-muted-foreground">
-          {t("input.bilibili.identityCodeHint")}
-        </p>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div class="space-y-2 sm:col-span-2">
+          <Label for="bili-identity">{t("input.bilibili.identityCode")}</Label>
+          <SecretInput
+            id="bili-identity"
+            bind:value={config.sources.bilibili.identity_code}
+            placeholder={t("input.bilibili.identityPlaceholder")}
+          />
+          <p class="text-xs text-muted-foreground">
+            {t("input.bilibili.identityCodeHint")}
+          </p>
+        </div>
+        {#if hasSigningOverride}
+          <div class="space-y-2">
+            <Label for="bili-appid">{t("input.bilibili.appId")}</Label>
+            <Input
+              id="bili-appid"
+              bind:value={config.sources.bilibili.app_id}
+            />
+          </div>
+          <div class="space-y-2">
+            <Label for="bili-sign">{t("input.bilibili.signUrl")}</Label>
+            <Input
+              id="bili-sign"
+              bind:value={config.sources.bilibili.sign_url}
+            />
+            <p class="text-xs text-muted-foreground">
+              {t("input.bilibili.signUrlHint")}
+            </p>
+          </div>
+        {/if}
       </div>
     {/if}
     <div

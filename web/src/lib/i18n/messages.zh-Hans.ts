@@ -139,6 +139,9 @@ export const messages = {
   "input.bilibili.roomIdHint": "直播间号或链接都可以。",
   "input.bilibili.identityCode": "主播身份码",
   "input.bilibili.identityCodeHint": "在直播开放平台获取，只用于官方身份码。",
+  "input.bilibili.signUrl": "身份码签名服务",
+  "input.bilibili.signUrlHint": "身份码会发给这个服务，请填写可信地址。",
+  "input.bilibili.appId": "开放平台应用编号",
   "input.bilibili.noticeOfficial":
     "官方身份码更稳定，但不提供在线人数、关注和分享事件，进场消息也会限速推送。",
   "input.bilibili.noticeWeb": "直连直播间依赖内部接口，稳定性以实际表现为准。",

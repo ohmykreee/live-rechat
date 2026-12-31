@@ -150,6 +150,10 @@ export const messages = {
   "input.bilibili.identityCode": "配信者コード",
   "input.bilibili.identityCodeHint":
     "ライブ配信のオープンプラットフォームで取得し、公式の配信者コードでのみ使用します。",
+  "input.bilibili.signUrl": "配信者コードの署名サービス",
+  "input.bilibili.signUrlHint":
+    "配信者コードはこのサービスに送信されます。信頼できるアドレスを入力してください。",
+  "input.bilibili.appId": "オープンプラットフォームのアプリ ID",
   "input.bilibili.noticeOfficial":
     "公式の配信者コードはより安定していますが、オンライン人数、フォロー、シェアのイベントは取得できず、入室メッセージも速度制限されます。",
   "input.bilibili.noticeWeb":

@@ -151,6 +151,10 @@ export const messages = {
   "input.bilibili.identityCode": "Streamer identity code",
   "input.bilibili.identityCodeHint":
     "Get it from the live open platform; used only with the official identity code.",
+  "input.bilibili.signUrl": "Identity code signing service",
+  "input.bilibili.signUrlHint":
+    "The identity code is sent to this service, so enter an address you trust.",
+  "input.bilibili.appId": "Open platform app ID",
   "input.bilibili.noticeOfficial":
     "The official identity code is more stable, but it provides no viewer counts, follow events, or share events, and entry messages are rate-limited.",
   "input.bilibili.noticeWeb":

@@ -141,6 +141,9 @@ export const messages = {
   "input.bilibili.roomIdHint": "直播間號或連結都可以。",
   "input.bilibili.identityCode": "主播身分碼",
   "input.bilibili.identityCodeHint": "在直播開放平台取得，只用於官方身分碼。",
+  "input.bilibili.signUrl": "身分碼簽章服務",
+  "input.bilibili.signUrlHint": "身分碼會傳送給這個服務，請填寫可信位址。",
+  "input.bilibili.appId": "開放平台應用程式編號",
   "input.bilibili.noticeOfficial":
     "官方身分碼較穩定，但不提供線上人數、關注和分享事件，進場訊息也會限速推送。",
   "input.bilibili.noticeWeb": "直連直播間依賴內部介面，穩定性以實際表現為準。",
